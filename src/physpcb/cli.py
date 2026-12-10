@@ -1,0 +1,155 @@
+"""Unified CLI entry point for PhysPCB-Agent (`physpcb`)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+from typing import List, Optional
+
+from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
+from physpcb.agent.runtime import analyze_project, run_healing_loop
+from physpcb.lceda_bridge import LcedaBridge
+from physpcb.mcp_server import serve_stdio
+from physpcb.models import ConstraintLock, PowerSpec
+from physpcb.parser import parse_epcb2
+from physpcb.report import generate_html_report
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(prog="physpcb", description="PhysPCB-Agent (铜场智修) CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("doctor", help="Check local JLCEDA Pro CLI bridge and 14 built-in LLM providers")
+
+    p_ins = sub.add_parser("inspect", help="Inspect a .eprj3 folder or .epcb2 file")
+    p_ins.add_argument("path")
+
+    p_ana = sub.add_parser("analyze", help="Run 3-engine physics & DFM analysis")
+    p_ana.add_argument("path")
+    p_ana.add_argument("--net", required=True, help="Target power net name (e.g. VCC, +5V, VBAT)")
+    p_ana.add_argument("--load-a", type=float, default=2.0, help="Total load current in Amps")
+    p_ana.add_argument("--voltage", type=float, default=5.0, help="Nominal voltage in Volts")
+    p_ana.add_argument("--max-drop-mv", type=float, default=50.0)
+    p_ana.add_argument("--max-temp-c", type=float, default=25.0)
+
+    p_heal = sub.add_parser("heal", help="Run closed-loop transactional PCB physical healing")
+    p_heal.add_argument("path")
+    p_heal.add_argument("--out", required=True, help="Output directory for sandbox .eprj3 and HTML report")
+    p_heal.add_argument("--net", required=True)
+    p_heal.add_argument("--load-a", type=float, default=3.0)
+    p_heal.add_argument("--voltage", type=float, default=5.0)
+    p_heal.add_argument("--provider", default=None, help="LLM vendor key (openai/anthropic/gemini/deepseek/qwen/glm/kimi/minimax/doubao/ollama)")
+    p_heal.add_argument("--model", default=None)
+    p_heal.add_argument("--verify-cli", action="store_true", help="Invoke running JLCEDA Pro CLI to rebuild pours & run official DRC")
+    p_heal.add_argument("--probe-rollback", action="store_true", help="Demonstrate narrow-corridor DRC rollback & Tier-2 self-healing")
+
+    sub.add_parser("mcp", help="Start stdio JSON-RPC 2.0 MCP server")
+
+    args = parser.parse_args(argv)
+
+    if args.cmd == "doctor":
+        br = LcedaBridge()
+        doc = br.doctor()
+        print(
+            json.dumps(
+                {
+                    "lceda_cli_path": str(br.exe) if br.exe else None,
+                    "lceda_connected": doc.ok,
+                    "lceda_doctor": doc.data,
+                    "providers": list_builtin_providers(),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.cmd == "inspect":
+        proj = parse_epcb2(args.path)
+        print(
+            json.dumps(
+                {
+                    "epcb2_path": proj.epcb2_path,
+                    "rule_template": proj.rule_template,
+                    "copper_oz": proj.copper_oz,
+                    "board_thickness_mm": proj.board_thickness_mm,
+                    "components": len(proj.components),
+                    "tracks": len(proj.tracks),
+                    "vias": len(proj.vias),
+                    "pours": len(proj.pours),
+                    "silk_texts": len(proj.silk_texts),
+                    "nets": proj.nets,
+                    "max_ticket": proj.max_ticket,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.cmd == "analyze":
+        proj = parse_epcb2(args.path)
+        spec = PowerSpec(
+            net_name=args.net,
+            nominal_voltage_v=args.voltage,
+            max_drop_mv=args.max_drop_mv,
+            max_temp_rise_c=args.max_temp_c,
+            loads=[{"current_a": args.load_a}],
+        )
+        snap = analyze_project(proj, spec)
+        print(
+            json.dumps(
+                {
+                    "metrics": snap.summary_metrics(),
+                    "findings": [asdict(f) for f in snap.all_findings],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.cmd == "heal":
+        spec = PowerSpec(net_name=args.net, nominal_voltage_v=args.voltage, loads=[{"current_a": args.load_a}])
+        client = UnifiedLLMClient(args.provider, model=args.model) if args.provider else None
+        out_dir = Path(args.out)
+        res = run_healing_loop(
+            args.path,
+            out_dir / "healed_project",
+            spec,
+            lock=ConstraintLock(),
+            llm_client=client,
+            verify_with_cli_drc=args.verify_cli,
+            demonstrate_rollback_probe=args.probe_rollback,
+        )
+        rep = generate_html_report(res, out_dir / "phys-report.html")
+        print(
+            json.dumps(
+                {
+                    "status": res.status,
+                    "decision_source": res.decision_source,
+                    "elapsed_s": res.elapsed_s,
+                    "before": res.before.summary_metrics(),
+                    "after": res.after.summary_metrics(),
+                    "lock_displacement_mm": res.lock_displacement_mm,
+                    "rounds": len(res.timeline),
+                    "report_html": str(rep),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.cmd == "mcp":
+        serve_stdio()
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
