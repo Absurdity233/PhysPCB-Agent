@@ -1,0 +1,598 @@
+"""Official EasyEDA Pro V3 (.eprj3 / .epcb2 / .esch2) append-only log parser.
+
+Implements eventual consistency folding on (doc_index, type, id) keeping the
+highest ticket (tie-broken by doc header client), resolves embedded DEVICE and
+FOOTPRINT sections into global PCB coordinates (mil), and binds PAD_NET records.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from physpcb.models import (
+    LAYER_BOARD_OUTLINE,
+    LAYER_BOTTOM,
+    LAYER_BOTTOM_SILK,
+    LAYER_MULTI,
+    LAYER_TOP,
+    LAYER_TOP_SILK,
+    ComponentModel,
+    LayerPhysModel,
+    PadModel,
+    PcbProjectModel,
+    PourModel,
+    SilkTextModel,
+    TrackModel,
+    V3Record,
+    ViaModel,
+)
+
+COPPER_LAYERS = {LAYER_TOP, LAYER_BOTTOM} | set(range(15, 47))  # Top, Bottom, Inner1..32
+SILK_LAYERS = {LAYER_TOP_SILK, LAYER_BOTTOM_SILK}
+
+
+def _parse_v3_line(line: str, line_no: int, doc_index: int, doc_type: str) -> Optional[V3Record]:
+    stripped = line.strip()
+    if not stripped or "||" not in stripped:
+        return None
+    outer_str, rest = stripped.split("||", 1)
+    outer = json.loads(outer_str)
+    inner_str = rest[:-1] if rest.endswith("|") else rest
+    deleted = inner_str == "" or inner_str == '""'
+    inner = None if deleted else json.loads(inner_str)
+    return V3Record(
+        line_no=line_no,
+        doc_index=doc_index,
+        doc_type=doc_type,
+        rec_type=str(outer.get("type", "")),
+        rec_id=outer.get("id"),
+        ticket=int(outer.get("ticket", 0)),
+        inner=inner,
+        raw_line=stripped,
+        deleted=deleted,
+    )
+
+
+def _extract_rect_or_poly_points(path_obj: Any) -> List[List[Tuple[float, float]]]:
+    """Decode EasyEDA V3 path arrays such as ['R', x, y, w, h, rx, ry] or [x0, y0, 'L', x1, y1, ...]."""
+    if not path_obj or not isinstance(path_obj, list):
+        return []
+
+    # Single command list like ["R", 0, 940, 1475, 940, 0, 0]
+    if isinstance(path_obj[0], (str, int, float)):
+        sequences = [path_obj]
+    else:
+        sequences = path_obj
+
+    polygons: List[List[Tuple[float, float]]] = []
+    for seq in sequences:
+        if not isinstance(seq, list) or not seq:
+            continue
+        first = seq[0]
+        if first == "R" and len(seq) >= 5:
+            x, y, w, h = float(seq[1]), float(seq[2]), float(seq[3]), float(seq[4])
+            # EasyEDA Pro PCB rectangle: (x, y) is top-left in Y-up coordinates, extending right (+w) and down (-h)
+            polygons.append([(x, y), (x + w, y), (x + w, y - h), (x, y - h), (x, y)])
+        else:
+            pts: List[Tuple[float, float]] = []
+            i = 0
+            while i < len(seq):
+                tok = seq[i]
+                if isinstance(tok, str):
+                    i += 1
+                    continue
+                if i + 1 < len(seq) and isinstance(seq[i + 1], (int, float)):
+                    pts.append((float(tok), float(seq[i + 1])))
+                    i += 2
+                else:
+                    i += 1
+            if len(pts) >= 3:
+                if pts[0] != pts[-1]:
+                    pts.append(pts[0])
+                polygons.append(pts)
+    return polygons
+
+
+def _parse_power_w(raw: Any) -> Optional[float]:
+    if not raw:
+        return None
+    s = str(raw).strip().lower()
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(mw|w)", s)
+    if not m:
+        return None
+    val = float(m.group(1))
+    return val / 1000.0 if m.group(2) == "mw" else val
+
+
+def _parse_voltage_v(raw: Any) -> Optional[float]:
+    if not raw:
+        return None
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*v", str(raw).strip().lower())
+    return float(m.group(1)) if m else None
+
+
+def _local_to_global(
+    cx: float, cy: float, angle_deg: float, layer_id: int, lx: float, ly: float
+) -> Tuple[float, float]:
+    """Transform footprint-local (lx, ly) into PCB global coordinates (mil).
+
+    EasyEDA Pro rotation is counter-clockwise positive in degrees; bottom-layer
+    components mirror along X before rotation.
+    """
+    if layer_id == LAYER_BOTTOM:
+        lx = -lx
+    rad = math.radians(angle_deg)
+    cos_a = math.cos(rad)
+    sin_a = math.sin(rad)
+    gx = cx + lx * cos_a - ly * sin_a
+    gy = cy + lx * sin_a + ly * cos_a
+    return (round(gx, 4), round(gy, 4))
+
+
+def _fold_section_records(records: List[V3Record]) -> Dict[Tuple[str, str], V3Record]:
+    """Fold append-only records within a DOCHEAD section by highest ticket."""
+    folded: Dict[Tuple[str, str], V3Record] = {}
+    for rec in records:
+        if rec.rec_type == "DOCHEAD" or rec.rec_id is None:
+            continue
+        key = (rec.rec_type, str(rec.rec_id))
+        prev = folded.get(key)
+        if prev is None or rec.ticket >= prev.ticket:
+            folded[key] = rec
+    return {k: v for k, v in folded.items() if not v.deleted and v.inner is not None}
+
+
+def discover_project_files(project_or_epcb2: str | Path) -> Tuple[Path, Path, List[Path]]:
+    """Locate project directory, primary .epcb2 file, and .esch2 files."""
+    p = Path(project_or_epcb2).resolve()
+    if p.is_file() and p.suffix.lower() == ".epcb2":
+        proj_dir = p.parent.parent if p.parent.name.lower() == "pcb" else p.parent
+        epcb2 = p
+    elif p.is_file() and p.suffix.lower() == ".eprj3":
+        proj_dir = p.parent
+        epcbs = sorted(proj_dir.rglob("*.epcb2"))
+        if not epcbs:
+            raise FileNotFoundError(f"No .epcb2 file found under {proj_dir}")
+        epcb2 = epcbs[0]
+    elif p.is_dir():
+        proj_dir = p
+        epcbs = sorted(proj_dir.rglob("*.epcb2"))
+        if not epcbs:
+            raise FileNotFoundError(f"No .epcb2 file found under {proj_dir}")
+        epcb2 = epcbs[0]
+    else:
+        raise FileNotFoundError(f"Path not found or unsupported: {p}")
+
+    esch2_files = sorted(proj_dir.rglob("*.esch2"))
+    return proj_dir, epcb2, esch2_files
+
+
+def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
+    """Parse an EasyEDA Pro .eprj3 directory or .epcb2 file into PcbProjectModel."""
+    proj_dir, epcb2_path, esch2_files = discover_project_files(project_or_epcb2)
+    text = epcb2_path.read_text(encoding="utf-8-sig")
+    raw_lines = text.splitlines()
+
+    sections: List[Dict[str, Any]] = []
+    cur_section: Optional[Dict[str, Any]] = None
+
+    for line_no, raw in enumerate(raw_lines, 1):
+        stripped = raw.strip()
+        if not stripped or "||" not in stripped:
+            continue
+        outer_str = stripped.split("||", 1)[0]
+        outer = json.loads(outer_str)
+        if outer.get("type") == "DOCHEAD":
+            rec = _parse_v3_line(raw, line_no, len(sections), "DOCHEAD")
+            doc_type = str((rec.inner or {}).get("docType", "UNKNOWN")) if rec else "UNKNOWN"
+            doc_uuid = str((rec.inner or {}).get("uuid", "")) if rec else ""
+            cur_section = {
+                "index": len(sections),
+                "doc_type": doc_type,
+                "uuid": doc_uuid,
+                "start_line": line_no,
+                "header": rec.inner if rec else {},
+                "records": [],
+            }
+            sections.append(cur_section)
+        elif cur_section is not None:
+            rec = _parse_v3_line(raw, line_no, cur_section["index"], cur_section["doc_type"])
+            if rec is not None:
+                cur_section["records"].append(rec)
+
+    # Index embedded DEVICE metadata and FOOTPRINT pads by doc UUID
+    devices_by_uuid: Dict[str, Dict[str, Any]] = {}
+    footprints_by_uuid: Dict[str, List[Dict[str, Any]]] = {}
+    pcb_section: Optional[Dict[str, Any]] = None
+
+    for sec in sections:
+        folded = _fold_section_records(sec["records"])
+        dt = sec["doc_type"]
+        if dt == "DEVICE":
+            for (rtype, _), rec in folded.items():
+                if rtype == "META" and rec.inner:
+                    devices_by_uuid[sec["uuid"]] = rec.inner
+        elif dt == "FOOTPRINT":
+            fp_pads: List[Dict[str, Any]] = []
+            for (rtype, rid), rec in folded.items():
+                if rtype == "PAD" and rec.inner:
+                    fp_pads.append({"id": rid, **rec.inner})
+            footprints_by_uuid[sec["uuid"]] = fp_pads
+        elif dt == "PCB":
+            pcb_section = sec
+
+    if pcb_section is None:
+        raise ValueError(f"No docType='PCB' DOCHEAD section found in {epcb2_path}")
+
+    pcb_records: List[V3Record] = pcb_section["records"]
+    max_ticket = max((r.ticket for r in pcb_records), default=0)
+    folded_pcb = _fold_section_records(pcb_records)
+
+    project = PcbProjectModel(
+        project_dir=str(proj_dir),
+        epcb2_path=str(epcb2_path),
+        esch2_paths=[str(p) for p in esch2_files],
+        pcb_doc_index=pcb_section["index"],
+        pcb_doc_uuid=pcb_section["uuid"],
+        pcb_start_line=pcb_section["start_line"],
+        max_ticket=max_ticket,
+    )
+
+    # 1. Layers, physical stackup, rules, and nets
+    layer_meta: Dict[int, Tuple[str, str]] = {}
+    for (rtype, rid), rec in folded_pcb.items():
+        data = rec.inner or {}
+        if rtype == "LAYER":
+            try:
+                key_arr = json.loads(rid)
+                lid = int(key_arr[1])
+                layer_meta[lid] = (str(data.get("layerName", f"L{lid}")), str(data.get("layerType", "")))
+            except Exception:
+                pass
+        elif rtype == "RULE_TEMPLATE":
+            project.rule_template = str(data.get("name", ""))
+        elif rtype == "NET":
+            try:
+                key_arr = json.loads(rid)
+                net_name = str(key_arr[1])
+                if net_name:
+                    project.nets.append(net_name)
+            except Exception:
+                pass
+
+    total_thick_mm = 0.0
+    for (rtype, rid), rec in folded_pcb.items():
+        if rtype == "LAYER_PHYS":
+            data = rec.inner or {}
+            try:
+                lid = int(json.loads(rid)[1])
+            except Exception:
+                continue
+            lname, ltype = layer_meta.get(lid, (f"Layer {lid}", ""))
+            # Real .epcb2 LAYER_PHYS.thickness is stored in mil (e.g., 1.379 mil = 0.035mm = 1oz, 59.449 mil = 1.51mm core)
+            thick_mil = float(data.get("thickness") or 0.0)
+            thick_mm = round(thick_mil * 0.0254, 4)
+            total_thick_mm += thick_mm
+            if lid == LAYER_TOP and thick_mil > 0.5:
+                project.copper_oz = round(thick_mil / 1.378, 1)
+            project.layers[lid] = LayerPhysModel(
+                layer_id=lid,
+                layer_name=lname,
+                layer_type=ltype,
+                thickness_mm=thick_mm,
+                z_index=int(data.get("zIndex") or 0),
+                material=data.get("material"),
+                permittivity=data.get("permittivity"),
+            )
+    if total_thick_mm > 0.2:
+        project.board_thickness_mm = round(total_thick_mm, 3)
+
+    # 2. PAD_NET map: (component_id, pad_id_or_num) -> net_name
+    pad_net_by_id: Dict[Tuple[str, str], str] = {}
+    pad_net_by_num: Dict[Tuple[str, str], str] = {}
+    for (rtype, rid), rec in folded_pcb.items():
+        if rtype == "PAD_NET" and rec.inner:
+            try:
+                key_arr = json.loads(rid)
+                comp_id = str(key_arr[1])
+                pad_num = str(key_arr[2])
+                pad_elem_id = str(key_arr[3]) if len(key_arr) > 3 else ""
+                net_name = str(rec.inner.get("padNet") or "")
+                if pad_elem_id:
+                    pad_net_by_id[(comp_id, pad_elem_id)] = net_name
+                pad_net_by_num[(comp_id, pad_num)] = net_name
+            except Exception:
+                pass
+
+    # 3. ATTR grouped by parentId (for component designator, value, footprint UUID, silkscreen)
+    attrs_by_parent: Dict[str, List[V3Record]] = {}
+    for (rtype, _), rec in folded_pcb.items():
+        if rtype == "ATTR" and rec.inner:
+            pid = str(rec.inner.get("parentId") or "")
+            if pid:
+                attrs_by_parent.setdefault(pid, []).append(rec)
+
+    # 4. Components + transformed global pads
+    for (rtype, rid), rec in folded_pcb.items():
+        if rtype != "COMPONENT" or not rec.inner:
+            continue
+        data = rec.inner
+        comp_attrs = dict(data.get("attrs") or {})
+        dev_name_raw = comp_attrs.get("DeviceName", "")
+        device_name = ""
+        device_uuid = ""
+        if isinstance(dev_name_raw, str) and dev_name_raw.startswith("{"):
+            try:
+                dn = json.loads(dev_name_raw)
+                device_name = str(dn.get("name", ""))
+                device_uuid = str(dn.get("uuid", ""))
+            except Exception:
+                device_name = dev_name_raw
+        else:
+            device_name = str(dev_name_raw)
+
+        designator = str(comp_attrs.get("Designator") or comp_attrs.get("Unique ID") or rid[:6])
+        value = str(comp_attrs.get("Value") or "")
+        footprint_uuid = str(comp_attrs.get("Footprint") or "")
+        footprint_name = ""
+        silk_attr_ids: List[str] = []
+
+        for arec in attrs_by_parent.get(rid, []):
+            ad = arec.inner or {}
+            k = str(ad.get("key") or "")
+            v = str(ad.get("value") or "")
+            if k == "Designator" and v:
+                designator = v
+            elif k in ("Value", "Name") and v and not value:
+                value = v
+            elif k == "Footprint" and v:
+                footprint_uuid = v
+            elif k == "FootprintName" and v:
+                footprint_name = v
+            # Visible silkscreen text attribute on Top/Bottom Silkscreen
+            alayer = int(ad.get("layerId") or 0)
+            if alayer in SILK_LAYERS and (ad.get("valueVisible") or ad.get("keyVisible")):
+                if ad.get("x") is not None and ad.get("y") is not None:
+                    text_val = v if ad.get("valueVisible") else k
+                    if text_val:
+                        sid = str(arec.rec_id)
+                        silk_attr_ids.append(sid)
+                        project.silk_texts[sid] = SilkTextModel(
+                            item_id=sid,
+                            record_type="ATTR",
+                            ticket=arec.ticket,
+                            parent_id=rid,
+                            layer_id=alayer,
+                            text=text_val,
+                            x=float(ad["x"]),
+                            y=float(ad["y"]),
+                            font_size=float(ad.get("fontSize") or 45.0),
+                            stroke_width=float(ad.get("strokeWidth") or 6.0),
+                            angle=float(ad.get("angle") or 0.0),
+                            locked=bool(ad.get("locked", False)),
+                            raw=ad,
+                        )
+
+        dev_meta = devices_by_uuid.get(device_uuid, {})
+        dev_attrs = dev_meta.get("attributes", {}) if isinstance(dev_meta, dict) else {}
+        if not value:
+            value = str(dev_attrs.get("Value") or dev_meta.get("title") or "")
+        if not footprint_uuid:
+            footprint_uuid = str(dev_attrs.get("Footprint") or "")
+        if not footprint_name:
+            fp_raw = dev_attrs.get("FootprintName", "")
+            if isinstance(fp_raw, str) and fp_raw.startswith("{"):
+                try:
+                    footprint_name = str(json.loads(fp_raw).get("name", ""))
+                except Exception:
+                    footprint_name = fp_raw
+            else:
+                footprint_name = str(dev_attrs.get("Supplier Footprint") or fp_raw)
+
+        cx = float(data.get("x") or 0.0)
+        cy = float(data.get("y") or 0.0)
+        angle = float(data.get("angle") or 0.0)
+        layer_id = int(data.get("layerId") or LAYER_TOP)
+
+        comp = ComponentModel(
+            comp_id=rid,
+            designator=designator,
+            value=value,
+            device_name=device_name or str(dev_meta.get("title") or ""),
+            device_uuid=device_uuid,
+            footprint_uuid=footprint_uuid,
+            footprint_name=footprint_name,
+            lcsc_part=str(dev_attrs.get("Supplier Part") or ""),
+            jlc_part_class=str(dev_attrs.get("JLCPCB Part Class") or ""),
+            x=cx,
+            y=cy,
+            angle=angle,
+            layer_id=layer_id,
+            locked=bool(data.get("locked", False)),
+            power_rating_w=_parse_power_w(dev_attrs.get("Power(Watts)")),
+            max_voltage_v=_parse_voltage_v(dev_attrs.get("Voltage-Supply(Max)")),
+            attrs={**dev_attrs, **comp_attrs},
+            silk_attr_ids=silk_attr_ids,
+        )
+
+        # Resolve footprint pads into global PCB space
+        for fp_pad in footprints_by_uuid.get(footprint_uuid, []):
+            lx = float(fp_pad.get("centerX") or 0.0)
+            ly = float(fp_pad.get("centerY") or 0.0)
+            gx, gy = _local_to_global(cx, cy, angle, layer_id, lx, ly)
+            pad_num = str(fp_pad.get("num") or "")
+            fp_pad_id = str(fp_pad.get("id") or "")
+            net_name = (
+                pad_net_by_id.get((rid, fp_pad_id))
+                or pad_net_by_num.get((rid, pad_num))
+                or str(fp_pad.get("netName") or "")
+            )
+            pad_layer = int(fp_pad.get("layerId") or LAYER_TOP)
+            if pad_layer == LAYER_TOP and layer_id == LAYER_BOTTOM:
+                pad_layer = LAYER_BOTTOM
+            elif pad_layer == LAYER_BOTTOM and layer_id == LAYER_BOTTOM:
+                pad_layer = LAYER_TOP
+            default_pad = fp_pad.get("defaultPad") or {}
+            hole = fp_pad.get("hole") or {}
+            hole_d = float(hole.get("width") or 0.0) if isinstance(hole, dict) else 0.0
+            comp.pads.append(
+                PadModel(
+                    pad_id=f"{rid}:{fp_pad_id}",
+                    component_id=rid,
+                    designator=designator,
+                    num=pad_num,
+                    net_name=net_name,
+                    layer_id=pad_layer,
+                    x=gx,
+                    y=gy,
+                    width=float(default_pad.get("width") or 20.0),
+                    height=float(default_pad.get("height") or 20.0),
+                    hole_diameter=hole_d,
+                    pad_type=str(default_pad.get("padType") or "RECT"),
+                )
+            )
+        project.components[rid] = comp
+
+    # 5. Standalone PADs, LINE tracks, VIAs, POUR/POURED, BOARD_OUTLINE, STRING silkscreen
+    poured_by_pour_id: Dict[str, List[List[Tuple[float, float]]]] = {}
+    for (rtype, rid), rec in folded_pcb.items():
+        if rtype == "POURED" and rec.inner:
+            try:
+                pid = str(json.loads(rid)[1])
+            except Exception:
+                pid = rid
+            polys: List[List[Tuple[float, float]]] = []
+            for fill in rec.inner.get("pourFill") or []:
+                polys.extend(_extract_rect_or_poly_points(fill.get("path")))
+            poured_by_pour_id[pid] = polys
+
+    for (rtype, rid), rec in folded_pcb.items():
+        data = rec.inner or {}
+        if rtype == "LINE":
+            lid = int(data.get("layerId") or 0)
+            sx, sy = float(data.get("startX") or 0.0), float(data.get("startY") or 0.0)
+            ex, ey = float(data.get("endX") or 0.0), float(data.get("endY") or 0.0)
+            width = float(data.get("width") or 0.0)
+            if lid in COPPER_LAYERS and width > 0 and math.hypot(ex - sx, ey - sy) >= 0.1:
+                project.tracks[rid] = TrackModel(
+                    line_id=rid,
+                    ticket=rec.ticket,
+                    net_name=str(data.get("netName") or ""),
+                    layer_id=lid,
+                    start_x=sx,
+                    start_y=sy,
+                    end_x=ex,
+                    end_y=ey,
+                    width=width,
+                    locked=bool(data.get("locked", False)),
+                    partition_id=str(data.get("partitionId") or ""),
+                    group_id=data.get("groupId", 0),
+                    z_index=int(data.get("zIndex") if data.get("zIndex") is not None else -1),
+                    raw=data,
+                )
+        elif rtype == "VIA":
+            project.vias[rid] = ViaModel(
+                via_id=rid,
+                ticket=rec.ticket,
+                net_name=str(data.get("netName") or ""),
+                x=float(data.get("centerX") or 0.0),
+                y=float(data.get("centerY") or 0.0),
+                hole_diameter=float(data.get("holeDiameter") or 12.0),
+                via_diameter=float(data.get("viaDiameter") or 24.0),
+                via_type=str(data.get("viaType") or "NORMAL"),
+                rule_name=str(data.get("ruleName") or ""),
+                locked=bool(data.get("locked", False)),
+                raw=data,
+            )
+        elif rtype == "PAD":
+            default_pad = data.get("defaultPad") or {}
+            hole = data.get("hole") or {}
+            hole_d = float(hole.get("width") or 0.0) if isinstance(hole, dict) else 0.0
+            pad = PadModel(
+                pad_id=rid,
+                component_id=None,
+                designator="FREE_PAD",
+                num=str(data.get("num") or "1"),
+                net_name=str(data.get("netName") or ""),
+                layer_id=int(data.get("layerId") or LAYER_MULTI),
+                x=float(data.get("centerX") or 0.0),
+                y=float(data.get("centerY") or 0.0),
+                width=float(default_pad.get("width") or 60.0),
+                height=float(default_pad.get("height") or 60.0),
+                hole_diameter=hole_d,
+                pad_type=str(default_pad.get("padType") or "ELLIPSE"),
+            )
+            project.free_pads.append(pad)
+            if hole_d >= 70.0:  # >= ~1.8mm mounting hole
+                project.mounting_holes.append(pad)
+        elif rtype == "POUR":
+            project.pours[rid] = PourModel(
+                pour_id=rid,
+                net_name=str(data.get("netName") or ""),
+                layer_id=int(data.get("layerId") or LAYER_TOP),
+                name=str(data.get("name") or rid),
+                outline_polygons=_extract_rect_or_poly_points(data.get("path")),
+                filled_polygons=poured_by_pour_id.get(rid, []),
+            )
+        elif rtype == "BOARD" or (
+            rtype == "POLY"
+            and (int(data.get("layerId") or 0) == LAYER_BOARD_OUTLINE or data.get("polyType") == "BOARD_OUTLINE")
+        ):
+            polys = _extract_rect_or_poly_points(data.get("path"))
+            if polys and not project.board_outline:
+                project.board_outline = polys[0]
+        elif rtype == "STRING":
+            lid = int(data.get("layerId") or 0)
+            txt = str(data.get("text") or "")
+            if lid in SILK_LAYERS and txt:
+                project.silk_texts[rid] = SilkTextModel(
+                    item_id=rid,
+                    record_type="STRING",
+                    ticket=rec.ticket,
+                    parent_id=None,
+                    layer_id=lid,
+                    text=txt,
+                    x=float(data.get("x") or 0.0),
+                    y=float(data.get("y") or 0.0),
+                    font_size=float(data.get("fontSize") or 60.0),
+                    stroke_width=float(data.get("strokeWidth") or 6.0),
+                    angle=float(data.get("angle") or 0.0),
+                    locked=bool(data.get("locked", False)),
+                    raw=data,
+                )
+
+    # Deduplicate nets discovered from tracks/pads/vias
+    net_set = set(project.nets)
+    for t in project.tracks.values():
+        if t.net_name:
+            net_set.add(t.net_name)
+    for v in project.vias.values():
+        if v.net_name:
+            net_set.add(v.net_name)
+    for pad in project.all_pads():
+        if pad.net_name:
+            net_set.add(pad.net_name)
+    project.nets = sorted(net_set)
+
+    # Infer fallback board outline from bounding box if missing
+    if not project.board_outline:
+        xs: List[float] = []
+        ys: List[float] = []
+        for t in project.tracks.values():
+            xs.extend([t.start_x, t.end_x])
+            ys.extend([t.start_y, t.end_y])
+        for p in project.all_pads():
+            xs.append(p.x)
+            ys.append(p.y)
+        if xs and ys:
+            pad_m = 100.0
+            x0, x1 = min(xs) - pad_m, max(xs) + pad_m
+            y0, y1 = min(ys) - pad_m, max(ys) + pad_m
+            project.board_outline = [(x0, y1), (x1, y1), (x1, y0), (x0, y0), (x0, y1)]
+
+    return project
