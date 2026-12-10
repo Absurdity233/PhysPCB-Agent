@@ -1,0 +1,87 @@
+# 14 Global / Domestic / Local Model Vendors Matrix for PhysPCB-Agent
+# API keys are read strictly from environment variables (never store keys in this file).
+
+providers:
+  - key: openai
+    vendor: OpenAI
+    protocol: openai_compatible
+    model: gpt-4.1-mini
+    api_key_env: OPENAI_API_KEY
+
+  - key: anthropic
+    vendor: Anthropic
+    protocol: anthropic
+    model: claude-sonnet-4-20250514
+    api_key_env: ANTHROPIC_API_KEY
+
+  - key: gemini
+    vendor: Google Gemini
+    protocol: gemini
+    model: gemini-2.5-flash
+    api_key_env: GEMINI_API_KEY
+
+  - key: deepseek
+    vendor: DeepSeek
+    protocol: openai_compatible
+    model: deepseek-chat
+    api_key_env: DEEPSEEK_API_KEY
+
+  - key: qwen
+    vendor: Alibaba Qwen
+    protocol: openai_compatible
+    model: qwen-plus
+    api_key_env: DASHSCOPE_API_KEY
+
+  - key: glm
+    vendor: Zhipu GLM
+    protocol: openai_compatible
+    model: glm-4-plus
+    api_key_env: ZHIPU_API_KEY
+
+  - key: kimi
+    vendor: Moonshot Kimi
+    protocol: openai_compatible
+    model: moonshot-v1-32k
+    api_key_env: MOONSHOT_API_KEY
+
+  - key: minimax
+    vendor: MiniMax
+    protocol: openai_compatible
+    model: MiniMax-Text-01
+    api_key_env: MINIMAX_API_KEY
+
+  - key: doubao
+    vendor: Volcengine Doubao
+    protocol: openai_compatible
+    model: doubao-1-5-pro-32k
+    api_key_env: ARK_API_KEY
+
+  - key: xai
+    vendor: xAI Grok
+    protocol: openai_compatible
+    model: grok-3-mini
+    api_key_env: XAI_API_KEY
+
+  - key: mistral
+    vendor: Mistral
+    protocol: openai_compatible
+    model: mistral-large-latest
+    api_key_env: MISTRAL_API_KEY
+
+  - key: qianfan
+    vendor: Baidu Qianfan
+    protocol: openai_compatible
+    model: ernie-4.5-turbo-32k
+    api_key_env: QIANFAN_API_KEY
+
+  - key: spark
+    vendor: iFlytek Spark
+    protocol: openai_compatible
+    model: generalv3.5
+    api_key_env: SPARK_API_KEY
+
+  - key: ollama
+    vendor: Ollama Local
+    protocol: openai_compatible
+    model: qwen2.5-coder:7b
+    api_key_env: OLLAMA_API_KEY
