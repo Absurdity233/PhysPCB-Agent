@@ -132,6 +132,10 @@ class HardwareTransactionManager:
         if dst.exists():
             shutil.rmtree(dst)
         shutil.copytree(src, dst)
+        # JLCEDA Pro requires the .eprj3 manifest stem to match its parent folder name
+        eprj3_files = sorted(dst.glob("*.eprj3"))
+        if eprj3_files and eprj3_files[0].stem != dst.name:
+            eprj3_files[0].rename(dst / f"{dst.name}.eprj3")
         return cls(dst, lock=lock)
 
     def refresh(self) -> PcbProjectModel:

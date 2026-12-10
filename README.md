@@ -80,6 +80,7 @@ physpcb mcp
 | **Case 2** | 功率主干 IR-Drop / 温升 + 丝印 DFM 自愈 | `pytest -k test_case2_power_ir_drop_and_dfm_healing` | 压降下降 > 60%、温升下降 > 20℃、丝印压焊盘归零、锁区位移 `= 0.00 mm`、生成卷帘 HTML 报告 |
 | **Case 4** | **异常 A**：窄走廊强加宽触发 DRC 回滚并换策自愈 | `pytest -k test_case4_narrow_corridor_rollback` | Round 1 `force_widen_probe` 被门禁拦截并 $O(1)$ 回滚 → 自动切换 `add_parallel_layer_shunt` 异层分流通过 0 碰撞且压降下降 > 60% |
 | **Case 5** | **异常 B**：物理极限无解需求拒止 | `pytest -k test_case5_infeasible_constraint_guard` | 返回 `REJECTED_INFEASIBLE`、原工程 0 字节改动（SHA-256 不变）、输出 IPC-2152 缺口与 3 套折中方案 |
+| **Live CLI** | **实机闭环**：重铺铜 + 官方 `checkDetailed` DRC + 2D 渲染图 | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` | 驱动本机 JLCEDA Pro `4.1.128` 重建全部铜皮、官方物理/间距 DRC `1 → 0`、导出前后真实 2D PNG 并嵌入双视图卷帘 HTML 报告 |
 
 ## 文档导航
 

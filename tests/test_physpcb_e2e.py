@@ -254,3 +254,43 @@ def test_mcp_jsonrpc_interface() -> None:
     )
     data = json.loads(ins["result"]["content"][0]["text"])
     assert data["components"] == 12
+
+
+def test_live_cli_closed_loop_rebuild_drc_and_render(tmp_path: Path) -> None:
+    """Real desktop JLCEDA Pro closed-loop test: edit .epcb2 -> rebuild pours -> checkDetailed DRC -> render PNG."""
+    br = LcedaBridge()
+    if not (br.available and br.doctor().ok):
+        pytest.skip("JLCEDA Pro desktop client is not running locally")
+
+    src = _make_power_board_from_official(tmp_path / "case4_cli_src", narrow_corridor=True)
+    spec = PowerSpec(
+        net_name="VBUS_PWR",
+        source_xy=(150.0, 860.0),
+        loads=[{"xy": (1050.0, 860.0), "current_a": 3.5}],
+        max_drop_mv=60.0,
+        max_temp_rise_c=30.0,
+        nominal_voltage_v=12.0,
+    )
+    res = run_healing_loop(
+        src,
+        tmp_path / "case4_cli_healed",
+        spec,
+        lock=ConstraintLock(locked_designators=["C1", "R1"]),
+        bridge=br,
+        verify_with_cli_drc=True,
+        validate_v3_format=True,
+        demonstrate_rollback_probe=True,
+    )
+    assert res.status == "HEALED"
+    assert res.cli_drc_verified is True
+    assert res.cli_drc_errors == 0
+    assert res.cli_before is not None and res.cli_after is not None
+    assert res.cli_after["poured_groups"] >= 2
+    assert res.cli_before["render_png"] and Path(res.cli_before["render_png"]).exists()
+    assert res.cli_after["render_png"] and Path(res.cli_after["render_png"]).exists()
+
+    html_path = generate_html_report(res, tmp_path / "live_cli_report.html")
+    html_text = html_path.read_text(encoding="utf-8")
+    assert "data:image/png;base64," in html_text
+    assert "PCB_Drc.checkDetailed" in html_text
+

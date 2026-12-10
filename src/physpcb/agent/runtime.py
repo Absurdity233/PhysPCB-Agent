@@ -89,6 +89,8 @@ class HealingRunResult:
     after: FullAnalysisSnapshot
     timeline: List[TxActionResult] = field(default_factory=list)
     feasibility_notes: List[str] = field(default_factory=list)
+    cli_before: Optional[Dict[str, Any]] = None
+    cli_after: Optional[Dict[str, Any]] = None
 
 
 def analyze_project(
@@ -275,6 +277,19 @@ def run_healing_loop(
     sha_before = sha256_file(tx.epcb2_path)
     before_snap = analyze_project(tx.project, power_spec, lock=active_lock)
 
+    # Optional live JLCEDA Pro CLI baseline DRC & 2D canvas capture before mutations
+    cli_before_info: Optional[Dict[str, Any]] = None
+    cli_after_info: Optional[Dict[str, Any]] = None
+    artifacts_dir = Path(sandbox_dir).resolve().parent
+    if verify_with_cli_drc and eda_bridge.available:
+        cli_before_info = eda_bridge.verify_and_render_with_cli(
+            tx.project_dir,
+            rebuild_pour=False,
+            save_after_rebuild=False,
+            render_png_path=artifacts_dir / "cli_before_render.png",
+            headless=True,
+        )
+
     use_llm = llm_client is not None and llm_client.configured
     decision_source = (
         f"llm:{llm_client.spec.vendor}/{llm_client.spec.model}" if use_llm and llm_client else "deterministic_planner"
@@ -414,14 +429,20 @@ def run_healing_loop(
             drc_detail = f"Clearance DRC violation (+{new_clearance_viols}): " + (clr_f[0].evidence if clr_f else "spacing breach")
 
         if drc_ok and verify_with_cli_drc and eda_bridge.available:
-            cli_res = eda_bridge.verify_pcb_with_cli(tx.project_dir, rebuild_pour=True, headless=True)
+            cli_res = eda_bridge.verify_and_render_with_cli(
+                tx.project_dir,
+                rebuild_pour=True,
+                save_after_rebuild=True,
+                render_png_path=None,
+                headless=True,
+            )
             if cli_res.get("cli_connected"):
                 cli_drc_verified = True
-                round_drc_errs = cli_res.get("drc_errors")
+                round_drc_errs = cli_res.get("physical_drc_errors")
                 cli_drc_errors = round_drc_errs
-                if not cli_res.get("passed"):
+                if not cli_res.get("passed_physical"):
                     drc_ok = False
-                    drc_detail = f"Official JLCEDA CLI DRC reported {round_drc_errs} error(s)"
+                    drc_detail = f"Official JLCEDA CLI physical DRC reported {round_drc_errs} error(s)"
 
         if not (fmt_ok and lock_ok and drc_ok):
             tx.rollback(cp)
@@ -466,10 +487,24 @@ def run_healing_loop(
             )
         )
 
+    # Final live JLCEDA Pro CLI copper-pour rebuild, save, checkDetailed DRC & After PNG capture
+    if verify_with_cli_drc and eda_bridge.available:
+        cli_after_info = eda_bridge.verify_and_render_with_cli(
+            tx.project_dir,
+            rebuild_pour=True,
+            save_after_rebuild=True,
+            render_png_path=artifacts_dir / "cli_after_render.png",
+            headless=True,
+        )
+        if cli_after_info.get("cli_connected"):
+            cli_drc_verified = True
+            cli_drc_errors = cli_after_info.get("physical_drc_errors")
+
     final_status = "HEALED" if (
         current_snap.ir_drop.max_drop_mv <= power_spec.max_drop_mv
         and current_snap.ir_drop.max_temp_rise_c <= power_spec.max_temp_rise_c
         and current_snap.dfm.total_violations == 0
+        and (not cli_drc_verified or cli_drc_errors == 0)
     ) else "PARTIAL"
 
     return HealingRunResult(
@@ -486,4 +521,6 @@ def run_healing_loop(
         before=before_snap,
         after=current_snap,
         timeline=timeline,
+        cli_before=cli_before_info,
+        cli_after=cli_after_info,
     )
