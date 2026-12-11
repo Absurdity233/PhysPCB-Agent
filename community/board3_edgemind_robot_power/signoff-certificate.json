@@ -1,0 +1,175 @@
+{
+  "schema": "physpcb.signoff_certificate.v1",
+  "tool_version": "0.3.0",
+  "issued_at_utc": "2026-12-11T04:15:47.633836+00:00",
+  "project_name": "robot_power",
+  "profile": {
+    "name": "power_strict",
+    "description": "功率电子严格降额档（电机驱动/工业电源）：30mV 压降 / +20°C 温升 / 7mil 间距 / 16mil 板边 / ±8% 阻抗",
+    "max_drop_mv": 30.0,
+    "max_temp_rise_c": 20.0,
+    "min_clearance_mil": 7.0,
+    "min_edge_clearance_mil": 16.0,
+    "impedance_tolerance_pct": 8.0
+  },
+  "verdict": "PARTIAL",
+  "decision_source": "deterministic_planner",
+  "fingerprints": {
+    "epcb2_before_sha256": "df4e8064cb60570cd353754c15e59aac0b3baefe4951bc203a32b6bdad363cc0",
+    "epcb2_after_sha256": "e3e4820a7eff558bdafd17d4c8bafa0e1cf452d687e2284bcb4ef15028a73794",
+    "lock_displacement_mm": 0.0
+  },
+  "metrics_before": {
+    "max_drop_mv": 234.98,
+    "max_temp_rise_c": 50.37,
+    "pour_peak_j_a_mm2": 0.0,
+    "pour_peak_dt_c": 0.0,
+    "avg_loop_area_mm2": 17.96,
+    "split_crossings": 0.0,
+    "impedance_max_err_pct": 0.0,
+    "impedance_violations": 0.0,
+    "dfm_violations": 22.0,
+    "clearance_violations": 20.0,
+    "silk_violations": 1.0,
+    "edge_violations": 0.0,
+    "total_findings": 40.0
+  },
+  "metrics_after": {
+    "max_drop_mv": 88.2,
+    "max_temp_rise_c": 25.0,
+    "pour_peak_j_a_mm2": 0.0,
+    "pour_peak_dt_c": 0.0,
+    "avg_loop_area_mm2": 17.96,
+    "split_crossings": 0.0,
+    "impedance_max_err_pct": 0.0,
+    "impedance_violations": 0.0,
+    "dfm_violations": 114.0,
+    "clearance_violations": 20.0,
+    "silk_violations": 1.0,
+    "edge_violations": 3.0,
+    "total_findings": 127.0
+  },
+  "cli_verification": {
+    "verified": false,
+    "physical_drc_errors": null,
+    "poured_groups": null,
+    "bridge_version": null
+  },
+  "transaction_chain": [
+    {
+      "round": 1,
+      "tx_id": "widen_trace_in_corridor_001",
+      "operator": "widen_trace_in_corridor",
+      "status": "COMMITTED",
+      "records_appended": 6,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "4535b29e28345c422ed1a6a2c8873b4727e97c995a023851707074c49f1da9fb"
+    },
+    {
+      "round": 2,
+      "tx_id": "widen_trace_in_corridor_002",
+      "operator": "widen_trace_in_corridor",
+      "status": "COMMITTED",
+      "records_appended": 6,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "c835c627c08123adde24dbbc147ba49560319a19d8c82fa7d2c878cc99e4752c"
+    },
+    {
+      "round": 3,
+      "tx_id": "widen_trace_in_corridor_003",
+      "operator": "widen_trace_in_corridor",
+      "status": "COMMITTED",
+      "records_appended": 6,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "65a07d4a2f8ce52e96abf122e584ee5d6a182cffed500345974f3f33b47ef72a"
+    },
+    {
+      "round": 4,
+      "tx_id": "widen_trace_in_corridor_004",
+      "operator": "widen_trace_in_corridor",
+      "status": "COMMITTED",
+      "records_appended": 5,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "fa7b9ccfd09e1859944d99d984e7aed0d9771aec78464487a2bf4012e7efa7ed"
+    },
+    {
+      "round": 5,
+      "tx_id": "add_parallel_layer_shunt_005",
+      "operator": "add_parallel_layer_shunt",
+      "status": "COMMITTED",
+      "records_appended": 84,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "8770ce8f3b2d02c21e8c39f985ead67d77a0ef44e7df6f7198202f6be2a78e6e"
+    },
+    {
+      "round": 6,
+      "tx_id": "widen_trace_in_corridor_006",
+      "operator": "widen_trace_in_corridor",
+      "status": "ROLLED_BACK",
+      "records_appended": 0,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "round": 7,
+      "tx_id": "add_parallel_layer_shunt_007",
+      "operator": "add_parallel_layer_shunt",
+      "status": "COMMITTED",
+      "records_appended": 75,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "2870df8fbfd5acf2523d1de5ad5d231977d152996a523866c0928db2f069ed9b"
+    },
+    {
+      "round": 8,
+      "tx_id": "widen_trace_in_corridor_008",
+      "operator": "widen_trace_in_corridor",
+      "status": "ROLLED_BACK",
+      "records_appended": 0,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "round": 9,
+      "tx_id": "add_parallel_layer_shunt_009",
+      "operator": "add_parallel_layer_shunt",
+      "status": "COMMITTED",
+      "records_appended": 50,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "a4d1b5c8cfcdaa608a461fb767d6df2964fa221d20102c4a7a26673ca3264d62"
+    },
+    {
+      "round": 10,
+      "tx_id": "widen_trace_in_corridor_010",
+      "operator": "widen_trace_in_corridor",
+      "status": "ROLLED_BACK",
+      "records_appended": 0,
+      "format_valid": true,
+      "lock_displacement_mm": 0.0,
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "human_signoff_required": [
+    {
+      "item": "外壳密闭风道与芯片真实结温 (Tj)",
+      "reason": "本引擎基于自由对流假设 (h=14 W/m²K) 估算铜箔温升，高功率板需结合实际外壳与散热器热阻实测复核。"
+    },
+    {
+      "item": "高速差分/射频通道实板眼图与 EMI 辐射",
+      "reason": "受控阻抗采用 Hammerstad-Jensen 准静态场模型计算，未替代 3D 全波电磁仿真与实板示波器测试。"
+    },
+    {
+      "item": "嘉立创 EDA 桌面端全板官方 DRC 与覆铜重灌",
+      "reason": "本次运行未开启 --verify-cli 实机桥接，建议投板前在 JLCEDA Pro 客户端执行一次全板重铺铜与 DRC 签核。"
+    }
+  ],
+  "certificate_sha256": "2f35caad275a071398d5f634b3a385f5b4476920af3d58580e1df140ac46ea9d"
+}

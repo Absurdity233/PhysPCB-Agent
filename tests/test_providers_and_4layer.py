@@ -176,3 +176,41 @@ def test_three_wire_protocols_json_retry_and_zero_key_leak(monkeypatch: pytest.M
     assert len(captured_requests) == 4
     assert any("x-api-key" in r["headers"] for r in captured_requests)
     assert any("generateContent" in r["url"] for r in captured_requests)
+
+
+def test_community_feedback_impedance_matching_and_certificates() -> None:
+    """Verify real community trial boundary fixes (port-prefixed USB, bare DP1/DM1, low-speed filter) & published certs."""
+    from physpcb.certificate import verify_signoff_certificate
+    from physpcb.models import TrackModel
+    from physpcb.physics.impedance import _diff_pair_base, analyze_controlled_impedance
+
+    assert _diff_pair_base("P814_USB_DP") == _diff_pair_base("P815_USB_DM")
+    assert _diff_pair_base("DP1") == _diff_pair_base("DM1")
+    assert _diff_pair_base("DP1") != _diff_pair_base("DP2")
+
+    proj = parse_epcb2(ROOT / "tests" / "fixtures" / "official_example")
+    # Inject community-style nets: P814_USB_DP/P815_USB_DM, bare DP1/DM1, and low-speed RF_ENA / ETH_3V3
+    proj.tracks["t_p814"] = TrackModel(line_id="t_p814", net_name="P814_USB_DP", layer_id=1, start_x=100.0, start_y=100.0, end_x=300.0, end_y=100.0, width=7.5, ticket=1)
+    proj.tracks["t_p815"] = TrackModel(line_id="t_p815", net_name="P815_USB_DM", layer_id=1, start_x=100.0, start_y=114.0, end_x=300.0, end_y=114.0, width=7.5, ticket=2)
+    proj.tracks["t_dp1"] = TrackModel(line_id="t_dp1", net_name="DP1", layer_id=1, start_x=100.0, start_y=200.0, end_x=300.0, end_y=200.0, width=10.0, ticket=3)
+    proj.tracks["t_dm1"] = TrackModel(line_id="t_dm1", net_name="DM1", layer_id=1, start_x=100.0, start_y=216.0, end_x=300.0, end_y=216.0, width=10.0, ticket=4)
+    proj.tracks["t_rfena"] = TrackModel(line_id="t_rfena", net_name="RF_ENA", layer_id=1, start_x=100.0, start_y=300.0, end_x=300.0, end_y=300.0, width=10.0, ticket=5)
+    proj.tracks["t_eth3v3"] = TrackModel(line_id="t_eth3v3", net_name="ETH_3V3", layer_id=1, start_x=100.0, start_y=320.0, end_x=300.0, end_y=320.0, width=20.0, ticket=6)
+
+    imp = analyze_controlled_impedance(proj, stackup_code="JLC04161H-7628")
+    names = {i.net_name for i in imp.items}
+    assert any("P814_USB_DP" in n and "P815_USB_DM" in n for n in names)
+    assert any("DM1" in n and "DP1" in n for n in names)
+    assert not any("RF_ENA" in n or "ETH_3V3" in n for n in names)
+
+    # Verify published community trial summary & tamper-evident certificates
+    summary_path = ROOT / "community" / "TRIAL_SUMMARY.json"
+    assert summary_path.exists()
+    trials = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert len(trials) == 3
+    for t in trials:
+        cert_path = ROOT / t["certificate_relpath"]
+        assert cert_path.exists()
+        v = verify_signoff_certificate(cert_path)
+        assert v["digest_valid"] is True
+        assert t["lock_displacement_mm"] == 0.0

@@ -220,27 +220,49 @@ def _deterministic_choose_next(
                     "rationale": f"检测到异网间距冲突（{cf.title}），调用 45° 局部 A* 避障微布线器重布 {tid}。",
                 }
 
-    # 2. Address IR-Drop / thermal hotspots
+    # 2. Address IR-Drop / thermal hotspots (per-track dedup enables multi-segment power bus healing)
     ir_findings = [f for f in snap.ir_drop.findings if f.code in ("IR_DROP_EXCEEDED", "TRACE_THERMAL_HOTSPOT")]
     if ir_findings:
-        tids = ir_findings[0].target_ids
-        if allow_probe_rollback and "force_widen_probe" not in tried_ops:
+        cand_tids: List[str] = []
+        for f in ir_findings:
+            for tid in f.target_ids:
+                if tid in project.tracks and not project.tracks[tid].locked and tid not in cand_tids:
+                    cand_tids.append(tid)
+        # Also include top high-drop/hot track segments from nodal metrics so long multi-bend buses heal completely
+        hot_branches = sorted(
+            [b for b in snap.ir_drop.branch_metrics if b.kind == "TRACK" and (b.voltage_drop_mv >= 3.0 or b.temp_rise_c > power_spec.max_temp_rise_c)],
+            key=lambda b: (b.temp_rise_c > power_spec.max_temp_rise_c, b.voltage_drop_mv),
+            reverse=True,
+        )
+        for b in hot_branches:
+            if b.element_id in project.tracks and not project.tracks[b.element_id].locked and b.element_id not in cand_tids:
+                cand_tids.append(b.element_id)
+
+        if allow_probe_rollback and "force_widen_probe" not in tried_ops and cand_tids:
             return {
+                "diagnostics_summary": f"电源网 {power_spec.net_name} 压降 {snap.ir_drop.max_drop_mv:.1f}mV / 温升 +{snap.ir_drop.max_temp_rise_c:.1f}°C 超标",
+                "alternatives_considered": ["单层直接加宽探针（触发 DRC 门禁检验）", "直接切 Tier 2 异层并联分流"],
                 "operator": "force_widen_probe",
-                "params": {"track_ids": tids, "target_width_mil": min(req_w, 55.0)},
-                "rationale": f"首轮尝试直接加宽主功率瓶颈走线 {tids} 至 {min(req_w, 55.0):.1f} mil 以降低压降与温升。",
+                "params": {"track_ids": cand_tids[:3], "target_width_mil": min(req_w, 55.0)},
+                "rationale": f"首轮尝试直接加宽主功率瓶颈走线 {cand_tids[:3]} 至 {min(req_w, 55.0):.1f} mil 以降低压降与温升。",
             }
-        if "widen_trace_in_corridor" not in tried_ops and not lock.forbid_trace_widening:
+        widen_tids = [tid for tid in cand_tids if f"widen:{tid}" not in tried_ops][:6]
+        if widen_tids and not lock.forbid_trace_widening:
             return {
+                "diagnostics_summary": f"电源网 {power_spec.net_name} 存在 {len(widen_tids)} 段待加宽瓶颈走线",
+                "alternatives_considered": ["Tier 1 安全走廊加宽", "Tier 2 异层并联分流"],
                 "operator": "widen_trace_in_corridor",
-                "params": {"track_ids": tids, "target_width_mil": min(req_w, 60.0)},
-                "rationale": f"沿无碰撞安全走廊加宽主功率走线 {tids} 至 {min(req_w, 60.0):.1f} mil。",
+                "params": {"track_ids": widen_tids, "target_width_mil": min(req_w, 60.0)},
+                "rationale": f"沿无碰撞安全走廊加宽主功率走线 {widen_tids} 至 {min(req_w, 60.0):.1f} mil。",
             }
-        if "add_parallel_layer_shunt" not in tried_ops and not lock.forbid_layer_change:
+        shunt_tids = [tid for tid in cand_tids if f"shunt:{tid}" not in tried_ops][:4]
+        if shunt_tids and not lock.forbid_layer_change:
             return {
+                "diagnostics_summary": f"单层走廊受限，{power_spec.net_name} 仍有 {len(shunt_tids)} 段超标瓶颈需异层分流",
+                "alternatives_considered": ["Tier 2 异层并联分流铜带 + 过孔阵列", "增大铜厚至 2oz"],
                 "operator": "add_parallel_layer_shunt",
-                "params": {"track_ids": tids, "shunt_width_mil": min(max(req_w * 1.15, 65.0), 100.0), "vias_per_end": 4},
-                "rationale": f"单层宽度仍不足以满足压降/温升上限，对 {tids} 增加异层并联分流与载流过孔阵列。",
+                "params": {"track_ids": shunt_tids, "shunt_width_mil": min(max(req_w * 1.15, 65.0), 100.0), "vias_per_end": 4},
+                "rationale": f"单层宽度仍不足以满足压降/温升上限，对 {shunt_tids} 增加异层并联分流与载流过孔阵列。",
             }
 
     # 3. Via overload or 2D pour necking current crowding
@@ -526,6 +548,12 @@ def run_healing_loop(
             for it in current_snap.impedance.items:
                 if set(it.track_ids) & set(params.get("track_ids", [])):
                     tried_ops.append(f"imp:{it.net_name}")
+        elif op_name == "widen_trace_in_corridor":
+            for tid in params.get("track_ids", []):
+                tried_ops.append(f"widen:{tid}")
+        elif op_name == "add_parallel_layer_shunt":
+            for tid in params.get("track_ids", []):
+                tried_ops.append(f"shunt:{tid}")
         else:
             tried_ops.append(op_name)
 

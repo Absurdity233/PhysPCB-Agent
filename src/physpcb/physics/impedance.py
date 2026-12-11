@@ -127,11 +127,29 @@ def solve_target_width_mil(
 
 # Protocol auto-detection patterns: (regex, mode, target_ohm)
 IMPEDANCE_RULES: List[Tuple[re.Pattern[str], str, float]] = [
-    (re.compile(r"usb.*(dp|dm|d\+|d-|p|n)$", re.IGNORECASE), "DIFF", 90.0),
-    (re.compile(r"(eth|rgmii|mdio|td\+|td-|rd\+|rd-|hdmi|lvds|mipi)", re.IGNORECASE), "DIFF", 100.0),
-    (re.compile(r"can[_]?(h|l|p|n)$", re.IGNORECASE), "DIFF", 120.0),
-    (re.compile(r"(rf_|ant|lora_rf|ble_rf|clk_50|sclk_hs)", re.IGNORECASE), "SINGLE", 50.0),
+    (re.compile(r"(?:usb.*(?:dp|dm|d\+|d-|p|n)|^(?:dp|dm|d\+|d-))\d*$", re.IGNORECASE), "DIFF", 90.0),
+    (re.compile(r"(?:eth.*(?:tx|rx|td|rd|mdio)|rgmii|rmii|hdmi|lvds|mipi)", re.IGNORECASE), "DIFF", 100.0),
+    (re.compile(r"can[_]?(?:h|l|p|n)\d*$", re.IGNORECASE), "DIFF", 120.0),
+    (re.compile(r"(?:^rf_(?:in|out|ant|tx|rx)|^ant$|lora_rf|ble_rf|clk_50|sclk_hs)", re.IGNORECASE), "SINGLE", 50.0),
 ]
+
+_LOWSPEED_EXCLUDE_RE = re.compile(
+    r"(?:^|_)(?:3v3|5v|1v8|12v|vcc|vdd|vbus|gnd|led\d*|en[ab]?|rst|reset|btn|key|int\d*|pwr)(?:$|_)",
+    re.IGNORECASE,
+)
+
+
+def _diff_pair_base(net: str) -> str:
+    """Normalize a differential net name to its pair key (handles P814_USB_DP / DP1 / USB_DM)."""
+    # Strip MCU port pin prefixes like P814_, PA11_, GPIO12_
+    s = re.sub(r"^(?:p[a-z]?\d+|gpio\d+)[_-]+", "", net.strip(), flags=re.IGNORECASE)
+    # Match bare DP/DM or DP1/DM1
+    m_bare = re.match(r"^(?:dp|dm|d\+|d-)(\d*)$", s, flags=re.IGNORECASE)
+    if m_bare:
+        return f"USB_PAIR_{m_bare.group(1) or '0'}"
+    # Strip trailing polarity marker while preserving trailing channel index if any
+    s = re.sub(r"[_-]?(?:dp|dm|d\+|d-|p|n|h|l)(\d*)$", r"_\1", s, flags=re.IGNORECASE)
+    return s.strip("_").upper()
 
 
 def _estimate_pair_spacing_mil(tracks_a: List[TrackModel], tracks_b: List[TrackModel]) -> float:
@@ -168,6 +186,8 @@ def analyze_controlled_impedance(
     visited_diff_bases = set()
 
     for net, net_tracks in sorted(tracks_by_net.items()):
+        if _LOWSPEED_EXCLUDE_RE.search(net):
+            continue
         matched_mode: Optional[str] = None
         target_ohm = 0.0
         for pat, mode, z_tgt in IMPEDANCE_RULES:
@@ -181,16 +201,16 @@ def analyze_controlled_impedance(
         total_len = sum(max(t.length_mil, 0.1) for t in net_tracks)
         avg_w = round(sum(t.width * max(t.length_mil, 0.1) for t in net_tracks) / max(total_len, 0.1), 2)
         if matched_mode == "DIFF":
-            base = re.sub(r"[_-]?(dp|dm|d\+|d-|h|l|p|n)$", "", net, flags=re.IGNORECASE)
-            if base.upper() in visited_diff_bases:
+            base = _diff_pair_base(net)
+            if base in visited_diff_bases:
                 continue
             # Look for mate net
             mate_net = None
             for other in tracks_by_net:
-                if other != net and re.sub(r"[_-]?(dp|dm|d\+|d-|h|l|p|n)$", "", other, flags=re.IGNORECASE).upper() == base.upper():
+                if other != net and not _LOWSPEED_EXCLUDE_RE.search(other) and _diff_pair_base(other) == base:
                     mate_net = other
                     break
-            visited_diff_bases.add(base.upper())
+            visited_diff_bases.add(base)
             pair_tracks = list(net_tracks) + (tracks_by_net.get(mate_net, []) if mate_net else [])
             spacing = _estimate_pair_spacing_mil(net_tracks, tracks_by_net[mate_net]) if mate_net else 6.0
             pair_len = sum(max(t.length_mil, 0.1) for t in pair_tracks)

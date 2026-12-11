@@ -1,0 +1,527 @@
+[
+  {
+    "trial_id": "board1_ra6e2_mcu_devboard",
+    "title": "立创·地奇星 RA6E2 ARM Cortex-M33 开发板",
+    "category": "明星 MCU 开发板（USB + LDO + 扩展排针）",
+    "upstream_repo": "easyeda/easyeda-viewer",
+    "upstream_url": "https://github.com/easyeda/easyeda-viewer/tree/main/samples/RA6E2-eprj3",
+    "license": "Apache-2.0",
+    "epcb2_name": "PCB1.epcb2",
+    "epcb2_size_kb": 2180.1,
+    "board_stats": {
+      "components": 35,
+      "tracks": 485,
+      "vias": 113,
+      "pours": 11,
+      "silk_texts": 92,
+      "copper_oz": 1.0,
+      "thickness_mm": 1.6
+    },
+    "power_net": "+5V",
+    "total_load_a": 2.0,
+    "stackup_code": "JLC04161H-7628",
+    "format_validate_before_ok": true,
+    "format_validate_after_ok": true,
+    "status": "PARTIAL",
+    "elapsed_s": 8.205,
+    "rounds": 4,
+    "committed_count": 2,
+    "rollback_count": 2,
+    "committed_ops": [
+      "fix_silkscreen_and_dfm",
+      "add_return_stitching_via"
+    ],
+    "rolled_back_ops": [
+      "relocate_decoupling_cap",
+      "relocate_decoupling_cap"
+    ],
+    "sha256_before": "6b115e6b10ff2d6b0508b108bd6fa189b7a0143444cbf2a65760c7d41002a84f",
+    "sha256_after": "357e22ca8dc0aadae33d75574c07d5e2749d32ad71f822b8b1c6585211617e3a",
+    "lock_displacement_mm": 0.0,
+    "metrics_before": {
+      "max_drop_mv": 1.36,
+      "max_temp_rise_c": 15.19,
+      "avg_loop_area_mm2": 3.04,
+      "split_crossings": 1,
+      "impedance_items": [
+        {
+          "net": "P814_USB_DP/P815_USB_DM",
+          "z_ohm": 92.28,
+          "err_pct": 2.5,
+          "w_mil": 7.4
+        }
+      ],
+      "silk_on_pad": 20,
+      "clearance_violations": 79,
+      "edge_violations": 0
+    },
+    "metrics_after": {
+      "max_drop_mv": 1.36,
+      "max_temp_rise_c": 15.19,
+      "avg_loop_area_mm2": 3.04,
+      "split_crossings": 0,
+      "impedance_items": [
+        {
+          "net": "P814_USB_DP/P815_USB_DM",
+          "z_ohm": 92.28,
+          "err_pct": 2.5,
+          "w_mil": 7.4
+        }
+      ],
+      "silk_on_pad": 0,
+      "clearance_violations": 79,
+      "edge_violations": 0
+    },
+    "mech_3d": {
+      "ceiling_mm": 5.0,
+      "enclosure_desc": "5.0 mm 紧凑手持外壳上盖",
+      "max_top_height_mm": 6.0,
+      "interference_count": 2,
+      "interference_volume_mm3": 80.0,
+      "top_colliders": [
+        {
+          "designator": "H2",
+          "height_mm": 6.0,
+          "excess_mm": 1.0,
+          "vol_mm3": 40.0
+        },
+        {
+          "designator": "H3",
+          "height_mm": 6.0,
+          "excess_mm": 1.0,
+          "vol_mm3": 40.0
+        }
+      ]
+    },
+    "certificate_verdict": "PARTIAL",
+    "certificate_verified": true,
+    "certificate_relpath": "community/board1_ra6e2_mcu_devboard/signoff-certificate.json",
+    "report_relpath": "community/board1_ra6e2_mcu_devboard/report.html",
+    "timeline_highlights": [
+      {
+        "round": 1,
+        "operator": "fix_silkscreen_and_dfm",
+        "status": "COMMITTED",
+        "records": 20,
+        "reason": "清理丝印压焊盘并内移越界板边走线以满足嘉立创量产 DFM 规范。 -> Cleared 20 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)"
+      },
+      {
+        "round": 2,
+        "operator": "add_return_stitching_via",
+        "status": "COMMITTED",
+        "records": 2,
+        "reason": "关键信号 USB_VBUS 跨参考地分割，在 (4856.02, -2658.37) 就近补打 GND 回流过孔。 -> Placed 2 stitching/current-sharing vias on GND near (4856.02, -2658.37)"
+      },
+      {
+        "round": 3,
+        "operator": "relocate_decoupling_cap",
+        "status": "ROLLED_BACK",
+        "records": 6,
+        "reason": "将远置去耦电容 C3 贴近 LDO1 电源/地焊盘并通过 45° A* 重连以缩减环路电感。 -> 门禁拦截并 O(1) 事务回滚: Clearance DRC violation (+3): Distance=1.81mil (0.046mm) < 5.0mil between e107 and e109:e1"
+      },
+      {
+        "round": 4,
+        "operator": "relocate_decoupling_cap",
+        "status": "ROLLED_BACK",
+        "records": 6,
+        "reason": "将远置去耦电容 C4 贴近 LDO1 电源/地焊盘并通过 45° A* 重连以缩减环路电感。 -> 门禁拦截并 O(1) 事务回滚: Clearance DRC violation (+4): Distance=1.81mil (0.046mm) < 5.0mil between e107 and e109:e1"
+      }
+    ]
+  },
+  {
+    "trial_id": "board2_usb_hub_4port",
+    "title": "开源 SL2.1A 四口 USB 2.0 Hub 扩展坞实板",
+    "category": "多口 USB 供电与 5 对差分高速外设板",
+    "upstream_repo": "xunjra/USB-Hub-2.0",
+    "upstream_url": "https://github.com/xunjra/USB-Hub-2.0",
+    "license": "Public GitHub Repo (upstream linked, not vendored)",
+    "epcb2_name": "PCB1.epcb2",
+    "epcb2_size_kb": 1009.9,
+    "board_stats": {
+      "components": 20,
+      "tracks": 214,
+      "vias": 7,
+      "pours": 2,
+      "silk_texts": 21,
+      "copper_oz": 1.0,
+      "thickness_mm": 1.6
+    },
+    "power_net": "VBUS",
+    "total_load_a": 2.0,
+    "stackup_code": "JLC04161H-7628",
+    "format_validate_before_ok": true,
+    "format_validate_after_ok": true,
+    "status": "PARTIAL",
+    "elapsed_s": 9.859,
+    "rounds": 8,
+    "committed_count": 7,
+    "rollback_count": 1,
+    "committed_ops": [
+      "widen_trace_in_corridor",
+      "widen_trace_in_corridor",
+      "add_parallel_layer_shunt",
+      "add_parallel_layer_shunt",
+      "fix_silkscreen_and_dfm",
+      "add_return_stitching_via",
+      "add_return_stitching_via"
+    ],
+    "rolled_back_ops": [
+      "widen_trace_in_corridor"
+    ],
+    "sha256_before": "d60f03707556559381a8ac3f6e4faae7ce13cd0c8399361b8b7d840ee8694896",
+    "sha256_after": "a956e03090f3bb1716703002d60d4563cd9b3d20983152d5702f2701ef414b11",
+    "lock_displacement_mm": 0.0,
+    "metrics_before": {
+      "max_drop_mv": 94.72,
+      "max_temp_rise_c": 86.84,
+      "avg_loop_area_mm2": 20.69,
+      "split_crossings": 46,
+      "impedance_items": [
+        {
+          "net": "DM/DP",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM1/DP1",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM2/DP2",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM3/DP3",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM4/DP4",
+          "z_ohm": 89.34,
+          "err_pct": -0.7,
+          "w_mil": 10.0
+        }
+      ],
+      "silk_on_pad": 4,
+      "clearance_violations": 0,
+      "edge_violations": 0
+    },
+    "metrics_after": {
+      "max_drop_mv": 58.71,
+      "max_temp_rise_c": 14.08,
+      "avg_loop_area_mm2": 20.69,
+      "split_crossings": 44,
+      "impedance_items": [
+        {
+          "net": "DM/DP",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM1/DP1",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM2/DP2",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM3/DP3",
+          "z_ohm": 88.24,
+          "err_pct": -2.0,
+          "w_mil": 10.0
+        },
+        {
+          "net": "DM4/DP4",
+          "z_ohm": 89.34,
+          "err_pct": -0.7,
+          "w_mil": 10.0
+        }
+      ],
+      "silk_on_pad": 0,
+      "clearance_violations": 0,
+      "edge_violations": 0
+    },
+    "mech_3d": {
+      "ceiling_mm": 7.0,
+      "enclosure_desc": "7.0 mm 超薄铝合金扩展坞上壳",
+      "max_top_height_mm": 8.2,
+      "interference_count": 4,
+      "interference_volume_mm3": 789.255,
+      "top_colliders": [
+        {
+          "designator": "USB1",
+          "height_mm": 8.2,
+          "excess_mm": 1.2,
+          "vol_mm3": 175.088
+        },
+        {
+          "designator": "USB2",
+          "height_mm": 8.2,
+          "excess_mm": 1.2,
+          "vol_mm3": 204.724
+        },
+        {
+          "designator": "USB3",
+          "height_mm": 8.2,
+          "excess_mm": 1.2,
+          "vol_mm3": 204.719
+        },
+        {
+          "designator": "USB4",
+          "height_mm": 8.2,
+          "excess_mm": 1.2,
+          "vol_mm3": 204.724
+        }
+      ]
+    },
+    "certificate_verdict": "PARTIAL",
+    "certificate_verified": true,
+    "certificate_relpath": "community/board2_usb_hub_4port/signoff-certificate.json",
+    "report_relpath": "community/board2_usb_hub_4port/report.html",
+    "timeline_highlights": [
+      {
+        "round": 1,
+        "operator": "widen_trace_in_corridor",
+        "status": "COMMITTED",
+        "records": 6,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['235f34312814fc5f', '9e0309e467382c01', 'a858768d3350d264', '4f2d02bb8652c99b', 'b8879068f8198f7a', 'ab0da542eda0b1f9'] 至 35.0 mil。 -> Widened 6 track(s): {'235f34"
+      },
+      {
+        "round": 2,
+        "operator": "widen_trace_in_corridor",
+        "status": "COMMITTED",
+        "records": 1,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['2e53c8569af897d3'] 至 35.0 mil。 -> Widened 1 track(s): {'2e53c8569af897d3': (25.0, 35.0)}"
+      },
+      {
+        "round": 3,
+        "operator": "add_parallel_layer_shunt",
+        "status": "COMMITTED",
+        "records": 44,
+        "reason": "单层宽度仍不足以满足压降/温升上限，对 ['235f34312814fc5f', '9e0309e467382c01', 'a858768d3350d264', '4f2d02bb8652c99b'] 增加异层并联分流与载流过孔阵列。 -> Created 2 opposite-layer parallel shunt(s) with stitching v"
+      },
+      {
+        "round": 4,
+        "operator": "widen_trace_in_corridor",
+        "status": "ROLLED_BACK",
+        "records": 0,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['89d9653154a5a370'] 至 35.0 mil。 -> 算子受限未执行: Corridor too narrow to widen tracks ['89d9653154a5a370'] safely on single layer"
+      },
+      {
+        "round": 5,
+        "operator": "add_parallel_layer_shunt",
+        "status": "COMMITTED",
+        "records": 25,
+        "reason": "单层安全走廊不足触发 DRC 回滚，切换 Tier 2 异层并联分流铜带 + 过孔阵列以绕开同层死锁信号线。 -> Created 1 opposite-layer parallel shunt(s) with stitching vias"
+      },
+      {
+        "round": 6,
+        "operator": "fix_silkscreen_and_dfm",
+        "status": "COMMITTED",
+        "records": 4,
+        "reason": "清理丝印压焊盘并内移越界板边走线以满足嘉立创量产 DFM 规范。 -> Cleared 4 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)"
+      },
+      {
+        "round": 7,
+        "operator": "add_return_stitching_via",
+        "status": "COMMITTED",
+        "records": 2,
+        "reason": "关键信号 DM4 跨参考地分割，在 (456.49, 566.03) 就近补打 GND 回流过孔。 -> Placed 2 stitching/current-sharing vias on GND near (456.49, 566.03)"
+      },
+      {
+        "round": 8,
+        "operator": "add_return_stitching_via",
+        "status": "COMMITTED",
+        "records": 2,
+        "reason": "关键信号 DP4 跨参考地分割，在 (535.29, 566.03) 就近补打 GND 回流过孔。 -> Placed 2 stitching/current-sharing vias on GND near (535.29, 566.03)"
+      }
+    ]
+  },
+  {
+    "trial_id": "board3_edgemind_robot_power",
+    "title": "EdgeMind 机器人双路 MP2236 大电流电源管理板",
+    "category": "机器人功率电源板（双路 DC-DC + 中文位号电驱接口）",
+    "upstream_repo": "Tinsiag/EdgeMind-Robot",
+    "upstream_url": "https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power",
+    "license": "Public GitHub Repo (upstream linked, not vendored)",
+    "epcb2_name": "PCB1.epcb2",
+    "epcb2_size_kb": 1009.9,
+    "board_stats": {
+      "components": 53,
+      "tracks": 337,
+      "vias": 23,
+      "pours": 2,
+      "silk_texts": 53,
+      "copper_oz": 1.0,
+      "thickness_mm": 1.6
+    },
+    "power_net": "VCCIN",
+    "total_load_a": 4.0,
+    "stackup_code": "JLC02161H-2L",
+    "format_validate_before_ok": true,
+    "format_validate_after_ok": true,
+    "status": "PARTIAL",
+    "elapsed_s": 10.224,
+    "rounds": 10,
+    "committed_count": 7,
+    "rollback_count": 3,
+    "committed_ops": [
+      "widen_trace_in_corridor",
+      "widen_trace_in_corridor",
+      "widen_trace_in_corridor",
+      "widen_trace_in_corridor",
+      "add_parallel_layer_shunt",
+      "add_parallel_layer_shunt",
+      "add_parallel_layer_shunt"
+    ],
+    "rolled_back_ops": [
+      "widen_trace_in_corridor",
+      "widen_trace_in_corridor",
+      "widen_trace_in_corridor"
+    ],
+    "sha256_before": "df4e8064cb60570cd353754c15e59aac0b3baefe4951bc203a32b6bdad363cc0",
+    "sha256_after": "e3e4820a7eff558bdafd17d4c8bafa0e1cf452d687e2284bcb4ef15028a73794",
+    "lock_displacement_mm": 0.0,
+    "metrics_before": {
+      "max_drop_mv": 234.98,
+      "max_temp_rise_c": 50.37,
+      "avg_loop_area_mm2": 17.96,
+      "split_crossings": 0,
+      "impedance_items": [],
+      "silk_on_pad": 1,
+      "clearance_violations": 20,
+      "edge_violations": 0
+    },
+    "metrics_after": {
+      "max_drop_mv": 88.2,
+      "max_temp_rise_c": 25.0,
+      "avg_loop_area_mm2": 17.96,
+      "split_crossings": 0,
+      "impedance_items": [],
+      "silk_on_pad": 1,
+      "clearance_violations": 20,
+      "edge_violations": 3
+    },
+    "mech_3d": {
+      "ceiling_mm": 5.5,
+      "enclosure_desc": "5.5 mm 机器人底盘电池舱盖",
+      "max_top_height_mm": 6.4,
+      "interference_count": 6,
+      "interference_volume_mm3": 179.56,
+      "top_colliders": [
+        {
+          "designator": "SW2",
+          "height_mm": 6.4,
+          "excess_mm": 0.9,
+          "vol_mm3": 79.56
+        },
+        {
+          "designator": "U2",
+          "height_mm": 6.0,
+          "excess_mm": 0.5,
+          "vol_mm3": 20.0
+        },
+        {
+          "designator": "U3",
+          "height_mm": 6.0,
+          "excess_mm": 0.5,
+          "vol_mm3": 20.0
+        },
+        {
+          "designator": "U4",
+          "height_mm": 6.0,
+          "excess_mm": 0.5,
+          "vol_mm3": 20.0
+        }
+      ]
+    },
+    "certificate_verdict": "PARTIAL",
+    "certificate_verified": true,
+    "certificate_relpath": "community/board3_edgemind_robot_power/signoff-certificate.json",
+    "report_relpath": "community/board3_edgemind_robot_power/report.html",
+    "timeline_highlights": [
+      {
+        "round": 1,
+        "operator": "widen_trace_in_corridor",
+        "status": "COMMITTED",
+        "records": 6,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['696738150d8cbd4d', '86ce99522ccc2412', '546c5e6fdc58a694', 'd047ab33b01c1552', '39f792c1aa883dd0', '866ab27cbfeaed67'] 至 45.9 mil。 -> Widened 6 track(s): {'696738"
+      },
+      {
+        "round": 2,
+        "operator": "widen_trace_in_corridor",
+        "status": "COMMITTED",
+        "records": 6,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['fdfde97d6bd30ee3', 'f8e0a80884582e42', 'cdf626c14db3cb1f', '3a2225794b3339a7', 'aea841afee92318a', '21a0f7da831a33bb'] 至 45.9 mil。 -> Widened 6 track(s): {'fdfde9"
+      },
+      {
+        "round": 3,
+        "operator": "widen_trace_in_corridor",
+        "status": "COMMITTED",
+        "records": 6,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['990486a2c9e81e43', '143c47b95a1c0eaa', 'c645e598a852e866', '6a62ebc99e23aec9', '34db9c3f331f8650', 'c1977d24b26b05de'] 至 45.9 mil。 -> Widened 6 track(s): {'990486"
+      },
+      {
+        "round": 4,
+        "operator": "widen_trace_in_corridor",
+        "status": "COMMITTED",
+        "records": 5,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['6d90609a1ab4a65c', 'ec3e3536c1e97e75', '319a7d0bd1e63070', '7bfad352173e8cbd', '9e8b2aa3a06eaa2d'] 至 45.9 mil。 -> Widened 5 track(s): {'6d90609a1ab4a65c': (30.0, "
+      },
+      {
+        "round": 5,
+        "operator": "add_parallel_layer_shunt",
+        "status": "COMMITTED",
+        "records": 84,
+        "reason": "单层宽度仍不足以满足压降/温升上限，对 ['696738150d8cbd4d', '86ce99522ccc2412', '546c5e6fdc58a694', 'c1977d24b26b05de'] 增加异层并联分流与载流过孔阵列。 -> Created 4 opposite-layer parallel shunt(s) with stitching v"
+      },
+      {
+        "round": 6,
+        "operator": "widen_trace_in_corridor",
+        "status": "ROLLED_BACK",
+        "records": 0,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['65d2ac31abf703ec', 'c991091d549a76d2', '4319875f08bd8940'] 至 45.9 mil。 -> 算子受限未执行: Corridor too narrow to widen tracks ['65d2ac31abf703ec', 'c991091d549a76d2', '4"
+      },
+      {
+        "round": 7,
+        "operator": "add_parallel_layer_shunt",
+        "status": "COMMITTED",
+        "records": 75,
+        "reason": "单层安全走廊不足触发 DRC 回滚，切换 Tier 2 异层并联分流铜带 + 过孔阵列以绕开同层死锁信号线。 -> Created 3 opposite-layer parallel shunt(s) with stitching vias"
+      },
+      {
+        "round": 8,
+        "operator": "widen_trace_in_corridor",
+        "status": "ROLLED_BACK",
+        "records": 0,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['f51ed1aae47cb22b', '30c1523384741ac0'] 至 45.9 mil。 -> 算子受限未执行: Corridor too narrow to widen tracks ['f51ed1aae47cb22b', '30c1523384741ac0'] safely on single layer"
+      },
+      {
+        "round": 9,
+        "operator": "add_parallel_layer_shunt",
+        "status": "COMMITTED",
+        "records": 50,
+        "reason": "单层安全走廊不足触发 DRC 回滚，切换 Tier 2 异层并联分流铜带 + 过孔阵列以绕开同层死锁信号线。 -> Created 2 opposite-layer parallel shunt(s) with stitching vias"
+      },
+      {
+        "round": 10,
+        "operator": "widen_trace_in_corridor",
+        "status": "ROLLED_BACK",
+        "records": 0,
+        "reason": "沿无碰撞安全走廊加宽主功率走线 ['20b455f8fd138a50'] 至 45.9 mil。 -> 算子受限未执行: Corridor too narrow to widen tracks ['20b455f8fd138a50'] safely on single layer"
+      }
+    ]
+  }
+]

@@ -54,7 +54,7 @@
     <div class="card"><div class="k">官方 5MB 4层实板 USB 阻抗</div><div class="v">100.9 → 92.4 Ω</div></div>
     <div class="card"><div class="k">实机官方物理/间距 DRC</div><div class="v">1 → 0 归零</div></div>
     <div class="card"><div class="k">窄走廊自愈压降降幅</div><div class="v">-91.4% (296.8→25.5mV)</div></div>
-    <div class="card"><div class="k">核心源码 / MCP / 测试</div><div class="v">7250 LOC / 9 MCP / 16 Tests</div></div>
+    <div class="card"><div class="k">核心源码 / MCP / 测试</div><div class="v">7298 LOC / 9 MCP / 17 Tests</div></div>
   </div>
 
   <h2>一、 嘉立创 EDA 官方 4.1.128 实机 2D 渲染前后卷帘对比（直接拖动滑块）</h2>
@@ -83,15 +83,22 @@
   <h2>四、 <code>PhysPCB-Bench</code> 5 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <table>
     <thead><tr><th>案例 ID</th><th>结论</th><th>状态</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
-    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>32.5 → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 25.4 mV</td><td>3 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case5_official_4layer_ai_board</code></td><td class='ok'>PASS</td><td><code>PARTIAL</code></td><td>19.0 → 17.7 mV</td><td>10 / 3</td><td>46 / 0</td><td>0.0000 mm</td></tr></tbody>
+    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>32.5 → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 25.4 mV</td><td>3 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case5_official_4layer_ai_board</code></td><td class='ok'>PASS</td><td><code>PARTIAL</code></td><td>19.0 → 6.7 mV</td><td>10 / 3</td><td>46 / 0</td><td>0.0000 mm</td></tr></tbody>
   </table>
 
-  <h2>五、 评委 60 秒本地一键验真</h2>
+  <h2>五、 社区 3 块真实第三方开源硬件板卡试修实测</h2>
+  <table>
+    <thead><tr><th>真实开源板卡</th><th>上游公开仓</th><th>供电压降变化</th><th>温升变化</th><th>丝印压焊盘 / 3D 干涉体积</th><th>官方格式 &amp; 证书</th></tr></thead>
+    <tbody><tr><td><strong>立创·地奇星 RA6E2 ARM Cortex-M33 开发板</strong></td><td><a href='https://github.com/easyeda/easyeda-viewer/tree/main/samples/RA6E2-eprj3' target='_blank'>easyeda/easyeda-viewer ↗</a></td><td><code>+5V</code> 1.4 → 1.4 mV</td><td>+15.2 → +15.2 °C</td><td>20 → 0 / 80.0 mm³</td><td class='ok'>0 ERROR · VERIFIED</td></tr><tr><td><strong>开源 SL2.1A 四口 USB 2.0 Hub 扩展坞实板</strong></td><td><a href='https://github.com/xunjra/USB-Hub-2.0' target='_blank'>xunjra/USB-Hub-2.0 ↗</a></td><td><code>VBUS</code> 94.7 → 58.7 mV</td><td>+86.8 → +14.1 °C</td><td>4 → 0 / 789.255 mm³</td><td class='ok'>0 ERROR · VERIFIED</td></tr><tr><td><strong>EdgeMind 机器人双路 MP2236 大电流电源管理板</strong></td><td><a href='https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power' target='_blank'>Tinsiag/EdgeMind-Robot ↗</a></td><td><code>VCCIN</code> 235.0 → 88.2 mV</td><td>+50.4 → +25.0 °C</td><td>1 → 1 / 179.56 mm³</td><td class='ok'>0 ERROR · VERIFIED</td></tr></tbody>
+  </table>
+
+  <h2>六、 评委 60 秒本地一键验真</h2>
   <pre>git clone https://github.com/Absurdity233/PhysPCB-Agent.git
 cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
 physpcb selftest                              # 10/10 解析解精度 + 5 类变异自证
 pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
-physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程（含 5MB 官方四层板）一键复现</pre>
+physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程（含 5MB 官方四层板）一键复现
+python scripts/run_community_trials.py        # 3 块真实社区开源板一键复现试修与证书验真</pre>
 </div>
 <script>
   const s = document.getElementById('curtainJlc');

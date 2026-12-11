@@ -12,7 +12,7 @@
 `#嘉立创EDA AI生态热身赛`
 
 **评委 60 秒验真入口**：
-[🌐 在线交互展台（GitHub Pages 实拍卷帘）](https://absurdity233.github.io/PhysPCB-Agent/) · [自动化事实账本 (`docs/FACTS.md`)](docs/FACTS.md) · [三档能力边界 (`docs/COVERAGE.md`)](docs/COVERAGE.md) · [目标验收表](docs/目标验收表.md) · [多模型实测矩阵](evals/MODEL_MATRIX.md) · [Agent 协作地图 (`AGENTS.md`)](AGENTS.md)
+[🌐 在线交互展台（GitHub Pages 实拍卷帘）](https://absurdity233.github.io/PhysPCB-Agent/) · [社区 3 块真实开源板试修反馈 (`community/README.md`)](community/README.md) · [自动化事实账本 (`docs/FACTS.md`)](docs/FACTS.md) · [三档能力边界 (`docs/COVERAGE.md`)](docs/COVERAGE.md) · [目标验收表](docs/目标验收表.md) · [多模型实测矩阵](evals/MODEL_MATRIX.md) · [Agent 协作地图 (`AGENTS.md`)](AGENTS.md)
 
 ---
 
@@ -96,6 +96,16 @@ physpcb verify-cert tmp_out/demo/signoff-certificate.json --epcb2 tmp_out/demo/h
 | `cases/case3_narrow_corridor_rollback` | 异常 A | **窄走廊碰撞 DRC → $O(1)$ 回滚 → Tier 2 异层并联分流自愈** | 必现 `ROLLED_BACK` 与 `add_parallel_layer_shunt COMMITTED`、压降降幅 ≥ 80% |
 | `cases/case4_infeasible_lock` | 异常 B | **物理极限无解硬锁拒止**（20A 走 10mil 1oz 锁死加宽换层） | 返回 `REJECTED_INFEASIBLE`、原工程 SHA-256 0 字节改动、输出 3 套折中方案 |
 | `cases/case5_official_4layer_ai_board` | 官方真实 4 层板 | **嘉立创官方 5MB / 295 器件 4 层 AI 实板**（CH32V203 + 2×HT16K33A + Type-C） | 4 层 5V 温升 `+33.8→+19.0°C`、USB 差分 `100.9→92.4Ω`、丝印压焊盘 `13→0`、高密挪件越界 $O(1)$ 回滚、自愈落盘 `format validate 0 ERROR` |
+
+## 社区 3 块真实第三方开源硬件板卡试修实测（[`community/README.md`](community/README.md)）
+
+除内置 5 案基准外，我们直接从 GitHub 上游公开仓拉取了 **3 块完全陌生、涵盖 MCU 开发板 / 多口 USB Hub / 机器人双路大电流电源板的真实开源 `.eprj3` 工程**执行原地试修，全部通过本机 `lceda-pro format validate 0 ERROR` 与防篡改签核证书验真（支持 `python scripts/run_community_trials.py` 一键复现）：
+
+| 真实开源社区板卡 | 上游出处 | 核心自愈实测改善 | 3D 机械限高扫描 & 证据包 |
+| :--- | :--- | :--- | :--- |
+| **立创·地奇星 RA6E2 MCU 开发板**（2.18 MB） | [easyeda/easyeda-viewer](https://github.com/easyeda/easyeda-viewer/tree/main/samples/RA6E2-eprj3) (`Apache-2.0`) | 丝印压焊盘 **`20 → 0`**、跨分割 **`1 → 0`**、`P814_USB_DP/P815_USB_DM` 精准配对 `92.3Ω` 零误改、高密挪件越界 $O(1)$ 回滚 | 5.0 mm 壳检出 `H2/H3` 干涉 `80.0 mm³` · [证书](community/board1_ra6e2_mcu_devboard/signoff-certificate.json) |
+| **开源 SL2.1A 四口 USB 2.0 Hub 扩展坞**（1.01 MB） | [xunjra/USB-Hub-2.0](https://github.com/xunjra/USB-Hub-2.0) | 4 口 2A `VBUS` 温升 **`+86.8 → +14.1°C（-83.8%）`**、压降 **`94.7 → 58.7 mV（-38.0%）`**、丝印 **`4 → 0`**、捕获全 5 对 USB 差分线 | 7.0 mm 铝壳检出 4 口 USB-A 干涉 `789.3 mm³` · [证书](community/board2_usb_hub_4port/signoff-certificate.json) |
+| **EdgeMind 机器人双路 MP2236 电源板**（1.01 MB） | [Tinsiag/EdgeMind-Robot](https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power) | 双路 4A `VCCIN` 多段干路压降 **`235.0 → 88.2 mV（-62.5%）`**、温升 **`+50.4 → +25.0°C（-50.4%）`**、中文位号 `左电机/右电机` 锁区 `0.00 mm` | 5.5 mm 舱盖检出 `SW2` 等干涉 `179.6 mm³` · [证书](community/board3_edgemind_robot_power/signoff-certificate.json) |
 
 ---
 
