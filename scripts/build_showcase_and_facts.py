@@ -89,9 +89,10 @@ def write_facts_md(selftest: Dict[str, Any], bench: Dict[str, Any], stats: Dict[
         f"| 自动化测试套数 | **{stats['test_files']} 个测试文件 / {stats['test_functions']} 项测试函数** | `pytest -v` |",
         f"| 解析解精度 + 5 类变异自证 | **{selftest['passed']} / {selftest['total']} 全部通过** | `physpcb selftest` |",
         f"| `PhysPCB-Bench` 独立基准工程 | **{bench['passed_cases']} / {bench['total_cases']} 全部通过**（`{bench['total_elapsed_s']}s`） | `physpcb eval --cases cases --include-baseline` |",
-        "| 官方 V3 字节格式校验 | **4 / 4 基准板 `0 ERROR`**（JLCEDA Pro `4.1.128`） | `python scripts/build_benchmark_cases.py` |",
+        "| 官方 V3 字节格式校验 | **5 / 5 基准板 `0 ERROR`**（含官方 5MB/295 器件 4 层实板自愈后，JLCEDA Pro `4.1.128`） | `python scripts/build_benchmark_cases.py` |",
         "| 实机 CLI 重铺铜与 `checkDetailed` DRC | **物理/间距 DRC `1 → 0`，2 铜皮重灌成功** | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` |",
-        "| 内置模型厂商适配协议 | **14 家**（OpenAI 兼容 / Anthropic / Gemini / Ollama） | `physpcb doctor` |",
+        "| MCP Server 工具与 3D 干涉引擎 | **9 个 JSON-RPC 2.0 工具**（含 3D 限高外壳干涉体积 `mm³`、解析解自检与证书验真） | `pytest -k test_3d_mechanical` |",
+        "| 内置模型厂商适配协议 | **14 家**（OpenAI 兼容 / Anthropic / Gemini / Ollama，三协议联调 + 零 Key 泄露实测） | `pytest -k test_three_wire_protocols` |",
         "",
         "## 二、 解析解精度自检 & 5 类变异自证实时明细（`physpcb selftest`）",
         "",
@@ -107,7 +108,7 @@ def write_facts_md(selftest: Dict[str, Any], bench: Dict[str, Any], stats: Dict[
     lines.extend(
         [
             "",
-            "## 三、 `PhysPCB-Bench` 4 案端到端实时战报",
+            f"## 三、 `PhysPCB-Bench` {bench['total_cases']} 案端到端实时战报（含官方 5MB 4层 295 器件实板）",
             "",
             "| 案例 ID | 结论 | 状态 | 压降变化 (mV) | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |",
             "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
@@ -212,10 +213,11 @@ def write_showcase_index_html(selftest: Dict[str, Any], bench: Dict[str, Any], s
 
   <div class="grid">
     <div class="card"><div class="k">解析解 + 5 类变异自证</div><div class="v">{selftest['passed']} / {selftest['total']} PASS</div></div>
-    <div class="card"><div class="k">PhysPCB-Bench 4 案回归</div><div class="v">{bench['passed_cases']} / {bench['total_cases']} PASS</div></div>
+    <div class="card"><div class="k">PhysPCB-Bench {bench['total_cases']} 案回归</div><div class="v">{bench['passed_cases']} / {bench['total_cases']} PASS</div></div>
+    <div class="card"><div class="k">官方 5MB 4层实板 USB 阻抗</div><div class="v">100.9 → 92.4 Ω</div></div>
     <div class="card"><div class="k">实机官方物理/间距 DRC</div><div class="v">1 → 0 归零</div></div>
     <div class="card"><div class="k">窄走廊自愈压降降幅</div><div class="v">-91.4% (296.8→25.5mV)</div></div>
-    <div class="card"><div class="k">核心源码 / 测试规模</div><div class="v">{stats['src_loc']} LOC / {stats['test_functions']} Tests</div></div>
+    <div class="card"><div class="k">核心源码 / MCP / 测试</div><div class="v">{stats['src_loc']} LOC / 9 MCP / {stats['test_functions']} Tests</div></div>
   </div>
 
   <h2>一、 嘉立创 EDA 官方 4.1.128 实机 2D 渲染前后卷帘对比（直接拖动滑块）</h2>
@@ -230,7 +232,7 @@ def write_showcase_index_html(selftest: Dict[str, Any], bench: Dict[str, Any], s
     <tbody>{st_rows}</tbody>
   </table>
 
-  <h2>四、 <code>PhysPCB-Bench</code> 4 块独立基准工程实时跑分</h2>
+  <h2>四、 <code>PhysPCB-Bench</code> {bench['total_cases']} 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <table>
     <thead><tr><th>案例 ID</th><th>结论</th><th>状态</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
     <tbody>{bench_rows}</tbody>
@@ -241,7 +243,7 @@ def write_showcase_index_html(selftest: Dict[str, Any], bench: Dict[str, Any], s
 cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
 physpcb selftest                              # 10/10 解析解精度 + 5 类变异自证
 pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
-physpcb eval --cases cases --include-baseline # 4 块独立 .eprj3 基准工程一键复现</pre>
+physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程（含 5MB 官方四层板）一键复现</pre>
 </div>
 <script>
   const s = document.getElementById('curtainJlc');

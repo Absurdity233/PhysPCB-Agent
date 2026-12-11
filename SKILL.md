@@ -26,8 +26,8 @@ or connectors.
 2. **Transactional Closed-Loop Healing (`O(1)` Rollback)**:
    - `physpcb heal <project_dir> --out <out_dir> --net <NET> --load-a <AMPS> [--verify-cli]`:
      Applies Tier 1–3 collision-free repair operators (corridor widening, via arrays, opposite-layer parallel shunt, 45° A* obstacle reroute, impedance width retuning, silkscreen/edge cleanup, decoupling cap relocation), validates via official `lceda-pro format validate` and `PCB_Drc.checkDetailed`, and emits an offline multi-view curtain HTML report.
-3. **MCP Server Mode**:
-   - Run `physpcb mcp` to expose 6 JSON-RPC 2.0 tools (`inspect_project`, `analyze_physics`, `heal_pcb`, `validate_format`, `provider_status`, `doctor_cli`) downstream of any schematic/PCB generator agent.
+3. **MCP Server Mode (9 Tools)**:
+   - Run `physpcb mcp` to expose 9 JSON-RPC 2.0 tools (`inspect_project`, `analyze_physics`, `check_3d_clearance`, `heal_pcb`, `validate_format`, `selftest_physics`, `verify_certificate`, `provider_status`, `doctor_cli`) downstream of any schematic/PCB generator agent.
 4. **Cross-Vendor Benchmark**:
    - `physpcb eval --cases cases --providers <vendor1,vendor2>`: Reproduce `evals/MODEL_MATRIX.md` across 14 built-in global, domestic, and local Ollama vendors using environment-only API keys.
 

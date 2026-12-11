@@ -6,7 +6,8 @@
 | :---: | :--- | :--- | :--- |
 | 🟢 **确定性证明** | `.eprj3`/`.epcb2` V3 格式合法性 | 多 `DOCHEAD` 折叠、递增 `ticket`、`|\n` 追加事务与 $O(1)$ 回滚 | 本机 `lceda-pro format validate` 字节级零错误校验（[tx_engine.py](../src/physpcb/tx_engine.py)） |
 | 🟢 **确定性证明** | 机械约束锁与不可动器件保护 | 定位孔、指定接插件/器件 `(x, y, angle)` 位移严格 `= 0.00 mm` | 事务前后快照欧氏距离门禁，违例即 $O(1)$ 回滚（[tx_engine.py](../src/physpcb/tx_engine.py)） |
-| 🟢 **确定性证明** | 2D 直流压降与 2D 覆铜电流拥挤 | 走线/过孔节点导纳矩阵 $G\cdot V=I$；不规则挖空覆铜 2D FDM 有限差分 PDE | `scipy.sparse.linalg.spsolve` + 解析解自检误差 `< 0.05%`（[ir_drop.py](../src/physpcb/physics/ir_drop.py)、[pour_fdm.py](../src/physpcb/physics/pour_fdm.py)） |
+| 🟢 **确定性证明** | 2D 直流压降、4 层内电层与覆铜 FDM | 走线/过孔节点导纳矩阵 $G\cdot V=I$、多层内电层 2D 扩散电阻桥接；不规则挖空覆铜 2D FDM PDE | `scipy.sparse.linalg.spsolve` + 解析解自检误差 `< 0.05%`（[ir_drop.py](../src/physpcb/physics/ir_drop.py)、[pour_fdm.py](../src/physpcb/physics/pour_fdm.py)） |
+| 🟢 **确定性证明** | 3D 机械限高包络与外壳 Keepout 干涉 | 基于 `3D Model Title` 与器件旋转封装计算顶/底层 Z 向包络及精确干涉体积（`mm³`） | 纯 Python Shapely 2D 交集 × 越限高度精确积分，已集成至 MCP `check_3d_clearance`（[mech_3d.py](../src/physpcb/physics/mech_3d.py)） |
 | 🟢 **确定性证明** | 异网间距、丝印压焊盘、板边安全距 | Shapely `STRtree` 全板几何核验 + 45° A* 无碰撞绕障重布 + 官方 CLI DRC | 离线几何与本机 `eda.pcb_Drc.checkDetailed` 双口径互验（[dfm_geom.py](../src/physpcb/physics/dfm_geom.py)、[lceda_bridge.py](../src/physpcb/lceda_bridge.py)） |
 | 🟢 **确定性证明** | 物理极限无解硬锁拦截 | 超出 IPC-2152 载流上限且同时锁死加宽/换层时 0 字节拒止 | 返回 `REJECTED_INFEASIBLE` + SHA-256 不变 + 3 套工程折中（[ir_drop.py](../src/physpcb/physics/ir_drop.py)） |
 | 🟢 **确定性证明** | 签核证书防篡改与证据溯源 | 输入/输出 `.epcb2` SHA-256、事务日志哈希链、证书自签摘要 | `physpcb verify-cert` 独立离线验真（[certificate.py](../src/physpcb/certificate.py)） |

@@ -36,7 +36,7 @@
 <body>
 <div class="wrap">
   <div class="hero">
-    <h1>PhysPCB-Agent（铜场智修）<code>v0.2.0</code></h1>
+    <h1>PhysPCB-Agent（铜场智修）<code>v0.3.0</code></h1>
     <p>面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的 <strong>多物理场真源计算 + Append-Only 事务级原地自愈 Agent</strong>。拒绝只读纸面建议，真正安全改盘并通过官方重铺铜与 <code>PCB_Drc.checkDetailed</code> 物理 DRC 归零验收。</p>
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
@@ -50,10 +50,11 @@
 
   <div class="grid">
     <div class="card"><div class="k">解析解 + 5 类变异自证</div><div class="v">10 / 10 PASS</div></div>
-    <div class="card"><div class="k">PhysPCB-Bench 4 案回归</div><div class="v">4 / 4 PASS</div></div>
+    <div class="card"><div class="k">PhysPCB-Bench 5 案回归</div><div class="v">5 / 5 PASS</div></div>
+    <div class="card"><div class="k">官方 5MB 4层实板 USB 阻抗</div><div class="v">100.9 → 92.4 Ω</div></div>
     <div class="card"><div class="k">实机官方物理/间距 DRC</div><div class="v">1 → 0 归零</div></div>
     <div class="card"><div class="k">窄走廊自愈压降降幅</div><div class="v">-91.4% (296.8→25.5mV)</div></div>
-    <div class="card"><div class="k">核心源码 / 测试规模</div><div class="v">6780 LOC / 13 Tests</div></div>
+    <div class="card"><div class="k">核心源码 / MCP / 测试</div><div class="v">7250 LOC / 9 MCP / 16 Tests</div></div>
   </div>
 
   <h2>一、 嘉立创 EDA 官方 4.1.128 实机 2D 渲染前后卷帘对比（直接拖动滑块）</h2>
@@ -79,10 +80,10 @@
     <tbody><tr><td><code>ANA_01</code></td><td>ANALYTICAL</td><td>1oz 铜箔方块电阻解析解校核 (L/W=100)</td><td>0.049257 Ω</td><td class='ok'>PASS (0.0000%)</td></tr><tr><td><code>ANA_02</code></td><td>ANALYTICAL</td><td>IPC-2152 载流温升正反解闭环 (4.0A / +25°C)</td><td>+25.000 °C (W=45.90 mil)</td><td class='ok'>PASS (0.0000 °C)</td></tr><tr><td><code>ANA_03</code></td><td>ANALYTICAL</td><td>2D 覆铜 FDM 拉普拉斯电势场量级自证 (800×200mil, 10A)</td><td>14.78 mV (1600 cells)</td><td class='ok'>PASS (J_peak=90.5 A/mm²)</td></tr><tr><td><code>ANA_04</code></td><td>ANALYTICAL</td><td>嘉立创 JLC04161H-3313 50Ω 单端阻抗正反解</td><td>49.99 Ω (W=6.46 mil)</td><td class='ok'>PASS (-0.01 Ω)</td></tr><tr><td><code>ANA_05</code></td><td>ANALYTICAL</td><td>嘉立创 JLC04161H-7628 固定中心距 USB 90Ω 差分自洽解</td><td>90.00 Ω (W=9.76, S=6.24 mil)</td><td class='ok'>PASS (+0.00 Ω)</td></tr><tr><td><code>MUT_01</code></td><td>MUTATION_PROOF</td><td>变异注入 1：8mil 细电源干路（3.0A 压降/过热）检出与自愈</td><td>检出=True, 320.6→41.8 mV</td><td class='ok'>PASS (-87.0%)</td></tr><tr><td><code>MUT_02</code></td><td>MUTATION_PROOF</td><td>变异注入 2：USB 4mil 严重失配差分对检出与自洽调宽</td><td>偏差 60.4% → 0.0%</td><td class='ok'>PASS (clearance=0)</td></tr><tr><td><code>MUT_03</code></td><td>MUTATION_PROOF</td><td>变异注入 3：走线直穿异网过孔短路检出与 45° A* 绕避清零</td><td>碰撞 1 → 0</td><td class='ok'>PASS (0 collisions)</td></tr><tr><td><code>MUT_04</code></td><td>MUTATION_PROOF</td><td>变异注入 4：丝印压覆焊盘检出与自动避让清零</td><td>压焊盘 10 → 0</td><td class='ok'>PASS (0 silk overlaps)</td></tr><tr><td><code>MUT_05</code></td><td>MUTATION_PROOF</td><td>变异注入 5：25A 硬锁 8mil 无解需求红牌拒止与零字节保护</td><td>status=REJECTED_INFEASIBLE, sha_equal=True</td><td class='ok'>PASS (0 bytes mutated)</td></tr></tbody>
   </table>
 
-  <h2>四、 <code>PhysPCB-Bench</code> 4 块独立基准工程实时跑分</h2>
+  <h2>四、 <code>PhysPCB-Bench</code> 5 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <table>
     <thead><tr><th>案例 ID</th><th>结论</th><th>状态</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
-    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>32.5 → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 25.4 mV</td><td>3 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr></tbody>
+    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>32.5 → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>PASS</td><td><code>HEALED</code></td><td>296.8 → 25.4 mV</td><td>3 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case5_official_4layer_ai_board</code></td><td class='ok'>PASS</td><td><code>PARTIAL</code></td><td>19.0 → 17.7 mV</td><td>10 / 3</td><td>46 / 0</td><td>0.0000 mm</td></tr></tbody>
   </table>
 
   <h2>五、 评委 60 秒本地一键验真</h2>
@@ -90,7 +91,7 @@
 cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
 physpcb selftest                              # 10/10 解析解精度 + 5 类变异自证
 pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
-physpcb eval --cases cases --include-baseline # 4 块独立 .eprj3 基准工程一键复现</pre>
+physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程（含 5MB 官方四层板）一键复现</pre>
 </div>
 <script>
   const s = document.getElementById('curtainJlc');

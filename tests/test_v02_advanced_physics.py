@@ -120,6 +120,6 @@ def test_esch2_schematic_parser_and_load_inference() -> None:
 
 def test_physpcb_bench_full_4_case_evaluator(tmp_path: Path) -> None:
     summary = evaluate_provider_on_bench(CASES_DIR, tmp_path / "runs", provider_key=None, verify_cli=False)
-    assert summary["total_cases"] == 4
-    assert summary["passed_cases"] == 4, f"Benchmark failures: {summary['outcomes']}"
+    assert summary["total_cases"] == 5
+    assert summary["passed_cases"] == 5, f"Benchmark failures: {summary['outcomes']}"
     assert summary["status"] == "PASSED"

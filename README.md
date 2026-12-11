@@ -1,17 +1,18 @@
-# PhysPCB-Agent（铜场智修）`v0.2.0`
+# PhysPCB-Agent（铜场智修）`v0.3.0`
 
 [![CI](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml/badge.svg)](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml)
+[![Live Showcase](https://img.shields.io/badge/Live_Showcase-GitHub_Pages-0EA5E9.svg)](https://absurdity233.github.io/PhysPCB-Agent/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](pyproject.toml)
 [![EasyEDA eprj3](https://img.shields.io/badge/JLCEDA_Pro-.eprj3_V3_Verified-0066FF.svg)](docs/目标验收表.md)
 [![Self-Proof](https://img.shields.io/badge/SelfTest-10%2F10_Analytical_%2B_Mutation-10B981.svg)](docs/FACTS.md)
-[![MCP Server](https://img.shields.io/badge/MCP-6_Tools-0F766E.svg)](src/physpcb/mcp_server.py)
+[![MCP Server](https://img.shields.io/badge/MCP-9_Tools-0F766E.svg)](src/physpcb/mcp_server.py)
 
 > **面向嘉立创 EDA 专业版（`.eprj3` + `lceda-pro` CLI）的多物理场感知 PCB 自动精修、事务级原地自愈 Agent 与开源硬件物理基准（`PhysPCB-Bench`）**
 
 `#嘉立创EDA AI生态热身赛`
 
 **评委 60 秒验真入口**：
-[自动化事实账本 (`docs/FACTS.md`)](docs/FACTS.md) · [三档能力边界 (`docs/COVERAGE.md`)](docs/COVERAGE.md) · [在线交互展台源码 (`docs/index.html`)](docs/index.html) · [目标验收表](docs/目标验收表.md) · [多模型实测矩阵](evals/MODEL_MATRIX.md) · [Agent 协作地图 (`AGENTS.md`)](AGENTS.md)
+[🌐 在线交互展台（GitHub Pages 实拍卷帘）](https://absurdity233.github.io/PhysPCB-Agent/) · [自动化事实账本 (`docs/FACTS.md`)](docs/FACTS.md) · [三档能力边界 (`docs/COVERAGE.md`)](docs/COVERAGE.md) · [目标验收表](docs/目标验收表.md) · [多模型实测矩阵](evals/MODEL_MATRIX.md) · [Agent 协作地图 (`AGENTS.md`)](AGENTS.md)
 
 ---
 
@@ -39,20 +40,22 @@
 
 ---
 
-## 核心技术体系（v0.2）
+## 核心技术体系（v0.3）
 
-1. **官方 V3 Append-Only 事务回滚引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠；严格遵循 `|\n` 追加日志，支持 $O(1)$ 字节截断回滚与机械约束锁（位移严格 `= 0.00 mm`）。
-2. **五大纯 Python 确定性物理与工艺引擎（零商业软件依赖）**：
-   - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降与 IPC-2152 温升；
-   - `pour_fdm.py`：不规则带挖空覆铜连续 2D 有限差分电热 PDE（分布焊盘边界消除点源奇异，精准捕捉缩颈电流拥挤）；
-   - `impedance.py`：嘉立创真实板厂叠层库（`JLC04161H-7628/3313/2313`、`JLC06161H-3313` 等）Hammerstad-Jensen 单端 50Ω 与固定中心距自洽耦合差分 90/100/120Ω；
-   - `loop_return.py` + `dfm_geom.py` + `astar_router.py` + `schematic.py`：去耦环路面积、跨分割回流、Shapely `STRtree` DFM、**45° 工程风局部 A* 避障微布线** 与 `.esch2` 原理图三源负载推导。
-3. **可独立验真的可信工程体系**：
+1. **官方 V3 Append-Only 事务回滚引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠；支持**旋转焊盘精确几何变换**与 **5MB/295 器件级复杂 4 层实板**毫秒级增补、$O(1)$ 字节截断回滚与机械约束锁（位移严格 `= 0.00 mm`）。
+2. **六大纯 Python 确定性物理、机电与工艺引擎（零商业软件依赖）**：
+   - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降、**多层内电层 2D 扩散电阻桥接**与 IPC-2152 温升；
+   - `pour_fdm.py`：不规则带挖空覆铜连续 2D 有限差分电热 PDE（分布焊盘边界 + Shapely 2.0 向量化网格加速，精准捕捉缩颈电流拥挤）；
+   - `impedance.py`：嘉立创真实板厂叠层库（`JLC04161H-7628/3313/2313`、`JLC06161H-3313` 等）Hammerstad-Jensen 单端 50Ω 与分段局部间距限幅的耦合差分 90/100/120Ω；
+   - `mech_3d.py`：**ECAD-MCAD 3D 机械限高包络与外壳 Keepout 干涉体积求解器**（解析 `3D Model Title` 与封装高度库，输出精确干涉体积 `mm³` 与越限器件坐标）；
+   - `loop_return.py` + `dfm_geom.py` + `astar_router.py` + `schematic.py`：去耦环路面积、跨分割回流、`STRtree` 空间索引 DFM、**45° 工程风局部 A* 避障微布线**与 `.esch2` 原理图三源负载推导。
+3. **可独立验真的可信工程体系 & 9 工具 MCP Server**：
    - `physpcb selftest`：5 项解析解数值精度自校 + 5 类致命物理变异注入自证（10/10 通过，杜绝假绿）；
-   - `signoff-certificate.json` + `physpcb verify-cert`：防篡改 SHA-256 证据链 + 3 档工程降额 Profile（`prototype` / `jlcpcb_standard` / `power_strict`）+ 显式人工签核保留项。
-4. **三视图离线卷帘 HTML 报告 + 14 家模型厂商统一评测引擎**：
-   - 离线 HTML 一键切换 **2D 支路热力场卷帘 / 2D 覆铜 FDM 云图 / 嘉立创官方 2D 实拍卷帘**；
-   - `physpcb eval` 覆盖国内外与本地 Ollama 共 14 家模型厂商三协议适配（API Key 仅读环境变量）。
+   - `signoff-certificate.json` + `physpcb verify-cert`：防篡改 SHA-256 证据链 + 3 档工程降额 Profile（`prototype` / `jlcpcb_standard` / `power_strict`）+ 显式人工签核保留项；
+   - `physpcb mcp`：**9 个标准 JSON-RPC 2.0 工具**（覆盖项目解析、物理场全检、3D 机械限高干涉、闭环自愈+签核、格式校验、解析解自检、证书验真、模型状态与 CLI 体检）。
+4. **Multi-Agent 三阶段显式推理链 + 14 家模型厂商三协议严格联调**：
+   - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思）；
+   - 覆盖 OpenAI 兼容 / Anthropic / Gemini / Ollama 共 14 家厂商，经三协议 HTTP 报文 + 畸形 JSON 自愈重试 + 零 Key 泄露自动化验证（API Key 仅读环境变量）。
 
 ---
 
@@ -74,7 +77,7 @@ physpcb doctor
 # 4. 运行全部自动化回归测试（含实机 JLCEDA Pro 重铺铜与 checkDetailed DRC 闭环）
 pytest -v
 
-# 5. 运行 4 块独立 .eprj3 基准工程并生成 evals/MODEL_MATRIX.md
+# 5. 运行 5 块独立 .eprj3 基准工程（含嘉立创官方 5MB 4层 295 器件实板）并生成 evals/MODEL_MATRIX.md
 physpcb eval --cases cases --runs tmp_out/bench_runs --matrix-out evals/MODEL_MATRIX.md --include-baseline
 
 # 6. 单板自愈（带严格功率档位、实机 CLI 验证与签核证书验真）
@@ -92,6 +95,7 @@ physpcb verify-cert tmp_out/demo/signoff-certificate.json --epcb2 tmp_out/demo/h
 | `cases/case2_highspeed_impedance_astar` | 正常 | **嘉立创叠层 USB 90Ω 差分阻抗自洽调宽** + **45° A* 绕障重布线** | `SPI_CLK` 绕避 `GND` 过孔碰撞清零、USB 差分阻抗收敛进 `±10%` 且间距 ≥ 5 mil |
 | `cases/case3_narrow_corridor_rollback` | 异常 A | **窄走廊碰撞 DRC → $O(1)$ 回滚 → Tier 2 异层并联分流自愈** | 必现 `ROLLED_BACK` 与 `add_parallel_layer_shunt COMMITTED`、压降降幅 ≥ 80% |
 | `cases/case4_infeasible_lock` | 异常 B | **物理极限无解硬锁拒止**（20A 走 10mil 1oz 锁死加宽换层） | 返回 `REJECTED_INFEASIBLE`、原工程 SHA-256 0 字节改动、输出 3 套折中方案 |
+| `cases/case5_official_4layer_ai_board` | 官方真实 4 层板 | **嘉立创官方 5MB / 295 器件 4 层 AI 实板**（CH32V203 + 2×HT16K33A + Type-C） | 4 层 5V 温升 `+33.8→+19.0°C`、USB 差分 `100.9→92.4Ω`、丝印压焊盘 `13→0`、高密挪件越界 $O(1)$ 回滚、自愈落盘 `format validate 0 ERROR` |
 
 ---
 

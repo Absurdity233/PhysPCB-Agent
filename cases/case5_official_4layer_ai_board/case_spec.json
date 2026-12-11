@@ -1,0 +1,27 @@
+{
+  "case_id": "case5_official_4layer_ai_board",
+  "title": "嘉立创官方真实 5MB 4层 AI 实板（295器件/CH32V203+LED矩阵）：USB 90Ω 阻抗修正 + 丝印避让 + 回流缝合",
+  "category": "real_official_4layer",
+  "project_subdir": "project",
+  "stackup_code": "JLC04161H-7628",
+  "power_spec": {
+    "net_name": "5V",
+    "source_designator": "J1",
+    "loads": [
+      {"designator": "U2", "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
+      {"designator": "U3", "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
+      {"designator": "U4", "current_a": 0.5, "confidence": "MEDIUM", "reason": "ME6211 LDO"}
+    ],
+    "max_drop_mv": 50.0,
+    "max_temp_rise_c": 25.0,
+    "nominal_voltage_v": 5.0
+  },
+  "lock": {
+    "locked_designators": ["J1", "U1", "U2", "U3", "U4"]
+  },
+  "contract": {
+    "max_impedance_violations_after": 0,
+    "max_silk_after": 0,
+    "max_clearance_after": 6
+  }
+}
