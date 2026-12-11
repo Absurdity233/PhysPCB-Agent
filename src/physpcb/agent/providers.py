@@ -211,6 +211,9 @@ class UnifiedLLMClient:
             elif model_lower.startswith(("glm-4.5", "glm-4.6", "glm-4.7", "doubao-seed-")):
                 payload["thinking"] = {"type": "disabled"}
                 payload["response_format"] = {"type": "json_object"}
+            elif model_lower.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+                payload.pop("temperature", None)
+                payload["reasoning_effort"] = "low"
             resp = None
             for net_attempt in range(5):
                 try:

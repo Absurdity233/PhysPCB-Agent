@@ -6,6 +6,7 @@
   <a href="https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml"><img src="https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://absurdity233.github.io/PhysPCB-Agent/"><img src="https://img.shields.io/badge/Live_Showcase-GitHub_Pages-0EA5E9.svg" alt="Live Showcase" /></a>
   <a href="docs/FACTS.md"><img src="https://img.shields.io/badge/SelfTest-20%2F20_Analytical_%2B_2D_EM_%2B_Mutation-10B981.svg" alt="Self-Proof" /></a>
+  <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/OpenAI_GPT6_Live-5%2F5_PASSED-10A37F.svg" alt="OpenAI GPT-6 Live" /></a>
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/Claude_Live-5%2F5_PASSED-D97706.svg" alt="Claude Live" /></a>
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/Grok_4.7_Live-5%2F5_PASSED-111827.svg" alt="Grok 4.7 Live" /></a>
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/DeepSeek_Live-5%2F5_PASSED-6366F1.svg" alt="DeepSeek Live" /></a>
@@ -58,7 +59,7 @@
 ```mermaid
 flowchart LR
     A[".eprj3 / .epcb2 / .esch2<br/>增量内存折叠 + 机械锁 0.00mm"] --> B["九大确定性物理 & 3D 引擎<br/>IR-Drop · 2.5D 稳/瞬态热 FDM · 2D 静电场<br/>PEEC PDN · 奇偶模串扰 · 3D 回流孤岛 · 干涉 · HV DFM"]
-    B --> C["LLM 三阶段规划<br/>根因诊断 → 权衡方案 → 选定算子<br/>(海内外八大云端模型 40/40 全通)"]
+    B --> C["LLM 三阶段规划<br/>根因诊断 → 权衡方案 → 选定算子<br/>(海内外九大云端模型 45/45 全通)"]
     C --> D["分级物理修复算子<br/>走廊加宽 · PNS 45° 推挤 · 异层分流<br/>覆铜跨桥 · 45° A* · 阻抗调宽 · 丝印避让"]
     D --> E{"安全门禁<br/>格式校验 · 锁区 0 位移<br/>碰撞 DRC"}
     E -->|违例| F["O(1) 字节截断回滚<br/>返回诊断供 LLM 反思换策"]
@@ -92,10 +93,11 @@ flowchart LR
    - `physpcb selftest`：**11 项解析/2D场解/3D回流校验 + 9 类致命变异与洋葱皮最小扰动自证 = `20/20` 全通**；
    - `physpcb install-skill --target claude|codex|antigravity|cursor`：一键挂载为任何画板 Agent 下游的物理精修终审技能；
    - `physpcb mcp`（13 工具）+ `physpcb ui`（中文工作台支持 2D 场解、PDN/串扰体检、**一键下载完整交付 ZIP** 与**一键在嘉立创 EDA 中打开**）。
-4. **Multi-Agent 三阶段显式推理链 + 海内外八大真实云端大模型全线 5/5 大满贯（40/40）**：
-   - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思），内置 `HTTP 429` 限流退避、推理模型非思考/温度自适应与长十六进制走线 ID 唯一模糊纠偏；
-   - **海外原生双线实测全通**：
-     - **`Anthropic (claude-sonnet-5-5)`（原生 `/v1/messages` 协议）`5 / 5` 全通**：**20 / 20 步零降级**（创全榜最少总步数），`case1` 0 回滚压降 `43.1 mV` + 覆铜 `75.3 A/mm²`，`case3` `HEALED`（`35.5 mV`），5MB 四层板仅 3 轮 0 回滚；
+4. **Multi-Agent 三阶段显式推理链 + 海内外九大真实云端大模型全线 5/5 大满贯（45/45）**：
+   - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思），内置 `HTTP 429` 限流退避、推理模型非思考/`reasoning_effort`/温度自适应与长十六进制走线 ID 唯一模糊纠偏；
+   - **海外三大旗舰实测全通**：
+     - **`OpenAI (gpt-6.2-sol)` `5 / 5` 全通**：**18 / 18 步零降级（创全榜最少总步数纪录）**，`case1` 仅 5 轮 0 回滚 `HEALED`（覆铜 `75.3 A/mm²`），`case2`/`case5` 均 3 轮 0 回滚，`case3` `HEALED`；
+     - **`Anthropic (claude-sonnet-5-5)`（原生 `/v1/messages` 协议）`5 / 5` 全通**：**20 / 20 步零降级**，`case1` 0 回滚压降 `43.1 mV` + 覆铜 `75.3 A/mm²`，`case3` `HEALED`（`35.5 mV`），5MB 四层板仅 3 轮 0 回滚；
      - **`xAI Grok (grok-4.7)` `5 / 5` 全通**：**22 / 22 步零降级**，`case1` 压降 `37.7 mV` + 覆铜 `65.9 A/mm²`，`case2`/`case5` 均 3 轮 0 回滚，`case3` `HEALED`；
    - **国产六大头部实测全通**：
      - **`DeepSeek (deepseek-chat)` `5 / 5`**（30 步，`case1` 压降 **`19.4 mV / -93.5%`** 创全场压降最优）；
@@ -104,7 +106,7 @@ flowchart LR
      - **`Moonshot Kimi (kimi-k3)` `5 / 5`**（**21 步 0 降级**，`case1` 覆铜 `57.5 A/mm²`，5MB 四层板 3 轮 0 回滚）；
      - **`MiniMax (MiniMax-M4-Highspeed)` `5 / 5`**（**23 步 0 降级**，`case1`/`case2`/`case5` 全 0 回滚）；
      - **`Volcengine Doubao (doubao-seed-2-1-pro-260628)` `5 / 5`**（**24 步 0 降级**，`case1` 覆铜 `61.9 A/mm²`，`case2` 3 轮 0 回滚）；
-   - 八家完整 **195 步**脱敏轨迹均存档于 [`evals/traces/`](evals/traces/) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)，同时支持 OpenAI / Gemini / Baidu ERNIE / Ollama 等 14 家厂商及任意自定义中转站（`PHYSPCB_LLM_BASE`），API Key 仅读环境变量、零落盘泄露。
+   - 九家完整 **213 步**脱敏轨迹均存档于 [`evals/traces/`](evals/traces/) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)，同时支持 Gemini / Baidu ERNIE / Mistral / Ollama 等 14 家厂商及任意自定义中转站（`PHYSPCB_LLM_BASE`），API Key 仅读环境变量、零落盘泄露。
 
 ---
 
