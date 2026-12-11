@@ -267,12 +267,70 @@ def run_benchmark_matrix(
     providers: Optional[List[str]] = None,
     include_baseline: bool = True,
     verify_cli: bool = False,
+    merge_history: bool = True,
 ) -> List[Dict[str, Any]]:
+    """Run benchmark matrix with optional incremental merge against historical runs_registry.json."""
     target_keys = providers if providers is not None else list(BUILTIN_PROVIDERS.keys())
-    results: List[Dict[str, Any]] = []
+    matrix_path = Path(matrix_md)
+    registry_path = matrix_path.parent / "runs_registry.json"
+
+    # Load previously verified vendor results so running a single new vendor never wipes prior records
+    merged_by_key: Dict[str, Dict[str, Any]] = {}
+    if merge_history and registry_path.exists():
+        try:
+            for item in json.loads(registry_path.read_text(encoding="utf-8")):
+                pk = str(item.get("provider_key") or "")
+                if pk and item.get("status") != "SKIPPED_NO_KEY":
+                    merged_by_key[pk] = item
+        except Exception:
+            pass
+
+    current_run: List[Dict[str, Any]] = []
     if include_baseline:
-        results.append(evaluate_provider_on_bench(cases_dir, runs_dir, provider_key=None, verify_cli=verify_cli))
+        res_base = evaluate_provider_on_bench(cases_dir, runs_dir, provider_key=None, verify_cli=verify_cli)
+        current_run.append(res_base)
+        merged_by_key["baseline"] = res_base
+
     for pk in target_keys:
-        results.append(evaluate_provider_on_bench(cases_dir, runs_dir, provider_key=pk, verify_cli=verify_cli))
-    write_model_matrix_md(results, matrix_md)
-    return results
+        res_pk = evaluate_provider_on_bench(cases_dir, runs_dir, provider_key=pk, verify_cli=verify_cli)
+        current_run.append(res_pk)
+        if res_pk.get("status") != "SKIPPED_NO_KEY":
+            merged_by_key[pk] = res_pk
+
+    # Assemble canonical full matrix order: baseline + all built-in providers + any custom providers
+    ordered_keys: List[str] = []
+    if "baseline" in merged_by_key or include_baseline:
+        ordered_keys.append("baseline")
+    for pk in BUILTIN_PROVIDERS:
+        if pk not in ordered_keys:
+            ordered_keys.append(pk)
+    for pk in merged_by_key:
+        if pk not in ordered_keys:
+            ordered_keys.append(pk)
+
+    final_results: List[Dict[str, Any]] = []
+    for pk in ordered_keys:
+        if pk in merged_by_key:
+            final_results.append(merged_by_key[pk])
+        elif pk in BUILTIN_PROVIDERS:
+            spec = BUILTIN_PROVIDERS[pk]
+            final_results.append(
+                {
+                    "provider_key": pk,
+                    "vendor": spec.vendor,
+                    "model": spec.model,
+                    "status": "SKIPPED_NO_KEY",
+                    "api_key_env": spec.api_key_env,
+                    "passed_cases": 0,
+                    "total_cases": len(load_benchmark_cases(cases_dir)),
+                    "outcomes": [],
+                }
+            )
+
+    if merge_history:
+        registry_path.parent.mkdir(parents=True, exist_ok=True)
+        verified_only = [r for r in final_results if r.get("status") != "SKIPPED_NO_KEY"]
+        registry_path.write_text(json.dumps(verified_only, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    write_model_matrix_md(final_results, matrix_path)
+    return final_results

@@ -141,8 +141,25 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
     tab_buttons = '<button class="tab-btn active" id="btnPhys" onclick="switchView(\'phys\')">2D 支路热力场卷帘 (IR-Drop / 温升)</button>'
     pour_panel = ""
     if has_pour_fdm and result.before.pour_fdm:
-        tab_buttons += '<button class="tab-btn" id="btnPour" onclick="switchView(\'pour\')">2D 不规则覆铜连续 FDM 云图</button>'
-        pour_panel = f"""
+        tab_buttons += '<button class="tab-btn" id="btnPour" onclick="switchView(\'pour\')">2D 不规则覆铜连续 FDM 云图卷帘</button>'
+        has_after_pour = bool(result.after.pour_fdm and result.after.pour_fdm.field_svg)
+        if has_after_pour and result.after.pour_fdm:
+            pour_panel = f"""
+  <div id="viewPour" style="display:none;">
+    <div class="slider-box">
+      <div class="layer-after">{result.after.pour_fdm.field_svg}</div>
+      <div class="layer-before" id="beforePourLayer">{result.before.pour_fdm.field_svg}</div>
+      <div class="divider" id="splitPourLine"></div>
+    </div>
+    <div class="slider-ctrl">
+      <span>← 修复前覆铜缩颈 ({result.before.pour_fdm.peak_current_density_a_mm2:.1f} A/mm², +{result.before.pour_fdm.peak_temp_rise_c:.1f}°C)</span>
+      <input id="curtainPour" type="range" min="0" max="100" value="50" />
+      <span>跨桥自愈后 ({result.after.pour_fdm.peak_current_density_a_mm2:.1f} A/mm², +{result.after.pour_fdm.peak_temp_rise_c:.1f}°C) →</span>
+    </div>
+  </div>
+"""
+        else:
+            pour_panel = f"""
   <div id="viewPour" style="display:none;">
     <div class="slider-box" style="padding:10px;">{result.before.pour_fdm.field_svg}</div>
     <div class="sub" style="margin-top:8px;">
@@ -287,6 +304,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
     }});
   }}
   bindSlider('curtain', 'beforeLayer', 'splitLine');
+  bindSlider('curtainPour', 'beforePourLayer', 'splitPourLine');
   bindSlider('curtainCli', 'beforeCliLayer', 'splitCliLine');
   function switchView(mode) {{
     for (const [k, vid, bid] of [['phys','viewPhys','btnPhys'],['pour','viewPour','btnPour'],['cli','viewCli','btnCli']]) {{

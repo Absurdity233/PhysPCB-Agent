@@ -23,6 +23,8 @@ class JlcStackupSpec:
     er: float
     outer_copper_oz: float
     description: str
+    stripline_b_mm: float = 0.45  # Total plane-to-plane dielectric height for inner stripline
+    inner_copper_oz: float = 0.5
 
     @property
     def h_mil(self) -> float:
@@ -32,14 +34,22 @@ class JlcStackupSpec:
     def t_mil(self) -> float:
         return self.outer_copper_oz * 1.37795
 
+    @property
+    def b_mil(self) -> float:
+        return self.stripline_b_mm * MM_TO_MIL
+
+    @property
+    def t_inner_mil(self) -> float:
+        return self.inner_copper_oz * 1.37795
+
 
 # Published JLCPCB standard impedance stackups
 JLCPCB_STACKUPS: Dict[str, JlcStackupSpec] = {
-    "JLC04161H-7628": JlcStackupSpec("JLC04161H-7628", 4, 0.2104, 4.60, 1.0, "4-layer 1.6mm standard 7628 prepreg"),
-    "JLC04161H-3313": JlcStackupSpec("JLC04161H-3313", 4, 0.0994, 4.05, 1.0, "4-layer 1.6mm impedance 3313 prepreg"),
-    "JLC04161H-2313": JlcStackupSpec("JLC04161H-2313", 4, 0.1000, 4.05, 1.0, "4-layer 1.6mm impedance 2313 prepreg"),
-    "JLC06161H-3313": JlcStackupSpec("JLC06161H-3313", 6, 0.0994, 4.05, 1.0, "6-layer 1.6mm impedance 3313 prepreg"),
-    "JLC02161H-2L": JlcStackupSpec("JLC02161H-2L", 2, 1.5100, 4.50, 1.0, "2-layer 1.6mm FR-4 core"),
+    "JLC04161H-7628": JlcStackupSpec("JLC04161H-7628", 4, 0.2104, 4.60, 1.0, "4-layer 1.6mm standard 7628 prepreg", stripline_b_mm=0.60, inner_copper_oz=0.5),
+    "JLC04161H-3313": JlcStackupSpec("JLC04161H-3313", 4, 0.0994, 4.05, 1.0, "4-layer 1.6mm impedance 3313 prepreg", stripline_b_mm=0.45, inner_copper_oz=0.5),
+    "JLC04161H-2313": JlcStackupSpec("JLC04161H-2313", 4, 0.1000, 4.05, 1.0, "4-layer 1.6mm impedance 2313 prepreg", stripline_b_mm=0.45, inner_copper_oz=0.5),
+    "JLC06161H-3313": JlcStackupSpec("JLC06161H-3313", 6, 0.0994, 4.05, 1.0, "6-layer 1.6mm impedance 3313 prepreg", stripline_b_mm=0.42, inner_copper_oz=0.5),
+    "JLC02161H-2L": JlcStackupSpec("JLC02161H-2L", 2, 1.5100, 4.50, 1.0, "2-layer 1.6mm FR-4 core", stripline_b_mm=1.51, inner_copper_oz=1.0),
 }
 
 
@@ -92,11 +102,32 @@ def diff_microstrip_zdiff_ohm(w_mil: float, s_mil: float, h_mil: float, er: floa
     return round(z_diff, 2)
 
 
+def stripline_z0_ohm(w_mil: float, b_mil: float, er: float, t_mil: float = 0.689) -> float:
+    """IPC-2141 / Cohn symmetric inner-layer stripline single-ended impedance Z0 [Ohm]."""
+    w = max(w_mil, 1.0)
+    b = max(b_mil, 2.0)
+    t = max(t_mil, 0.1)
+    denom = 0.67 * math.pi * (0.8 * w + t)
+    arg = max(4.0 * b / denom, 1.05)
+    z0 = (60.0 / math.sqrt(er)) * math.log(arg)
+    return round(z0, 2)
+
+
+def diff_stripline_zdiff_ohm(w_mil: float, s_mil: float, b_mil: float, er: float, t_mil: float = 0.689) -> float:
+    """IPC-2141 edge-coupled inner-layer stripline differential impedance Z_diff [Ohm]."""
+    z0 = stripline_z0_ohm(w_mil, b_mil, er, t_mil)
+    s = max(s_mil, 2.0)
+    b = max(b_mil, 2.0)
+    coupling = 0.347 * math.exp(-2.9 * (s / b))
+    return round(2.0 * z0 * (1.0 - coupling), 2)
+
+
 def solve_target_width_mil(
     target_ohm: float,
     stackup: JlcStackupSpec,
     *,
     mode: str = "SINGLE",
+    topology: str = "MICROSTRIP",
     spacing_mil: float = 6.0,
     fixed_pitch_mil: Optional[float] = None,
     min_gap_mil: float = 5.2,
@@ -105,18 +136,24 @@ def solve_target_width_mil(
 ) -> float:
     """Binary search trace width (mil) matching target single-ended or differential impedance.
 
-    When fixed_pitch_mil is provided for a differential pair whose centerlines remain fixed,
-    self-consistently couples edge-to-edge gap S(W) = fixed_pitch_mil - W and enforces S >= min_gap_mil.
+    Supports both outer-layer microstrip and inner-layer stripline topologies.
     """
     hi = min(w_max, fixed_pitch_mil - min_gap_mil) if (mode == "DIFF" and fixed_pitch_mil is not None) else w_max
     lo = min(w_min, hi)
+    is_strip = topology.upper() == "STRIPLINE"
     for _ in range(40):
         mid = 0.5 * (lo + hi)
         if mode == "DIFF":
             gap = (fixed_pitch_mil - mid) if fixed_pitch_mil is not None else spacing_mil
-            z = diff_microstrip_zdiff_ohm(mid, max(gap, 2.0), stackup.h_mil, stackup.er, stackup.t_mil)
+            if is_strip:
+                z = diff_stripline_zdiff_ohm(mid, max(gap, 2.0), stackup.b_mil, stackup.er, stackup.t_inner_mil)
+            else:
+                z = diff_microstrip_zdiff_ohm(mid, max(gap, 2.0), stackup.h_mil, stackup.er, stackup.t_mil)
         else:
-            z = microstrip_z0_ohm(mid, stackup.h_mil, stackup.er, stackup.t_mil)
+            if is_strip:
+                z = stripline_z0_ohm(mid, stackup.b_mil, stackup.er, stackup.t_inner_mil)
+            else:
+                z = microstrip_z0_ohm(mid, stackup.h_mil, stackup.er, stackup.t_mil)
         # Wider trace => lower impedance
         if z > target_ohm:
             lo = mid
@@ -198,6 +235,11 @@ def analyze_controlled_impedance(
         if not matched_mode:
             continue
 
+        def _dominant_topology(tr_list: List[TrackModel]) -> str:
+            inner_len = sum(max(t.length_mil, 0.1) for t in tr_list if t.layer_id >= 15)
+            tot = sum(max(t.length_mil, 0.1) for t in tr_list)
+            return "STRIPLINE" if (stackup.layers >= 4 and inner_len > tot * 0.5) else "MICROSTRIP"
+
         total_len = sum(max(t.length_mil, 0.1) for t in net_tracks)
         avg_w = round(sum(t.width * max(t.length_mil, 0.1) for t in net_tracks) / max(total_len, 0.1), 2)
         if matched_mode == "DIFF":
@@ -212,19 +254,27 @@ def analyze_controlled_impedance(
                     break
             visited_diff_bases.add(base)
             pair_tracks = list(net_tracks) + (tracks_by_net.get(mate_net, []) if mate_net else [])
+            topo = _dominant_topology(pair_tracks)
             spacing = _estimate_pair_spacing_mil(net_tracks, tracks_by_net[mate_net]) if mate_net else 6.0
             pair_len = sum(max(t.length_mil, 0.1) for t in pair_tracks)
             pair_w = round(sum(t.width * max(t.length_mil, 0.1) for t in pair_tracks) / max(pair_len, 0.1), 2)
             pitch_mil = (pair_w + spacing) if mate_net else None
-            z_meas = diff_microstrip_zdiff_ohm(pair_w, spacing, stackup.h_mil, stackup.er, stackup.t_mil)
-            w_rec = solve_target_width_mil(target_ohm, stackup, mode="DIFF", spacing_mil=spacing, fixed_pitch_mil=pitch_mil)
+            if topo == "STRIPLINE":
+                z_meas = diff_stripline_zdiff_ohm(pair_w, spacing, stackup.b_mil, stackup.er, stackup.t_inner_mil)
+            else:
+                z_meas = diff_microstrip_zdiff_ohm(pair_w, spacing, stackup.h_mil, stackup.er, stackup.t_mil)
+            w_rec = solve_target_width_mil(target_ohm, stackup, mode="DIFF", topology=topo, spacing_mil=spacing, fixed_pitch_mil=pitch_mil)
             err_pct = round((z_meas - target_ohm) / target_ohm * 100.0, 1)
             label = f"{net}/{mate_net}" if mate_net else net
             tids = [t.line_id for t in pair_tracks]
             item = ImpedanceCheckItem(label, "DIFF", target_ohm, z_meas, err_pct, pair_w, w_rec, spacing, tids, stackup.code)
         else:
-            z_meas = microstrip_z0_ohm(avg_w, stackup.h_mil, stackup.er, stackup.t_mil)
-            w_rec = solve_target_width_mil(target_ohm, stackup, mode="SINGLE")
+            topo = _dominant_topology(net_tracks)
+            if topo == "STRIPLINE":
+                z_meas = stripline_z0_ohm(avg_w, stackup.b_mil, stackup.er, stackup.t_inner_mil)
+            else:
+                z_meas = microstrip_z0_ohm(avg_w, stackup.h_mil, stackup.er, stackup.t_mil)
+            w_rec = solve_target_width_mil(target_ohm, stackup, mode="SINGLE", topology=topo)
             err_pct = round((z_meas - target_ohm) / target_ohm * 100.0, 1)
             tids = [t.line_id for t in net_tracks]
             item = ImpedanceCheckItem(net, "SINGLE", target_ohm, z_meas, err_pct, avg_w, w_rec, None, tids, stackup.code)

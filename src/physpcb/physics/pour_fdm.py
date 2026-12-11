@@ -25,7 +25,7 @@ from shapely.ops import unary_union
 from shapely.prepared import prep
 
 from physpcb.models import MIL_TO_MM, PcbProjectModel, PhysicsFinding
-from physpcb.physics.ir_drop import OZ_TO_M, RHO_CU_20C, _color_for_ratio
+from physpcb.physics.ir_drop import OZ_TO_M, RHO_CU_20C, _color_for_ratio, track_resistance_ohm, via_resistance_ohm
 
 K_CU_W_MK = 385.0  # Thermal conductivity of copper [W/(m*K)]
 H_CONV_W_M2K = 14.0  # Natural convection + radiation heat transfer coeff per face [W/(m^2*K)]
@@ -119,6 +119,7 @@ def _render_fdm_svg(
     peak_j: float,
     peak_dt: float,
     hotspot_xy: Tuple[float, float],
+    bridges: Optional[List[Tuple[Tuple[float, float], Tuple[float, float], float]]] = None,
 ) -> str:
     minx, miny, maxx, maxy = copper_geom.bounds
     pad = 40.0
@@ -156,6 +157,16 @@ def _render_fdm_svg(
             rx = tx(float(xs[ix]) - grid_step_mil / 2.0)
             ry = ty(float(ys[iy]) + grid_step_mil / 2.0)
             parts.append(f'<rect x="{rx:.1f}" y="{ry:.1f}" width="{cw:.1f}" height="{ch:.1f}" fill="{col}" opacity="0.92"/>')
+
+    # Draw coupled opposite-layer bridging straps (if any)
+    for (p0, p1, bw_mil) in (bridges or []):
+        sw = max(3.5, bw_mil * scale * 0.55)
+        parts.append(
+            f'<line x1="{tx(p0[0]):.1f}" y1="{ty(p0[1]):.1f}" x2="{tx(p1[0]):.1f}" y2="{ty(p1[1]):.1f}" '
+            f'stroke="#38bdf8" stroke-width="{sw:.1f}" stroke-dasharray="7,4" stroke-linecap="round" opacity="0.88"/>'
+            f'<circle cx="{tx(p0[0]):.1f}" cy="{ty(p0[1]):.1f}" r="4.5" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/>'
+            f'<circle cx="{tx(p1[0]):.1f}" cy="{ty(p1[1]):.1f}" r="4.5" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/>'
+        )
 
     # Hotspot crosshair callout
     hx, hy = hotspot_xy
@@ -243,9 +254,40 @@ def solve_pour_fdm_2d(
         hits = [i for i, (_, _, cx, cy) in enumerate(active_coords) if (cx - px) ** 2 + (cy - py) ** 2 <= r2]
         return hits if hits else [nearest_active(xy)]
 
-    # 1. Assemble 2D electrical finite-difference matrix G * V = I
-    G = lil_matrix((n_active, n_active), dtype=float)
-    I_vec = np.zeros(n_active, dtype=float)
+    # 1. Assemble 2.5D Hybrid Nodal-FDM electrical matrix G * V = I
+    #    - 2D sheet cells (0..n_active-1) solve div(sigma*t*grad(V)) = -j_z
+    #    - Each opposite-layer parallel bridge strap adds 2 explicit bridge-end nodes coupled to
+    #      landing via-array footprints via distributed via conductance + connected by exact track R
+    net_vias = [v for v in project.vias.values() if v.net_name == net_name]
+    r_via_single = via_resistance_ohm(12.0, project.board_thickness_mm, 45.0)
+    active_bridges: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+    bridge_specs: List[Tuple[List[int], List[int], float, float, float]] = []
+    for tr in project.tracks.values():
+        if tr.net_name != net_name or tr.length_mil < 25.0:
+            continue
+        p0 = (tr.start_x, tr.start_y)
+        p1 = (tr.end_x, tr.end_y)
+        if tr.layer_id != resolved_layer:
+            n_va = sum(1 for v in net_vias if math.hypot(v.x - p0[0], v.y - p0[1]) <= 70.0)
+            n_vb = sum(1 for v in net_vias if math.hypot(v.x - p1[0], v.y - p1[1]) <= 70.0)
+            if n_va == 0 or n_vb == 0:
+                continue
+            g_va_total = n_va / max(r_via_single, 1e-5)
+            g_vb_total = n_vb / max(r_via_single, 1e-5)
+        else:
+            g_va_total = g_vb_total = 1e4
+        ca = cells_within_radius(p0, radius_mil=max(42.0, tr.width * 0.5))
+        cb = [c for c in cells_within_radius(p1, radius_mil=max(42.0, tr.width * 0.5)) if c not in ca]
+        if not ca or not cb:
+            continue
+        r_tr = track_resistance_ohm(tr.length_mil, tr.width, oz, temp_c=45.0)
+        g_tr = 1.0 / max(r_tr, 1e-5)
+        bridge_specs.append((ca, cb, g_tr, g_va_total, g_vb_total))
+        active_bridges.append((p0, p1, tr.width))
+
+    n_total = n_active + 2 * len(bridge_specs)
+    G = lil_matrix((n_total, n_total), dtype=float)
+    I_vec = np.zeros(n_total, dtype=float)
     for i, (iy, ix, _, _) in enumerate(active_coords):
         for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             ny_i, nx_i = iy + dy, ix + dx
@@ -255,6 +297,34 @@ def solve_pour_fdm_2d(
                     G[i, i] += g_sheet
                     G[i, j] -= g_sheet
         G[i, i] += 1e-10  # weak regularization for disconnected islands
+
+    bridge_thermal_links: List[Tuple[List[int], List[int], float]] = []
+    for b_idx, (ca, cb, g_tr, g_va_tot, g_vb_tot) in enumerate(bridge_specs):
+        na = n_active + 2 * b_idx
+        nb = na + 1
+        # Bridge copper strap conductance between node na and nb
+        G[na, na] += g_tr + 1e-10
+        G[nb, nb] += g_tr + 1e-10
+        G[na, nb] -= g_tr
+        G[nb, na] -= g_tr
+        # Distributed stitching-via conductance into landing pour cells
+        g_a_each = g_va_tot / len(ca)
+        for ci in ca:
+            G[na, na] += g_a_each
+            G[ci, ci] += g_a_each
+            G[na, ci] -= g_a_each
+            G[ci, na] -= g_a_each
+        g_b_each = g_vb_tot / len(cb)
+        for ci in cb:
+            G[nb, nb] += g_b_each
+            G[ci, ci] += g_b_each
+            G[nb, ci] -= g_b_each
+            G[ci, nb] -= g_b_each
+        p0, p1, bw_mil = active_bridges[b_idx]
+        tr_len_m = max(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * MIL_TO_M, 1e-4)
+        k_bridge = K_CU_W_MK * (bw_mil * MIL_TO_M * thick_m) / tr_len_m
+        n_pairs = min(len(ca), len(cb))
+        bridge_thermal_links.append((ca[:n_pairs], cb[:n_pairs], k_bridge / max(n_pairs, 1)))
 
     # Distribute source & load currents over realistic pad footprint areas (avoids 2D point-source singularity)
     src_cells = set(cells_within_radius(source_xy, radius_mil=42.0))
@@ -339,6 +409,13 @@ def solve_pour_fdm_2d(
                     K_mat[i, i] += k_cond
                     K_mat[i, nb] -= k_cond
 
+    for ca_sub, cb_sub, k_pair in bridge_thermal_links:
+        for idx_a, idx_b in zip(ca_sub, cb_sub):
+            K_mat[idx_a, idx_a] += k_pair
+            K_mat[idx_b, idx_b] += k_pair
+            K_mat[idx_a, idx_b] -= k_pair
+            K_mat[idx_b, idx_a] -= k_pair
+
     dT = spsolve(K_mat.tocsr(), Q_vec)
     t_grid = np.zeros((ny, nx), dtype=float)
     peak_dt = 0.0
@@ -372,7 +449,7 @@ def solve_pour_fdm_2d(
                     f"2D FDM PDE ({n_active} cells, step={step}mil, {oz}oz Cu): "
                     f"max_drop={max_drop_mv:.2f}mV, peak_J={peak_j:.2f}A/mm^2 at {hotspot_xy}, peak_dT=+{peak_dt:.2f}C"
                 ),
-                recommended_ops=["add_via_array", "add_parallel_layer_shunt"],
+                recommended_ops=["bridge_pour_neck", "add_via_array"],
             )
         )
 
@@ -390,6 +467,7 @@ def solve_pour_fdm_2d(
         peak_j=peak_j,
         peak_dt=peak_dt,
         hotspot_xy=hotspot_xy,
+        bridges=active_bridges,
     )
 
     return PourFdmResult(

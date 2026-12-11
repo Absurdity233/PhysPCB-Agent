@@ -11,7 +11,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from physpcb import __version__
 from physpcb.agent.evaluator import evaluate_provider_on_bench
@@ -46,19 +46,33 @@ def _copy_real_cli_renders() -> Dict[str, bool]:
     return copied
 
 
-def _export_pour_fdm_svg() -> Path:
-    proj = parse_epcb2(CASES_DIR / "case1_power_pour_neck" / "project")
-    fdm = solve_pour_fdm_2d(
-        proj,
-        net_name="PWR_PLANE",
+def _export_pour_fdm_svgs() -> Tuple[Path, Path, float, float]:
+    from physpcb.agent.runtime import run_healing_loop
+    from physpcb.models import PowerSpec
+
+    c1_dir = CASES_DIR / "case1_power_pour_neck" / "project"
+    spec = PowerSpec(
+        net_name="VBUS_PWR",
         source_xy=(150.0, 860.0),
-        loads=[{"xy": (1040.0, 860.0), "current_a": 5.0, "heat_w": 0.8}],
-        copper_oz=1.0,
+        loads=[{"xy": (1050.0, 860.0), "current_a": 3.5}],
+        max_drop_mv=60.0,
+        max_temp_rise_c=30.0,
     )
-    assert fdm is not None
-    out = ASSETS_DIR / "pour_fdm_neck.svg"
-    out.write_text(fdm.field_svg, encoding="utf-8")
-    return out
+    res = run_healing_loop(
+        c1_dir,
+        ROOT / "tmp_out" / "showcase_c1_fdm",
+        spec,
+        pour_net="PWR_PLANE",
+        pour_source_xy=(150.0, 860.0),
+        pour_loads=[{"xy": (1040.0, 860.0), "current_a": 5.0, "heat_w": 0.8}],
+        validate_v3_format=False,
+    )
+    assert res.before.pour_fdm is not None and res.after.pour_fdm is not None
+    out_before = ASSETS_DIR / "pour_fdm_neck.svg"
+    out_after = ASSETS_DIR / "pour_fdm_healed.svg"
+    out_before.write_text(res.before.pour_fdm.field_svg, encoding="utf-8")
+    out_after.write_text(res.after.pour_fdm.field_svg, encoding="utf-8")
+    return out_before, out_after, res.before.pour_fdm.peak_current_density_a_mm2, res.after.pour_fdm.peak_current_density_a_mm2
 
 
 def _count_source_stats() -> Dict[str, int]:
@@ -182,12 +196,13 @@ def write_facts_md(selftest: Dict[str, Any], bench: Dict[str, Any], stats: Dict[
     return out
 
 
-def write_showcase_index_html(selftest: Dict[str, Any], bench: Dict[str, Any], stats: Dict[str, int], pour_svg_path: Path, community: List[Dict[str, Any]], llm_traces: List[Dict[str, Any]]) -> Path:
+def write_showcase_index_html(selftest: Dict[str, Any], bench: Dict[str, Any], stats: Dict[str, int], pour_before_path: Path, pour_after_path: Path, pour_j_before: float, pour_j_after: float, community: List[Dict[str, Any]], llm_traces: List[Dict[str, Any]]) -> Path:
     before_png = ASSETS_DIR / "jlc_before_render.png"
     after_png = ASSETS_DIR / "jlc_after_render.png"
     b_b64 = base64.b64encode(before_png.read_bytes()).decode("ascii") if before_png.exists() else ""
     a_b64 = base64.b64encode(after_png.read_bytes()).decode("ascii") if after_png.exists() else ""
-    pour_svg = pour_svg_path.read_text(encoding="utf-8") if pour_svg_path.exists() else ""
+    pour_svg_before = pour_before_path.read_text(encoding="utf-8") if pour_before_path.exists() else ""
+    pour_svg_after = pour_after_path.read_text(encoding="utf-8") if pour_after_path.exists() else ""
 
     st_rows = "".join(
         f"<tr><td><code>{html.escape(c['check_id'])}</code></td><td>{html.escape(c['category'])}</td>"
@@ -320,8 +335,17 @@ def write_showcase_index_html(selftest: Dict[str, Any], bench: Dict[str, Any], s
   <h2>一、 嘉立创 EDA 官方 4.1.128 实机 2D 渲染前后卷帘对比（直接拖动滑块）</h2>
   {curtain_block}
 
-  <h2>二、 2D 不规则挖空覆铜连续有限差分（FDM）缩颈电流拥挤云图</h2>
-  <div class="card" style="padding:12px;">{pour_svg}</div>
+  <h2>二、 2D 不规则挖空覆铜连续有限差分（FDM）跨桥自愈前后卷帘对比（直接拖动滑块）</h2>
+  <div class="slider-box">
+    <div class="layer-after">{pour_svg_after}</div>
+    <div class="layer-before" id="beforePour">{pour_svg_before}</div>
+    <div class="divider" id="linePour"></div>
+  </div>
+  <div class="slider-ctrl">
+    <span>← 修复前缩颈电流拥挤（峰值 {pour_j_before:.1f} A/mm²）</span>
+    <input id="curtainPour" type="range" min="0" max="100" value="50" />
+    <span><code>bridge_pour_neck</code> 异层跨桥自愈后（峰值降至 {pour_j_after:.1f} A/mm²） →</span>
+  </div>
 
   <h2>三、 <code>physpcb selftest</code> 解析解精度自检 &amp; 5 类致命变异自证</h2>
   <table>
@@ -345,16 +369,20 @@ physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程�
 python scripts/run_community_trials.py        # 3 块真实社区开源板一键复现试修与证书验真</pre>
 </div>
 <script>
-  const s = document.getElementById('curtainJlc');
-  const b = document.getElementById('beforeJlc');
-  const l = document.getElementById('lineJlc');
-  if (s && b && l) {{
-    s.addEventListener('input', (e) => {{
-      const v = e.target.value;
-      b.style.clipPath = `inset(0 ${{100 - v}}% 0 0)`;
-      l.style.left = `${{v}}%`;
-    }});
+  function bindCurtain(sid, bid, lid) {{
+    const s = document.getElementById(sid);
+    const b = document.getElementById(bid);
+    const l = document.getElementById(lid);
+    if (s && b && l) {{
+      s.addEventListener('input', (e) => {{
+        const v = e.target.value;
+        b.style.clipPath = `inset(0 ${{100 - v}}% 0 0)`;
+        l.style.left = `${{v}}%`;
+      }});
+    }}
   }}
+  bindCurtain('curtainJlc', 'beforeJlc', 'lineJlc');
+  bindCurtain('curtainPour', 'beforePour', 'linePour');
 </script>
 </body>
 </html>
@@ -366,19 +394,21 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
 
 def main() -> None:
     copied = _copy_real_cli_renders()
-    pour_svg = _export_pour_fdm_svg()
+    pour_before, pour_after, jb, ja = _export_pour_fdm_svgs()
     selftest = run_full_selftest(ROOT / "tests" / "fixtures" / "official_example")
     bench = evaluate_provider_on_bench(CASES_DIR, ROOT / "tmp_out" / "facts_bench", provider_key=None, verify_cli=False)
     stats = _count_source_stats()
     community = _load_community_trials()
     llm_traces = _load_llm_traces()
     facts_path = write_facts_md(selftest, bench, stats, community, llm_traces)
-    showcase_path = write_showcase_index_html(selftest, bench, stats, pour_svg, community, llm_traces)
+    showcase_path = write_showcase_index_html(selftest, bench, stats, pour_before, pour_after, jb, ja, community, llm_traces)
     print(
         json.dumps(
             {
                 "assets_copied": copied,
-                "pour_svg": str(pour_svg),
+                "pour_svg_before": str(pour_before),
+                "pour_svg_after": str(pour_after),
+                "pour_peak_j": f"{jb:.1f} -> {ja:.1f} A/mm2",
                 "selftest_ok": selftest["ok"],
                 "selftest_score": f"{selftest['passed']}/{selftest['total']}",
                 "bench_score": f"{bench['passed_cases']}/{bench['total_cases']}",

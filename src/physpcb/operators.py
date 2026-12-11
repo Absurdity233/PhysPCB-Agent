@@ -273,26 +273,215 @@ def op_add_via_array(
     count: int = 4,
     hole_mil: float = 12.0,
     via_diam_mil: float = 24.0,
+    min_clearance_mil: float = 6.0,
 ) -> OperatorOutput:
-    """Tier 1: Place collision-free thermal/current-sharing via array."""
+    """Tier 1: Place collision-free thermal/current-sharing via array with electrical tie-stubs."""
     if tx.lock.forbid_layer_change:
         return OperatorOutput(False, "add_via_array", 0, [], "Blocked by ConstraintLock(forbid_layer_change)", {})
 
-    coords = _find_safe_via_positions(tx.project, net_name, anchor_xy, count=count, via_diam_mil=via_diam_mil)
-    records = [
+    coords = _find_safe_via_positions(tx.project, net_name, anchor_xy, count=count, via_diam_mil=via_diam_mil, min_clearance_mil=min_clearance_mil)
+    records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = [
         ("VIA", new_element_id(), make_via_payload(net_name=net_name, center_x=x, center_y=y, hole_diameter=hole_mil, via_diameter=via_diam_mil))
         for x, y in coords
     ]
     if not records:
         return OperatorOutput(False, "add_via_array", 0, [], f"No collision-free via sites near {anchor_xy}", {})
+
+    # Add collision-checked parallel tie-stubs back to anchor_xy on active copper layers
+    # so newly placed vias electrically share current with the overloaded via/track node!
+    ax, ay = anchor_xy
+    has_anchor_copper = any(
+        (tr.net_name == net_name and Point(ax, ay).distance(LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])) <= 24.0)
+        for tr in tx.project.tracks.values()
+    ) or any(v.net_name == net_name and math.hypot(v.x - ax, v.y - ay) <= 24.0 for v in tx.project.vias.values())
+
+    tie_count = 0
+    if has_anchor_copper:
+        near_b = (ax - 160.0, ay - 160.0, ax + 160.0, ay + 160.0)
+        obs_by_layer = {
+            lid: STRtree(_foreign_obstacles(tx.project, net_name, lid, near_bounds=near_b))
+            for lid in (LAYER_TOP, LAYER_BOTTOM)
+            if _foreign_obstacles(tx.project, net_name, lid, near_bounds=near_b)
+        }
+        for vx, vy in coords:
+            if math.hypot(vx - ax, vy - ay) < 2.5:
+                continue
+            seg = LineString([(ax, ay), (vx, vy)])
+            for lid in (LAYER_TOP, LAYER_BOTTOM):
+                stub_w = 20.0
+                tree = obs_by_layer.get(lid)
+                if tree is not None:
+                    # Shrink stub width if tight, or skip this layer if obstructed
+                    if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                        stub_w = 12.0
+                        if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                            continue
+                records.append(
+                    (
+                        "LINE",
+                        new_element_id(),
+                        make_line_payload(
+                            net_name=net_name,
+                            layer_id=lid,
+                            start_x=ax,
+                            start_y=ay,
+                            end_x=vx,
+                            end_y=vy,
+                            width=stub_w,
+                        ),
+                    )
+                )
+                tie_count += 1
+
     lines = tx.append_records(records)
     return OperatorOutput(
         ok=True,
         operator="add_via_array",
         records_appended=len(lines),
         appended_lines=lines,
-        summary=f"Placed {len(coords)} stitching/current-sharing vias on {net_name} near {anchor_xy}",
-        details={"placed_vias": coords},
+        summary=f"Placed {len(coords)} parallel vias + {tie_count} electrical tie-stub(s) on {net_name} near {anchor_xy}",
+        details={"placed_vias": coords, "tie_stubs": tie_count},
+    )
+
+
+def op_bridge_pour_neck(
+    tx: HardwareTransactionManager,
+    *,
+    net_name: str,
+    hotspot_xy: Tuple[float, float],
+    pour_layer_id: Optional[int] = None,
+    bridge_width_mil: float = 120.0,
+    span_mil: float = 190.0,
+    vias_per_end: int = 6,
+    max_straps: int = 2,
+    min_clearance_mil: float = 6.5,
+) -> OperatorOutput:
+    """Tier 2 Self-Healing Op: Span opposite-layer wide parallel copper bridge strap(s) + via arrays across a 2D pour neck."""
+    if tx.lock.forbid_layer_change:
+        return OperatorOutput(False, "bridge_pour_neck", 0, [], "Blocked by ConstraintLock(forbid_layer_change)", {})
+
+    from physpcb.physics.pour_fdm import _build_pour_geometry
+
+    copper_geom, resolved_layer = _build_pour_geometry(tx.project, net_name, layer_id=pour_layer_id)
+    if copper_geom is None:
+        return OperatorOutput(False, "bridge_pour_neck", 0, [], f"No copper pour found for net {net_name}", {})
+
+    bridge_layer = LAYER_TOP if resolved_layer == LAYER_BOTTOM else LAYER_BOTTOM
+    hx, hy = float(hotspot_xy[0]), float(hotspot_xy[1])
+    half = span_mil / 2.0
+    near_b = (hx - half - 140.0, hy - half - 140.0, hx + half + 140.0, hy + half + 140.0)
+    obs = _foreign_obstacles(tx.project, net_name, bridge_layer, near_bounds=near_b)
+
+    board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
+    edge_ring = board_poly.exterior if (board_poly and board_poly.is_valid) else None
+
+    # Probe fine-grained parallel offset lanes (every 10 mil) to discover optimal wide corridors around obstacles
+    valid_lanes: List[Tuple[Tuple[float, float], Tuple[float, float], float, str]] = []
+    for offset in range(-120, 121, 10):
+        for shift in (-30.0, 0.0, 30.0):
+            for axis, p0, p1 in (
+                ("H", (hx + shift - half, hy + offset), (hx + shift + half, hy + offset)),
+                ("V", (hx + offset, hy + shift - half), (hx + offset, hy + shift + half)),
+            ):
+                if not (copper_geom.contains(Point(p0)) and copper_geom.contains(Point(p1))):
+                    continue
+                seg = LineString([p0, p1])
+                avail_w = (
+                    min(bridge_width_mil, min((seg.distance(o) - min_clearance_mil) * 2.0 for o in obs))
+                    if obs
+                    else bridge_width_mil
+                )
+                if edge_ring is not None and board_poly is not None:
+                    if not board_poly.contains(seg):
+                        continue
+                    edge_cap = (seg.distance(edge_ring) - 14.0) * 2.0
+                    avail_w = min(avail_w, edge_cap)
+                if avail_w >= 18.0:
+                    valid_lanes.append((p0, p1, round(avail_w, 2), axis))
+
+    if not valid_lanes:
+        return OperatorOutput(False, "bridge_pour_neck", 0, [], f"No collision-free opposite-layer bridge span across {hotspot_xy}", {})
+
+    # Pick dominant axis with widest total parallel copper and select up to max_straps non-overlapping straps
+    valid_lanes.sort(key=lambda x: x[2], reverse=True)
+    primary_axis = valid_lanes[0][3]
+    chosen: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+    chosen_polys: List[Polygon] = []
+    for p0, p1, bw, axis in valid_lanes:
+        if axis != primary_axis:
+            continue
+        poly = LineString([p0, p1]).buffer(bw / 2.0 + 4.0)
+        if any(poly.intersects(cp) for cp in chosen_polys):
+            continue
+        chosen.append((p0, p1, bw))
+        chosen_polys.append(poly)
+        if len(chosen) >= max_straps:
+            break
+
+    obs_tree = STRtree(obs) if obs else None
+    records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
+    total_vias = 0
+    for p0, p1, bw in chosen:
+        v0 = _find_safe_via_positions(tx.project, net_name, p0, count=vias_per_end, min_clearance_mil=min_clearance_mil + 1.0)
+        v1 = _find_safe_via_positions(tx.project, net_name, p1, count=vias_per_end, min_clearance_mil=min_clearance_mil + 1.0)
+        if not v0 or not v1:
+            continue
+        records.append(
+            (
+                "LINE",
+                new_element_id(),
+                make_line_payload(
+                    net_name=net_name,
+                    layer_id=bridge_layer,
+                    start_x=p0[0],
+                    start_y=p0[1],
+                    end_x=p1[0],
+                    end_y=p1[1],
+                    width=bw,
+                ),
+            )
+        )
+        total_vias += len(v0) + len(v1)
+        for vx, vy in v0 + v1:
+            records.append(("VIA", new_element_id(), make_via_payload(net_name=net_name, center_x=vx, center_y=vy)))
+            ref_pt = p0 if (vx, vy) in v0 else p1
+            if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) >= 2.5:
+                tseg = LineString([ref_pt, (vx, vy)])
+                tw = min(24.0, bw)
+                if obs_tree is not None and len(obs_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                    tw = 12.0
+                    if len(obs_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                        continue
+                records.append(
+                    (
+                        "LINE",
+                        new_element_id(),
+                        make_line_payload(
+                            net_name=net_name,
+                            layer_id=bridge_layer,
+                            start_x=ref_pt[0],
+                            start_y=ref_pt[1],
+                            end_x=vx,
+                            end_y=vy,
+                            width=tw,
+                        ),
+                    )
+                )
+
+    if not records:
+        return OperatorOutput(False, "bridge_pour_neck", 0, [], f"Insufficient via landing sites near {hotspot_xy}", {})
+
+    lines = tx.append_records(records)
+    return OperatorOutput(
+        ok=True,
+        operator="bridge_pour_neck",
+        records_appended=len(lines),
+        appended_lines=lines,
+        summary=(
+            f"Bridged {net_name}(L{resolved_layer}) pour neck across {hotspot_xy} with {len(chosen)}x L{bridge_layer} "
+            f"parallel strap(s) (max {chosen[0][2]:.1f}mil) + {total_vias} stitching vias"
+        ),
+        details={"bridge_layer": bridge_layer, "straps": len(chosen), "width_mil": chosen[0][2], "vias_added": total_vias},
     )
 
 
@@ -526,30 +715,91 @@ def op_relocate_decoupling_cap(
     # Midpoint near IC power & GND pins offset slightly outward
     mx = (target_ic_pwr_xy[0] + target_ic_gnd_xy[0]) / 2.0
     my = (target_ic_pwr_xy[1] + target_ic_gnd_xy[1]) / 2.0
-    obs = _foreign_obstacles(tx.project, power_net, comp.layer_id, near_bounds=(mx - 200.0, my - 200.0, mx + 200.0, my + 200.0))
-    obs_tree = STRtree(obs) if obs else None
+    near_b = (mx - 220.0, my - 220.0, mx + 220.0, my + 220.0)
+    # Build foreign obstacle trees separately for power_net and gnd_net (excluding cap's own pads)
+    cap_pad_ids = {p.pad_id for p in comp.pads}
+    obs_all: List[Polygon] = []
+    for tr in tx.project.tracks.values():
+        if tr.layer_id == comp.layer_id:
+            hw = tr.width * 0.5
+            if not (max(tr.start_x, tr.end_x) + hw < near_b[0] or min(tr.start_x, tr.end_x) - hw > near_b[2] or max(tr.start_y, tr.end_y) + hw < near_b[1] or min(tr.start_y, tr.end_y) - hw > near_b[3]):
+                obs_all.append(track_polygon(tr))
+    for via in tx.project.vias.values():
+        if near_b[0] <= via.x <= near_b[2] and near_b[1] <= via.y <= near_b[3]:
+            obs_all.append(Point(via.x, via.y).buffer(via.via_diameter * 0.5, quad_segs=6))
+    for pad in tx.project.all_pads():
+        if pad.pad_id in cap_pad_ids:
+            continue
+        if pad.layer_id in (comp.layer_id, LAYER_MULTI) and near_b[0] <= pad.x <= near_b[2] and near_b[1] <= pad.y <= near_b[3]:
+            obs_all.append(pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle))
+    obs_tree = STRtree(obs_all) if obs_all else None
     board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
     board_safe = board_poly.buffer(-20.0) if board_poly and board_poly.is_valid else None
 
-    best_xy: Optional[Tuple[float, float]] = None
-    for radius in (55.0, 75.0, 95.0, 120.0):
+    # Compute exact local pad offsets relative to component origin at current angle
+    pad_locals: List[Tuple[str, float, float, float, float, float]] = []
+    for p in comp.pads:
+        pad_locals.append((p.net_name, p.x - comp.x, p.y - comp.y, p.width, p.height, p.angle))
+    if not pad_locals:
+        pad_locals = [(power_net, -24.0, 0.0, 26.0, 26.0, 0.0), (gnd_net, 24.0, 0.0, 26.0, 26.0, 0.0)]
+
+    best_placement: Optional[Tuple[Tuple[float, float], float, List[Tuple[Tuple[float, float], Tuple[float, float]]], List[Tuple[Tuple[float, float], Tuple[float, float]]]]] = None
+    for radius in (55.0, 75.0, 95.0, 120.0, 150.0):
         for ang in range(0, 360, 30):
             cx = round(mx + radius * math.cos(math.radians(ang)), 2)
             cy = round(my + radius * math.sin(math.radians(ang)), 2)
-            cbox = box(cx - 32.0, cy - 22.0, cx + 32.0, cy + 22.0)
-            if board_safe is not None and not board_safe.contains(cbox):
-                continue
-            if obs_tree is None or len(obs_tree.query(cbox, predicate="intersects")) == 0:
-                best_xy = (cx, cy)
+            for drot in (0.0, 90.0, 180.0, 270.0):
+                rad = math.radians(drot)
+                ca, sa = math.cos(rad), math.sin(rad)
+                pad_polys_cand: List[Polygon] = []
+                cand_pwr_xy: Optional[Tuple[float, float]] = None
+                cand_gnd_xy: Optional[Tuple[float, float]] = None
+                valid_pos = True
+                for pnet, lx, ly, pw, ph, pang in pad_locals:
+                    px = cx + lx * ca - ly * sa
+                    py = cy + lx * sa + ly * ca
+                    pp = pad_polygon(px, py, pw, ph, pang + drot).buffer(6.0)
+                    if board_safe is not None and not board_safe.contains(pp):
+                        valid_pos = False
+                        break
+                    if obs_tree is not None and len(obs_tree.query(pp, predicate="intersects")) > 0:
+                        valid_pos = False
+                        break
+                    pad_polys_cand.append(pp)
+                    if pnet == power_net:
+                        cand_pwr_xy = (round(px, 2), round(py, 2))
+                    elif pnet.upper() == gnd_net.upper():
+                        cand_gnd_xy = (round(px, 2), round(py, 2))
+                if not valid_pos:
+                    continue
+                cand_pwr_xy = cand_pwr_xy or (cx, cy)
+                cand_gnd_xy = cand_gnd_xy or (cx, cy)
+                # Strictly require BOTH 45-deg A* routes to succeed (never blind straight-line cut!)
+                r_pwr = astar_route_45deg(
+                    tx.project, net_name=power_net, layer_id=comp.layer_id,
+                    start_xy=cand_pwr_xy, end_xy=target_ic_pwr_xy, trace_width_mil=10.0, min_clearance_mil=6.0,
+                )
+                if not r_pwr.ok or not r_pwr.segments:
+                    continue
+                r_gnd = astar_route_45deg(
+                    tx.project, net_name=gnd_net, layer_id=comp.layer_id,
+                    start_xy=cand_gnd_xy, end_xy=target_ic_gnd_xy, trace_width_mil=10.0, min_clearance_mil=6.0,
+                )
+                if not r_gnd.ok or not r_gnd.segments:
+                    continue
+                best_placement = ((cx, cy), (comp.angle + drot) % 360.0, r_pwr.segments, r_gnd.segments)
                 break
-        if best_xy:
+            if best_placement:
+                break
+        if best_placement:
             break
 
-    if not best_xy:
-        return OperatorOutput(False, "relocate_decoupling_cap", 0, [], f"No collision-free pocket near {target_ic_pwr_xy}", {})
+    if not best_placement:
+        return OperatorOutput(False, "relocate_decoupling_cap", 0, [], f"No collision-free pad pocket + A* route near {target_ic_pwr_xy}", {})
+
+    best_xy, new_angle, pwr_segs, gnd_segs = best_placement
 
     # Build updated COMPONENT record preserving original attrs
-    # Re-read raw component dict from .epcb2
     raw_comp: Optional[Dict[str, Any]] = None
     import json
 
@@ -568,20 +818,10 @@ def op_relocate_decoupling_cap(
 
     raw_comp["x"] = best_xy[0]
     raw_comp["y"] = best_xy[1]
+    raw_comp["angle"] = new_angle
     records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = [("COMPONENT", cap_id, raw_comp)]
 
-    # Route low-inductance power & GND ties via 45-deg A* obstacle-aware router (graceful direct fallback)
-    for tgt_xy, net_n in ((target_ic_pwr_xy, power_net), (target_ic_gnd_xy, gnd_net)):
-        route = astar_route_45deg(
-            tx.project,
-            net_name=net_n,
-            layer_id=comp.layer_id,
-            start_xy=best_xy,
-            end_xy=tgt_xy,
-            trace_width_mil=12.0,
-            min_clearance_mil=6.0,
-        )
-        segs = route.segments if route.ok else [(best_xy, tgt_xy)]
+    for segs, net_n in ((pwr_segs, power_net), (gnd_segs, gnd_net)):
         for p0, p1 in segs:
             records.append(
                 (
@@ -594,7 +834,7 @@ def op_relocate_decoupling_cap(
                         start_y=p0[1],
                         end_x=p1[0],
                         end_y=p1[1],
-                        width=12.0,
+                        width=10.0,
                     ),
                 )
             )
@@ -604,8 +844,8 @@ def op_relocate_decoupling_cap(
         operator="relocate_decoupling_cap",
         records_appended=len(lines),
         appended_lines=lines,
-        summary=f"Relocated {comp.designator} from ({comp.x:.1f},{comp.y:.1f}) to {best_xy} with A* ties",
-        details={"cap_designator": comp.designator, "old_xy": (comp.x, comp.y), "new_xy": best_xy},
+        summary=f"Relocated {comp.designator} from ({comp.x:.1f},{comp.y:.1f}) to {best_xy} (rot={new_angle}°) with collision-free A* ties",
+        details={"cap_designator": comp.designator, "old_xy": (comp.x, comp.y), "new_xy": best_xy, "new_angle": new_angle},
     )
 
 

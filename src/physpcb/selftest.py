@@ -32,6 +32,7 @@ from physpcb.physics.impedance import (
     diff_microstrip_zdiff_ohm,
     microstrip_z0_ohm,
     solve_target_width_mil,
+    stripline_z0_ohm,
 )
 from physpcb.physics.ir_drop import (
     OZ_TO_M,
@@ -159,6 +160,22 @@ def run_analytical_checks() -> List[SelfTestCheck]:
             measured=f"{z90:.2f} Ω (W={w90:.2f}, S={s90:.2f} mil)",
             expected="90.00 ± 0.50 Ω & S ≥ 5.2 mil",
             residual=f"{z90 - 90.0:+.2f} Ω",
+        )
+    )
+
+    # 6. Inner-layer stripline 50-ohm synthesis on 6-layer JLC06161H-3313 (IPC-2141 / Cohn)
+    s6l = JLCPCB_STACKUPS["JLC06161H-3313"]
+    ws50 = solve_target_width_mil(50.0, s6l, mode="SINGLE", topology="STRIPLINE")
+    zs50 = stripline_z0_ohm(ws50, s6l.b_mil, s6l.er, s6l.t_inner_mil)
+    checks.append(
+        SelfTestCheck(
+            check_id="ANA_06",
+            category="ANALYTICAL",
+            name="嘉立创 6 层板 JLC06161H-3313 内层带状线 50Ω 正反解",
+            passed=abs(zs50 - 50.0) < 0.25,
+            measured=f"{zs50:.2f} Ω (W={ws50:.2f} mil, b={s6l.stripline_b_mm}mm)",
+            expected="50.00 ± 0.25 Ω",
+            residual=f"{zs50 - 50.0:+.2f} Ω",
         )
     )
     return checks
@@ -300,6 +317,36 @@ def run_mutation_self_proof(official_fixture_dir: str | Path) -> List[SelfTestCh
                 residual="0 bytes mutated" if ok5 else "MUTATED",
             )
         )
+
+        # Mutation 6: Slotted 2D copper pour neck crowding -> opposite-layer bridge_pour_neck relieves peak J > 40%
+        case1_proj = src_base.parent.parent.parent / "cases" / "case1_power_pour_neck" / "project"
+        if case1_proj.exists():
+            m6_out = tmp / "mut6_pour_bridge"
+            spec6 = PowerSpec(net_name="VBUS_PWR", source_xy=(150.0, 860.0), loads=[{"xy": (1050.0, 860.0), "current_a": 3.5}], max_drop_mv=60.0, max_temp_rise_c=30.0)
+            res6 = run_healing_loop(
+                case1_proj,
+                m6_out,
+                spec6,
+                pour_net="PWR_PLANE",
+                pour_source_xy=(150.0, 860.0),
+                pour_loads=[{"xy": (1040.0, 860.0), "current_a": 5.0, "heat_w": 0.8}],
+                validate_v3_format=False,
+            )
+            jb = res6.before.pour_fdm.peak_current_density_a_mm2 if res6.before.pour_fdm else 0.0
+            ja = res6.after.pour_fdm.peak_current_density_a_mm2 if res6.after.pour_fdm else 0.0
+            drop_j_pct = (jb - ja) / max(jb, 1e-6) * 100.0
+            ok6 = jb > 80.0 and drop_j_pct >= 40.0 and any(s.operator == "bridge_pour_neck" and s.status == "COMMITTED" for s in res6.timeline)
+            checks.append(
+                SelfTestCheck(
+                    check_id="MUT_06",
+                    category="MUTATION_PROOF",
+                    name="变异注入 6：2D 挖空覆铜缩颈拥挤检出与异层跨桥自愈闭环",
+                    passed=ok6,
+                    measured=f"峰值 J {jb:.1f} → {ja:.1f} A/mm²",
+                    expected="触发 bridge_pour_neck 且 2D FDM 峰值电流密度降幅 ≥ 40%",
+                    residual=f"-{drop_j_pct:.1f}%",
+                )
+            )
 
     return checks
 

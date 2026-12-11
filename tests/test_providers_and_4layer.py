@@ -214,3 +214,83 @@ def test_community_feedback_impedance_matching_and_certificates() -> None:
         v = verify_signoff_certificate(cert_path)
         assert v["digest_valid"] is True
         assert t["lock_displacement_mm"] == 0.0
+
+
+def test_v04_kernel_upgrades_pour_bridge_stripline_via_ties_and_incremental_matrix(tmp_path: Path) -> None:
+    """Verify all 5 v0.4.0 kernel upgrades end-to-end."""
+    from physpcb.agent.evaluator import run_benchmark_matrix
+    from physpcb.models import TrackModel
+    from physpcb.operators import op_add_via_array
+    from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_controlled_impedance, diff_stripline_zdiff_ohm, solve_target_width_mil, stripline_z0_ohm
+    from physpcb.physics.ir_drop import solve_ir_drop
+    from physpcb.physics.loop_return import analyze_loop_and_return
+    from physpcb.report import generate_html_report
+    from physpcb.tx_engine import HardwareTransactionManager, make_line_payload, make_via_payload
+
+    # 1. Inner-layer Stripline single-ended & differential synthesis accuracy
+    s6 = JLCPCB_STACKUPS["JLC06161H-3313"]
+    w50 = solve_target_width_mil(50.0, s6, mode="SINGLE", topology="STRIPLINE")
+    assert abs(stripline_z0_ohm(w50, s6.b_mil, s6.er, s6.t_inner_mil) - 50.0) < 0.25
+    w90 = solve_target_width_mil(90.0, s6, mode="DIFF", topology="STRIPLINE", spacing_mil=6.0)
+    assert abs(diff_stripline_zdiff_ohm(w90, 6.0, s6.b_mil, s6.er, s6.t_inner_mil) - 90.0) < 0.5
+
+    # Inner-layer net auto-switches to STRIPLINE
+    proj_inner = parse_epcb2(ROOT / "tests" / "fixtures" / "official_example")
+    proj_inner.tracks["t_in1"] = TrackModel(line_id="t_in1", ticket=1, net_name="CLK_50", layer_id=15, start_x=100, start_y=100, end_x=500, end_y=100, width=w50)
+    imp_in = analyze_controlled_impedance(proj_inner, stackup_code="JLC06161H-3313")
+    assert any(i.net_name == "CLK_50" and abs(i.error_pct) < 2.0 for i in imp_in.items)
+
+    # 2. 4-layer nearest reference plane awareness (official 4-layer board uses Inner1 L15 solid GND for Top L1 signals)
+    proj_4l = parse_epcb2(BOARD_4L)
+    lr_4l = analyze_loop_and_return(proj_4l)
+    # With L15 solid inner GND recognized as nearest ref for L1, false split crossings drop drastically vs L2 assumption
+    assert lr_4l.split_crossing_count <= 4
+
+    # 3. 2D Pour FDM bridging self-healing + Before/After FDM curtain HTML report
+    c1_dir = ROOT / "cases" / "case1_power_pour_neck" / "project"
+    spec_c1 = PowerSpec(net_name="VBUS_PWR", source_xy=(150.0, 860.0), loads=[{"xy": (1050.0, 860.0), "current_a": 3.5}], max_drop_mv=60.0, max_temp_rise_c=30.0)
+    res_c1 = run_healing_loop(
+        c1_dir,
+        tmp_path / "c1_bridge",
+        spec_c1,
+        pour_net="PWR_PLANE",
+        pour_source_xy=(150.0, 860.0),
+        pour_loads=[{"xy": (1040.0, 860.0), "current_a": 5.0, "heat_w": 0.8}],
+        validate_v3_format=False,
+    )
+    assert res_c1.before.pour_fdm is not None and res_c1.after.pour_fdm is not None
+    assert res_c1.after.pour_fdm.peak_current_density_a_mm2 < res_c1.before.pour_fdm.peak_current_density_a_mm2 * 0.5
+    rpt = generate_html_report(res_c1, tmp_path / "c1_report.html")
+    assert "curtainPour" in rpt.read_text(encoding="utf-8")
+
+    # 4. op_add_via_array real electrical tie-stubs share current & slash overloaded via temperature + incremental fold matches full parse
+    tx = HardwareTransactionManager.create_sandbox(ROOT / "tests" / "fixtures" / "official_example", tmp_path / "via_tie_sb")
+    tx.append_records([
+        ("LINE", "vt_l1", make_line_payload(net_name="VPWR", layer_id=1, start_x=200, start_y=850, end_x=500, end_y=850, width=50.0)),
+        ("VIA", "vt_v1", make_via_payload(net_name="VPWR", center_x=500, center_y=850, hole_diameter=10.0, via_diameter=22.0)),
+        ("LINE", "vt_l2", make_line_payload(net_name="VPWR", layer_id=2, start_x=500, start_y=850, end_x=800, end_y=850, width=50.0)),
+    ])
+    v_spec = PowerSpec(net_name="VPWR", source_xy=(200, 850), loads=[{"xy": (800, 850), "current_a": 3.0}], max_drop_mv=60.0, max_temp_rise_c=25.0)
+    ir_before = solve_ir_drop(tx.project, v_spec)
+    via_t_before = max(b.temp_rise_c for b in ir_before.branch_metrics if b.kind == "VIA")
+    out_va = op_add_via_array(tx, net_name="VPWR", anchor_xy=(500.0, 850.0), count=4)
+    assert out_va.ok and out_va.details["tie_stubs"] >= 2
+    ir_after = solve_ir_drop(tx.project, v_spec)
+    via_t_after = max(b.temp_rise_c for b in ir_after.branch_metrics if b.kind == "VIA")
+    assert via_t_after < via_t_before * 0.45
+    # Verify incremental in-memory fold matches fresh full disk parse
+    reparsed = parse_epcb2(tx.epcb2_path)
+    assert set(tx.project.tracks.keys()) == set(reparsed.tracks.keys())
+    assert set(tx.project.vias.keys()) == set(reparsed.vias.keys())
+
+    # 5. Persistent incremental matrix merge preserves prior vendor records
+    eval_dir = tmp_path / "inc_eval"
+    eval_dir.mkdir()
+    reg = eval_dir / "runs_registry.json"
+    reg.write_text(
+        json.dumps([{"provider_key": "deepseek", "vendor": "DeepSeek", "model": "deepseek-chat", "status": "PASSED", "passed_cases": 5, "total_cases": 5, "total_elapsed_s": 120.0, "repro_cmd": "physpcb eval --providers deepseek", "outcomes": []}]),
+        encoding="utf-8",
+    )
+    merged = run_benchmark_matrix(ROOT / "cases", eval_dir / "runs", eval_dir / "MODEL_MATRIX.md", providers=["openai"], include_baseline=False, merge_history=True)
+    ds = next(r for r in merged if r["provider_key"] == "deepseek")
+    assert ds["status"] == "PASSED" and ds["passed_cases"] == 5

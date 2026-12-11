@@ -165,22 +165,56 @@ def analyze_loop_and_return(
     gnd_polys_by_layer: Dict[int, List[Polygon]] = {}
     for pour in project.pours.values():
         if _is_gnd_net(pour.net_name):
-            raw_polys = pour.filled_polygons or pour.outline_polygons
-            for ring in raw_polys:
+            filled_valid: List[Polygon] = []
+            for ring in pour.filled_polygons:
                 if len(ring) >= 4:
                     p = Polygon(ring)
-                    if p.is_valid and p.area > 10.0:
-                        gnd_polys_by_layer.setdefault(pour.layer_id, []).append(p)
+                    if not p.is_valid:
+                        p = p.buffer(0)
+                    if not p.is_empty and p.area > 10.0:
+                        filled_valid.append(p)
+            outline_valid: List[Polygon] = []
+            for ring in pour.outline_polygons:
+                if len(ring) >= 4:
+                    p = Polygon(ring)
+                    if not p.is_valid:
+                        p = p.buffer(0)
+                    if not p.is_empty and p.area > 10.0:
+                        outline_valid.append(p)
+            max_f = max((g.area for g in filled_valid), default=0.0)
+            max_o = max((g.area for g in outline_valid), default=0.0)
+            # If POURED outer ring was arc-segmented/missing (max filled << outline), use the true pour outline
+            chosen = filled_valid if (filled_valid and (max_o == 0.0 or max_f >= max_o * 0.25)) else outline_valid
+            for g in chosen:
+                gnd_polys_by_layer.setdefault(pour.layer_id, []).append(g)
 
     gnd_union_by_layer = {lid: unary_union(plist) for lid, plist in gnd_polys_by_layer.items() if plist}
     gnd_vias = [v for v in project.vias.values() if _is_gnd_net(v.net_name)]
+
+    # Build true physical copper stackup order: [Top(1), Inner1(15), Inner2(16), ..., Bottom(2)]
+    inner_layers = sorted(
+        {p.layer_id for p in project.pours.values() if p.layer_id >= 15}
+        | {t.layer_id for t in project.tracks.values() if t.layer_id >= 15}
+    )
+    stack_order = [LAYER_TOP] + inner_layers + [LAYER_BOTTOM]
+
+    def _nearest_ref_gnd_layer(sig_layer: int) -> Optional[int]:
+        if not gnd_union_by_layer:
+            return None
+        if sig_layer in stack_order:
+            idx = stack_order.index(sig_layer)
+            candidates = [lid for lid in gnd_union_by_layer if lid != sig_layer and lid in stack_order]
+            if candidates:
+                return min(candidates, key=lambda lid: abs(stack_order.index(lid) - idx))
+        fallback = LAYER_BOTTOM if sig_layer == LAYER_TOP else LAYER_TOP
+        return fallback if fallback in gnd_union_by_layer else None
 
     split_count = 0
     for tr in project.tracks.values():
         if not CRITICAL_SIG_RE.search(tr.net_name or ""):
             continue
-        ref_layer = LAYER_BOTTOM if tr.layer_id == LAYER_TOP else LAYER_TOP
-        ref_copper = gnd_union_by_layer.get(ref_layer)
+        ref_layer = _nearest_ref_gnd_layer(tr.layer_id)
+        ref_copper = gnd_union_by_layer.get(ref_layer) if ref_layer is not None else None
         if ref_copper is None:
             continue
         seg = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])

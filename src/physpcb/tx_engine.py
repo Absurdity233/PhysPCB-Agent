@@ -9,6 +9,7 @@ Leverages EasyEDA Pro V3 eventual-consistency append-only log format:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -18,12 +19,17 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from physpcb.models import (
+    LAYER_BOTTOM_SILK,
+    LAYER_TOP_SILK,
     MIL_TO_MM,
     ConstraintLock,
     PcbProjectModel,
+    SilkTextModel,
+    TrackModel,
     TxCheckpoint,
+    ViaModel,
 )
-from physpcb.parser import parse_epcb2
+from physpcb.parser import COPPER_LAYERS, parse_epcb2
 
 
 def sha256_file(path: str | Path) -> str:
@@ -119,6 +125,8 @@ class HardwareTransactionManager:
         self.lock = lock or ConstraintLock()
         self._ticket_cursor = self.project.max_ticket
         self._tx_counter = 0
+        self._last_disk_size = self.epcb2_path.stat().st_size if self.epcb2_path.exists() else 0
+        self._tx_mem_snapshots: Dict[str, Dict[str, Any]] = {}
 
     @classmethod
     def create_sandbox(
@@ -138,10 +146,103 @@ class HardwareTransactionManager:
             eprj3_files[0].rename(dst / f"{dst.name}.eprj3")
         return cls(dst, lock=lock)
 
-    def refresh(self) -> PcbProjectModel:
+    def refresh(self, *, force: bool = True) -> PcbProjectModel:
+        disk_size = self.epcb2_path.stat().st_size if self.epcb2_path.exists() else 0
+        if not force and disk_size == self._last_disk_size:
+            return self.project
         self.project = parse_epcb2(self.epcb2_path)
         self._ticket_cursor = max(self._ticket_cursor, self.project.max_ticket)
+        self._last_disk_size = disk_size
         return self.project
+
+    def _apply_record_incremental(self, rec_type: str, rec_id: str, ticket: int, inner: Optional[Dict[str, Any]]) -> bool:
+        """Fold a single V3 record directly into the in-memory PcbProjectModel (avoids re-parsing 5MB+ files)."""
+        self.project.max_ticket = max(self.project.max_ticket, ticket)
+        if rec_type == "LINE":
+            if inner is None:
+                self.project.tracks.pop(rec_id, None)
+                return True
+            lid = int(inner.get("layerId", 1))
+            if lid in COPPER_LAYERS:
+                self.project.tracks[rec_id] = TrackModel(
+                    line_id=rec_id,
+                    ticket=ticket,
+                    net_name=str(inner.get("netName") or ""),
+                    layer_id=lid,
+                    start_x=float(inner.get("startX", 0.0)),
+                    start_y=float(inner.get("startY", 0.0)),
+                    end_x=float(inner.get("endX", 0.0)),
+                    end_y=float(inner.get("endY", 0.0)),
+                    width=float(inner.get("width", 10.0)),
+                    locked=bool(inner.get("locked", False)),
+                    partition_id=str(inner.get("partitionId", "")),
+                    group_id=inner.get("groupId", 0),
+                    z_index=int(inner.get("zIndex", -1)),
+                    raw=dict(inner),
+                )
+            return True
+        if rec_type == "VIA":
+            if inner is None:
+                self.project.vias.pop(rec_id, None)
+                return True
+            self.project.vias[rec_id] = ViaModel(
+                via_id=rec_id,
+                ticket=ticket,
+                net_name=str(inner.get("netName") or ""),
+                x=float(inner.get("centerX", 0.0)),
+                y=float(inner.get("centerY", 0.0)),
+                hole_diameter=float(inner.get("holeDiameter", 12.0)),
+                via_diameter=float(inner.get("viaDiameter", 24.0)),
+                via_type=str(inner.get("viaType", "NORMAL")),
+                rule_name=str(inner.get("ruleName", "")),
+                locked=bool(inner.get("locked", False)),
+                raw=dict(inner),
+            )
+            return True
+        if rec_type in ("STRING", "ATTR"):
+            if inner is None:
+                self.project.silk_texts.pop(rec_id, None)
+                return True
+            lid = int(inner.get("layerId", 0))
+            if lid in (LAYER_TOP_SILK, LAYER_BOTTOM_SILK):
+                text_val = str(inner.get("text") or inner.get("val") or "")
+                if rec_id in self.project.silk_texts and not text_val:
+                    text_val = self.project.silk_texts[rec_id].text
+                self.project.silk_texts[rec_id] = SilkTextModel(
+                    item_id=rec_id,
+                    record_type="STRING" if rec_type == "STRING" else "ATTR",
+                    ticket=ticket,
+                    parent_id=inner.get("parentId"),
+                    layer_id=lid,
+                    text=text_val,
+                    x=float(inner.get("x", 0.0)),
+                    y=float(inner.get("y", 0.0)),
+                    font_size=float(inner.get("fontSize", 45.0)),
+                    stroke_width=float(inner.get("strokeWidth", 6.0)),
+                    angle=float(inner.get("angle", 0.0)),
+                    locked=bool(inner.get("locked", False)),
+                    raw=dict(inner),
+                )
+            return True
+        if rec_type == "COMPONENT" and inner is not None and rec_id in self.project.components:
+            comp = copy.deepcopy(self.project.components[rec_id])
+            old_x, old_y, old_ang = comp.x, comp.y, comp.angle
+            new_x = float(inner.get("x", old_x))
+            new_y = float(inner.get("y", old_y))
+            new_ang = float(inner.get("angle", old_ang))
+            drot = new_ang - old_ang
+            rad = math.radians(drot)
+            ca, sa = math.cos(rad), math.sin(rad)
+            for p in comp.pads:
+                lx, ly = p.x - old_x, p.y - old_y
+                p.x = round(new_x + lx * ca - ly * sa, 4)
+                p.y = round(new_y + lx * sa + ly * ca, 4)
+                p.angle = (p.angle + drot) % 360.0
+            comp.x, comp.y, comp.angle = new_x, new_y, new_ang
+            comp.locked = bool(inner.get("locked", comp.locked))
+            self.project.components[rec_id] = comp
+            return True
+        return False
 
     def next_ticket(self) -> int:
         self._ticket_cursor += 1
@@ -159,12 +260,25 @@ class HardwareTransactionManager:
         return snap
 
     def begin(self, label: str = "tx") -> TxCheckpoint:
-        self.refresh()
+        self.refresh(force=False)
         self._tx_counter += 1
         raw_bytes = self.epcb2_path.read_bytes()
         line_count = raw_bytes.count(b"\n")
+        tx_id = f"{label}_{self._tx_counter:03d}"
+        # Save shallow in-memory snapshot for O(1) memory rollback alongside byte truncation
+        self._tx_mem_snapshots[tx_id] = {
+            "tracks": dict(self.project.tracks),
+            "vias": dict(self.project.vias),
+            "silk_texts": dict(self.project.silk_texts),
+            "components": dict(self.project.components),
+            "max_ticket": self.project.max_ticket,
+        }
+        # Keep snapshot cache bounded
+        if len(self._tx_mem_snapshots) > 8:
+            oldest = next(iter(self._tx_mem_snapshots))
+            self._tx_mem_snapshots.pop(oldest, None)
         return TxCheckpoint(
-            tx_id=f"{label}_{self._tx_counter:03d}",
+            tx_id=tx_id,
             epcb2_path=str(self.epcb2_path),
             byte_offset=len(raw_bytes),
             line_count=line_count,
@@ -178,9 +292,11 @@ class HardwareTransactionManager:
         if not records:
             return []
         lines: List[str] = []
+        stamped: List[Tuple[str, str, int, Optional[Dict[str, Any]]]] = []
         for rec_type, rec_id, inner in records:
             ticket = self.next_ticket()
             lines.append(serialize_v3_record(rec_type, rec_id, ticket, inner))
+            stamped.append((rec_type, rec_id, ticket, inner))
 
         existing = self.epcb2_path.read_bytes()
         if not existing:
@@ -194,7 +310,10 @@ class HardwareTransactionManager:
         payload = ("|\n".join(lines)).encode("utf-8")
         with open(self.epcb2_path, "ab") as f:
             f.write(prefix + payload)
-        self.refresh()
+        self._last_disk_size = len(existing) + len(prefix) + len(payload)
+        all_folded = all(self._apply_record_incremental(rt, rid, tk, inn) for rt, rid, tk, inn in stamped)
+        if not all_folded:
+            self.refresh(force=True)
         return lines
 
     def rollback(self, checkpoint: TxCheckpoint) -> None:
@@ -202,11 +321,20 @@ class HardwareTransactionManager:
         with open(self.epcb2_path, "r+b") as f:
             f.truncate(checkpoint.byte_offset)
         self._ticket_cursor = checkpoint.max_ticket
-        self.refresh()
+        self._last_disk_size = checkpoint.byte_offset
+        mem = self._tx_mem_snapshots.pop(checkpoint.tx_id, None)
+        if mem is not None:
+            self.project.tracks = mem["tracks"]
+            self.project.vias = mem["vias"]
+            self.project.silk_texts = mem["silk_texts"]
+            self.project.components = mem["components"]
+            self.project.max_ticket = mem["max_ticket"]
+        else:
+            self.refresh(force=True)
 
     def verify_lock_integrity(self, checkpoint: TxCheckpoint) -> Tuple[bool, float, List[str]]:
         """Verify zero mechanical displacement on locked components/mounting holes."""
-        self.refresh()
+        self.refresh(force=False)
         current_snap = self._capture_lock_snapshot(self.project)
         max_disp_mil = 0.0
         violations: List[str] = []

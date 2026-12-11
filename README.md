@@ -1,10 +1,10 @@
-# PhysPCB-Agent（铜场智修）`v0.3.0`
+# PhysPCB-Agent（铜场智修）`v0.4.0`
 
 [![CI](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml/badge.svg)](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml)
 [![Live Showcase](https://img.shields.io/badge/Live_Showcase-GitHub_Pages-0EA5E9.svg)](https://absurdity233.github.io/PhysPCB-Agent/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](pyproject.toml)
 [![EasyEDA eprj3](https://img.shields.io/badge/JLCEDA_Pro-.eprj3_V3_Verified-0066FF.svg)](docs/目标验收表.md)
-[![Self-Proof](https://img.shields.io/badge/SelfTest-10%2F10_Analytical_%2B_Mutation-10B981.svg)](docs/FACTS.md)
+[![Self-Proof](https://img.shields.io/badge/SelfTest-12%2F12_Analytical_%2B_Mutation-10B981.svg)](docs/FACTS.md)
 [![MCP Server](https://img.shields.io/badge/MCP-9_Tools-0F766E.svg)](src/physpcb/mcp_server.py)
 
 > **面向嘉立创 EDA 专业版（`.eprj3` + `lceda-pro` CLI）的多物理场感知 PCB 自动精修、事务级原地自愈 Agent 与开源硬件物理基准（`PhysPCB-Bench`）**
@@ -24,9 +24,11 @@
 | :---: | :---: |
 | ![修复前官方实拍：旧覆铜短路黄叉与丝印压焊盘](docs/assets/jlc_before_render.png) | ![自愈后官方实拍：覆铜隔离槽、底层分流铜带、对称4孔阵列与丝印避让](docs/assets/jlc_after_render.png) |
 
-**2D 不规则挖空覆铜连续有限差分（FDM）缩颈电流拥挤云图（纯 Python `scipy.sparse` PDE 求解）**：
+**2.5D 不规则挖空覆铜混合节点-有限差分（Hybrid Nodal-FDM）跨桥自愈前后对比（纯 Python `scipy.sparse` PDE 求解，峰值电流密度 `200.5 → 84.2 A/mm² / -58.0%`）**：
 
-![2D 不规则覆铜连续 FDM 电流拥挤云图](docs/assets/pour_fdm_neck.svg)
+| 修复前：L2 覆铜缩颈电流拥挤（峰值 `200.5 A/mm²`） | `bridge_pour_neck` 跨桥自愈后（峰值 `84.2 A/mm²`，`-58.0%`） |
+| :---: | :---: |
+| ![2D 不规则覆铜修复前缩颈云图](docs/assets/pour_fdm_neck.svg) | ![2D 不规则覆铜跨桥自愈后云图](docs/assets/pour_fdm_healed.svg) |
 
 ---
 
@@ -40,19 +42,19 @@
 
 ---
 
-## 核心技术体系（v0.3）
+## 核心技术体系（v0.4）
 
-1. **官方 V3 Append-Only 事务回滚引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠；支持**旋转焊盘精确几何变换**与 **5MB/295 器件级复杂 4 层实板**毫秒级增补、$O(1)$ 字节截断回滚与机械约束锁（位移严格 `= 0.00 mm`）。
+1. **官方 V3 Append-Only 增量内存折叠事务引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠；**支持 V3 追加记录原地增量折叠与 $O(1)$ 内存+磁盘同步回滚**（5MB/295 器件 4 层实板免重复解析提速 4×+），旋转焊盘精确几何变换，机械锁位移严格 `= 0.00 mm`。
 2. **六大纯 Python 确定性物理、机电与工艺引擎（零商业软件依赖）**：
-   - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降、**多层内电层 2D 扩散电阻桥接**与 IPC-2152 温升；
-   - `pour_fdm.py`：不规则带挖空覆铜连续 2D 有限差分电热 PDE（分布焊盘边界 + Shapely 2.0 向量化网格加速，精准捕捉缩颈电流拥挤）；
-   - `impedance.py`：嘉立创真实板厂叠层库（`JLC04161H-7628/3313/2313`、`JLC06161H-3313` 等）Hammerstad-Jensen 单端 50Ω 与分段局部间距限幅的耦合差分 90/100/120Ω；
-   - `mech_3d.py`：**ECAD-MCAD 3D 机械限高包络与外壳 Keepout 干涉体积求解器**（解析 `3D Model Title` 与封装高度库，输出精确干涉体积 `mm³` 与越限器件坐标）；
-   - `loop_return.py` + `dfm_geom.py` + `astar_router.py` + `schematic.py`：去耦环路面积、跨分割回流、`STRtree` 空间索引 DFM、**45° 工程风局部 A* 避障微布线**与 `.esch2` 原理图三源负载推导。
+   - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降、**多层内电层 2D 扩散电阻桥接**、IPC-2152 温升，配合 `add_via_array` **顶/底层短线真电气并联分流**；
+   - `pour_fdm.py`：**2.5D Hybrid Nodal-FDM 不规则挖空覆铜电热 PDE**（显式跨桥端点节点耦合过孔阵列与异层铜带 + `bridge_pour_neck` 双通道跨桥自愈，峰值电流密度 `200.5 → 84.2 A/mm²` 闭环验证）；
+   - `impedance.py`：嘉立创真实板厂叠层库（`JLC04161H-7628/3313/2313`、`JLC06161H-3313` 等）外层 Hammerstad-Jensen 微带线 + **内层 IPC-2141 带状线（Stripline）单端/差分自洽模型**；
+   - `mech_3d.py`：**ECAD-MCAD 3D 机械限高包络与外壳 Keepout 干涉体积求解器**（解析 `3D Model Title` 与封装高度库，输出精确干涉体积 `mm³`）；
+   - `loop_return.py` + `dfm_geom.py` + `astar_router.py` + `schematic.py`：**4/6 层板邻近参考地平面感知**、去耦环路面积、`STRtree` 空间索引 DFM、**真实焊盘几何 4 角度去耦电容避障试摆**、**45° 局部 A* 微布线**与 `.esch2` 三源负载推导。
 3. **可独立验真的可信工程体系 & 9 工具 MCP Server**：
-   - `physpcb selftest`：5 项解析解数值精度自校 + 5 类致命物理变异注入自证（10/10 通过，杜绝假绿）；
-   - `signoff-certificate.json` + `physpcb verify-cert`：防篡改 SHA-256 证据链 + 3 档工程降额 Profile（`prototype` / `jlcpcb_standard` / `power_strict`）+ 显式人工签核保留项；
-   - `physpcb mcp`：**9 个标准 JSON-RPC 2.0 工具**（覆盖项目解析、物理场全检、3D 机械限高干涉、闭环自愈+签核、格式校验、解析解自检、证书验真、模型状态与 CLI 体检）。
+   - `physpcb selftest`：**6 项解析解精度自校（含内层带状线）+ 6 类致命物理变异注入自证（含 2D FDM 覆铜跨桥自愈）= `12/12` 全通**；
+   - `signoff-certificate.json` + `physpcb verify-cert`：防篡改 SHA-256 证据链 + 3 档工程降额 Profile + 显式人工签核保留项；
+   - `physpcb mcp`：**9 个标准 JSON-RPC 2.0 工具**；`physpcb eval` 支持 `runs_registry.json` **多厂商评测矩阵无损增量合并**。
 4. **Multi-Agent 三阶段显式推理链 + 真实云端 DeepSeek 5/5 实测全通**：
    - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思）；
    - **真实云端 `DeepSeek (deepseek-chat)` 已实测 5 案基准 `5 / 5` 全通**（30 步真实中文三阶段推理链，在 `case1` 上自主将压降降至 `19.4 mV / -93.5%` 优于确定性基线，在 5MB 四层实板上 8 轮归零 USB 阻抗与丝印缺陷，脱敏证据见 [`evals/traces/deepseek_deepseek-chat_traces.json`](evals/traces/deepseek_deepseek-chat_traces.json) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)）；同时支持 OpenAI / Anthropic / Gemini / Qwen / Ollama 等 14 家厂商三协议适配（API Key 仅读环境变量，零落盘泄露）。

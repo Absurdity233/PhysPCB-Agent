@@ -34,6 +34,7 @@ from physpcb.operators import (
     op_add_parallel_layer_shunt,
     op_add_return_stitching_via,
     op_add_via_array,
+    op_bridge_pour_neck,
     op_fix_silkscreen_and_dfm,
     op_force_widen_probe,
     op_local_astar_reroute,
@@ -60,6 +61,7 @@ Available operators (prefer low-perturbation Tier 1 before Tier 2/3):
 - "widen_trace_in_corridor": {"track_ids": [...], "target_width_mil": float}
 - "add_parallel_layer_shunt": {"track_ids": [...], "shunt_width_mil": float, "vias_per_end": int}  (use when single-layer widening rolled back or cannot meet drop/thermal limits)
 - "add_via_array": {"net_name": str, "anchor_xy": [x, y], "count": int}
+- "bridge_pour_neck": {"net_name": str, "hotspot_xy": [x, y], "bridge_width_mil": float, "span_mil": float}  (use for 2D POUR_CURRENT_CROWDING to span an opposite-layer wide copper strap across a pour slot/neck)
 - "tune_impedance_width": {"net_name": str, "target_width_mil": float}  (net_name like "USB_DM/USB_DP" auto-selects all unlocked tracks in that pair)
 - "local_astar_reroute": {"track_id": str}  (for severe track-vs-track/via clearance < 3.5 mil, never for fine-pitch pad escape fanout)
 - "fix_silkscreen_and_dfm": {}  (clears silkscreen-on-pad and board-edge violations in one batch)
@@ -268,15 +270,33 @@ def _deterministic_choose_next(
                 "rationale": f"单层宽度仍不足以满足压降/温升上限，对 {shunt_tids} 增加异层并联分流与载流过孔阵列。",
             }
 
-    # 3. Via overload or 2D pour necking current crowding
-    via_or_pour = [f for f in snap.all_findings if f.code in ("VIA_CURRENT_OVERLOAD", "POUR_CURRENT_CROWDING")]
-    if via_or_pour and "add_via_array" not in tried_ops and not lock.forbid_layer_change:
-        vf = via_or_pour[0]
-        return {
-            "operator": "add_via_array",
-            "params": {"net_name": vf.net_name, "anchor_xy": list(vf.location_mil), "count": 4},
-            "rationale": f"热点/缩颈电流拥挤（{vf.title}），在 {vf.location_mil} 补打 4 颗并联载流/散热过孔分流。",
-        }
+    # 3. 2D pour necking current crowding -> opposite-layer copper bridge; Via overload -> parallel tied via array
+    pour_findings = [f for f in snap.all_findings if f.code == "POUR_CURRENT_CROWDING"]
+    if pour_findings and not lock.forbid_layer_change:
+        pf = pour_findings[0]
+        bkey = f"bridge:{pf.net_name}"
+        if bkey not in tried_ops:
+            return {
+                "diagnostics_summary": f"2D 覆铜 {pf.net_name} 在 {pf.location_mil} 出现缩颈电流拥挤（{pf.measured_value} A/mm²）",
+                "alternatives_considered": ["Tier 2 异层宽幅跨桥铜带 + 对称过孔阵列", "仅在热点打散点过孔"],
+                "operator": "bridge_pour_neck",
+                "params": {"net_name": pf.net_name, "hotspot_xy": list(pf.location_mil), "bridge_width_mil": 120.0, "span_mil": 190.0},
+                "rationale": f"检测到覆铜缩颈电流拥挤（{pf.title}），跨槽铺设异层宽幅并联跨桥铜带与过孔阵列解除缩颈。",
+            }
+
+    via_findings = [f for f in snap.all_findings if f.code == "VIA_CURRENT_OVERLOAD"]
+    if via_findings and not lock.forbid_layer_change:
+        for vf in via_findings:
+            gx, gy = round(vf.location_mil[0] / 30.0) * 30, round(vf.location_mil[1] / 30.0) * 30
+            vkey = f"via_array:{gx},{gy}"
+            if vkey not in tried_ops:
+                return {
+                    "diagnostics_summary": f"过孔 {vf.target_ids} 载流温升超标（+{vf.measured_value}°C）",
+                    "alternatives_considered": ["就近补打 4 颗带短粗 tie-stub 并联过孔阵列", "仅加宽走线"],
+                    "operator": "add_via_array",
+                    "params": {"net_name": vf.net_name, "anchor_xy": list(vf.location_mil), "count": 4},
+                    "rationale": f"过孔温升超标（{vf.title}），在 {vf.location_mil} 补打 4 颗带顶/底层短线并联的载流过孔阵列分流。",
+                }
 
     # 4. Controlled impedance tuning (JLCPCB real stackup) — skip fully locked pairs
     for item in snap.impedance.items:
@@ -368,6 +388,16 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
             net_name=str(params.get("net_name", "")),
             anchor_xy=(float(axy[0]), float(axy[1])),
             count=int(params.get("count", 4)),
+        )
+    if op_name == "bridge_pour_neck":
+        hxy = params.get("hotspot_xy", [0.0, 0.0])
+        return op_bridge_pour_neck(
+            tx,
+            net_name=str(params.get("net_name", "")),
+            hotspot_xy=(float(hxy[0]), float(hxy[1])),
+            bridge_width_mil=float(params.get("bridge_width_mil", 120.0)),
+            span_mil=float(params.get("span_mil", 190.0)),
+            vias_per_end=int(params.get("vias_per_end", 6)),
         )
     if op_name == "add_return_stitching_via":
         lxy = params.get("location_mil", [0.0, 0.0])
@@ -624,6 +654,12 @@ def run_healing_loop(
         elif op_name == "add_parallel_layer_shunt":
             for tid in params.get("track_ids", []):
                 tried_ops.append(f"shunt:{tid}")
+        elif op_name == "add_via_array":
+            axy = params.get("anchor_xy") or [0.0, 0.0]
+            gx, gy = round(float(axy[0]) / 30.0) * 30, round(float(axy[1]) / 30.0) * 30
+            tried_ops.append(f"via_array:{gx},{gy}")
+        elif op_name == "bridge_pour_neck":
+            tried_ops.append(f"bridge:{params.get('net_name', '')}")
         else:
             tried_ops.append(op_name)
 
