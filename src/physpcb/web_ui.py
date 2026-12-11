@@ -12,10 +12,12 @@ who prefer interactive visual controls over typing CLI commands:
 
 from __future__ import annotations
 
+import io
 import json
 import threading
 import time
 import webbrowser
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -54,6 +56,17 @@ from physpcb.selftest import run_full_selftest
 
 def _default_workspace_root() -> Path:
     return Path(__file__).resolve().parent.parent.parent
+
+
+def build_delivery_zip_bytes(run_dir: Path) -> bytes:
+    """Bundle healed .eprj3 sandbox, HTML report and signoff certificate into an in-memory ZIP archive."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for p in sorted(run_dir.rglob("*")):
+            if p.is_file():
+                rel = p.relative_to(run_dir).as_posix()
+                zf.write(p, arcname=rel)
+    return buf.getvalue()
 
 
 def dispatch_api(
@@ -306,6 +319,7 @@ def dispatch_api(
             "certificate_valid": cert_v["valid"],
             "certificate_sha256": cert_v["certificate_sha256"],
             "report_url": f"/reports/{run_id}/phys-report.html",
+            "zip_url": f"/api/download-zip/{run_id}",
             "report_path": str(rep),
             "healed_dir": str(out_dir / "healed_project"),
             "timeline": [
@@ -313,6 +327,16 @@ def dispatch_api(
                 for s in res.timeline
             ],
         }
+
+    if method == "POST" and path == "/api/open-eda":
+        target_dir = Path(str(payload.get("project_path", "")).strip())
+        if not target_dir.exists():
+            return HTTPStatus.BAD_REQUEST, {"error": f"工程目录不存在: {target_dir}"}
+        bridge = LcedaBridge()
+        if not bridge.available:
+            return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "未检测到本机嘉立创 EDA 专业版 CLI，可先下载 ZIP 后手动打开"}
+        open_res = bridge.open_project(target_dir, headless=False)
+        return HTTPStatus.OK, {"ok": open_res.ok, "data": open_res.data, "opened_path": str(target_dir)}
 
     return HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {method} {path}"}
 
@@ -387,7 +411,7 @@ WORKBENCH_HTML = """<!DOCTYPE html>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btnHeal" onclick="runHeal()">开始多物理场自愈并生成签核证书</button>
         <button class="btn sec" id="btnEm" onclick="runEmAudit()">⚡ 频域 PDN &amp; 串扰深度体检</button>
-        <button class="btn sec" id="btnSelf" onclick="runSelftest()">运行 18/18 解析解 + 2D场解 + 变异自证</button>
+        <button class="btn sec" id="btnSelf" onclick="runSelftest()">运行 20/20 解析解 + 2D场解 + 变异自证</button>
       </div>
       <div id="healOut"></div>
       <div id="emOut" style="margin-top:14px;"></div>
@@ -409,8 +433,8 @@ WORKBENCH_HTML = """<!DOCTYPE html>
       <div id="etchOut" style="font-size:12px;color:#cbd5e1;background:#020617;border:1px solid #1e293b;border-radius:8px;padding:8px 10px;margin-bottom:8px;"></div>
       <button class="btn sec" id="btn2d" style="margin-top:4px;width:100%;" onclick="runCalc(true)">🧲 运行第一性原理 2D 截面拉普拉斯静电场交叉验证</button>
       <div id="field2dOut" style="margin-top:10px;"></div>
-      <h2 style="margin-top:18px;">三、 18/18 解析解 + 2D 场解 + 变异自证结果</h2>
-      <div id="selfOut" style="font-size:12px;color:#94a3b8;">点击左侧「运行 18/18 解析解 + 2D场解 + 变异自证」按钮即可 4 秒实测。</div>
+      <h2 style="margin-top:18px;">三、 20/20 解析解 + 2D 场解 + 变异自证结果</h2>
+      <div id="selfOut" style="font-size:12px;color:#94a3b8;">点击左侧「运行 20/20 解析解 + 2D场解 + 变异自证」按钮即可 4 秒实测。</div>
     </div>
   </div>
 
@@ -498,9 +522,14 @@ async function runSelftest() {
   btn.disabled = true; btn.textContent = '18 项自检执行中...';
   const r = await fetch('/api/selftest', { method:'POST' });
   const d = await r.json();
-  btn.disabled = false; btn.textContent = '运行 18/18 解析解 + 2D场解 + 变异自证';
+  btn.disabled = false; btn.textContent = '运行 20/20 解析解 + 2D场解 + 变异自证';
   const rows = d.checks.map(c => `<tr><td><code>${c.check_id}</code></td><td>${c.name}</td><td class="${c.passed?'ok':'rb'}">${c.passed?'PASS':'FAIL'} (${c.residual})</td></tr>`).join('');
   document.getElementById('selfOut').innerHTML = `<div class="ok">总计：${d.passed} / ${d.total} 全部通过</div><table><thead><tr><th>ID</th><th>项</th><th>结论</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+async function openInEda(healedPath) {
+  const r = await fetch('/api/open-eda', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({project_path: healedPath}) });
+  const d = await r.json();
+  alert(d.ok ? '已在嘉立创 EDA 专业版中打开自愈工程！' : ('打开失败：' + (d.error || JSON.stringify(d.data))));
 }
 async function runHeal() {
   const btn = document.getElementById('btnHeal');
@@ -520,12 +549,18 @@ async function runHeal() {
   btn.disabled = false; btn.textContent = '开始多物理场自愈并生成签核证书';
   if (d.error) { document.getElementById('healOut').innerHTML = `<div class="rb">${d.error}</div>`; return; }
   const trows = d.timeline.map(t => `<tr><td>R${t.round}</td><td><code>${t.operator}</code></td><td class="${t.status==='COMMITTED'?'ok':'rb'}">${t.status}</td><td>+${t.records}</td><td>${t.reason.slice(0,90)}</td></tr>`).join('');
+  const safeHealed = d.healed_dir.replace(/\\/g, '\\\\');
   document.getElementById('healOut').innerHTML = `
     <div class="kpi-row">
       <div class="kpi"><div class="k">最终结论 / 耗时</div><div class="v">${d.status} (${d.elapsed_s}s)</div></div>
       <div class="kpi"><div class="k">直流压降变化</div><div class="v">${d.before.max_drop_mv} → ${d.after.max_drop_mv} mV</div></div>
       <div class="kpi"><div class="k">锁定器件位移</div><div class="v">${d.lock_displacement_mm} mm</div></div>
       <div class="kpi"><div class="k">防篡改签核证书</div><div class="v">${d.certificate_valid ? '✅ VERIFIED' : '❌'}</div></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
+      <a class="btn" style="text-decoration:none;margin-top:0;" href="${d.zip_url}" download="physpcb_${d.run_id}.zip">📦 下载完整交付 ZIP（.eprj3 + 报告 + 证书）</a>
+      <button class="btn sec" style="margin-top:0;" onclick="navigator.clipboard.writeText('${safeHealed}');this.textContent='已复制沙盒路径 ✓'">📋 复制自愈工程路径</button>
+      <button class="btn sec" style="margin-top:0;" onclick="openInEda('${safeHealed}')">🚀 在嘉立创 EDA 中打开</button>
     </div>
     <table><thead><tr><th>轮次</th><th>算子</th><th>事务状态</th><th>记录</th><th>说明</th></tr></thead><tbody>${trows}</tbody></table>`;
   document.getElementById('reportWrap').style.display = 'block';
@@ -563,6 +598,21 @@ def serve_ui(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = 
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
                 self.wfile.write(raw)
+                return
+            if parsed.path.startswith("/api/download-zip/"):
+                run_id = parsed.path[len("/api/download-zip/") :].strip("/")
+                base = (root / "tmp_out" / "ui_runs").resolve()
+                target = (base / run_id).resolve()
+                if run_id and str(target).startswith(str(base)) and target.exists() and target.is_dir():
+                    zbytes = build_delivery_zip_bytes(target)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", f'attachment; filename="physpcb_{run_id}.zip"')
+                    self.send_header("Content-Length", str(len(zbytes)))
+                    self.end_headers()
+                    self.wfile.write(zbytes)
+                    return
+                self.send_error(HTTPStatus.NOT_FOUND)
                 return
             if parsed.path.startswith("/reports/"):
                 rel = parsed.path[len("/reports/") :].lstrip("/")

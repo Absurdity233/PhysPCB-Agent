@@ -134,6 +134,7 @@ class HealingRunResult:
     feasibility_notes: List[str] = field(default_factory=list)
     cli_before: Optional[Dict[str, Any]] = None
     cli_after: Optional[Dict[str, Any]] = None
+    source_project_dir: str = ""
 
 
 def analyze_project(
@@ -604,6 +605,7 @@ def run_healing_loop(
             feasibility_notes=before_snap.ir_drop.feasibility_notes,
             cli_before=cli_before_info,
             cli_after=None,
+            source_project_dir=str(Path(src_project_dir).resolve()),
         )
 
     current_snap = before_snap
@@ -885,4 +887,5 @@ def run_healing_loop(
         timeline=timeline,
         cli_before=cli_before_info,
         cli_after=cli_after_info,
+        source_project_dir=str(Path(src_project_dir).resolve()),
     )

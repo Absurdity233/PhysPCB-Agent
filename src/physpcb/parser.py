@@ -22,6 +22,7 @@ from physpcb.models import (
     LAYER_TOP,
     LAYER_TOP_SILK,
     ComponentModel,
+    FillRegionModel,
     LayerPhysModel,
     PadModel,
     PcbProjectModel,
@@ -543,6 +544,17 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
                 outline_polygons=_extract_rect_or_poly_points(data.get("path")),
                 filled_polygons=poured_by_pour_id.get(rid, []),
             )
+        elif rtype == "FILL":
+            lid = int(data.get("layerId") or 0)
+            if lid in COPPER_LAYERS:
+                polys = _extract_rect_or_poly_points(data.get("path"))
+                if polys:
+                    project.fill_regions[rid] = FillRegionModel(
+                        fill_id=rid,
+                        net_name=str(data.get("netName") or ""),
+                        layer_id=lid,
+                        polygons=polys,
+                    )
         elif rtype == "BOARD" or (
             rtype == "POLY"
             and (int(data.get("layerId") or 0) == LAYER_BOARD_OUTLINE or data.get("polyType") == "BOARD_OUTLINE")

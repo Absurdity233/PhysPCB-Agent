@@ -521,3 +521,86 @@ def test_v07_2d_field_cpwg_etch_tolerance_pdn_remediation_and_workbench_em(tmp_p
     )
     e_json = json.loads(mcp_e["result"]["content"][0]["text"])
     assert e_json["manufacturable"] is True and e_json["delta_z_pct"] < 10.0
+
+
+def test_v08_onion_diff_3d_gnd_islands_geodesic_install_skill_and_zip(tmp_path: Path) -> None:
+    """Verify v0.8.0 surgical onion-skin diff, 3D GND islands + geodesic return, install-skill & delivery ZIP."""
+    import io
+    import zipfile
+
+    from physpcb.cli import install_skill_to_target
+    from physpcb.diff_visual import build_onion_skin_diff
+    from physpcb.models import LAYER_BOTTOM, PcbProjectModel, PourModel, TrackModel, ViaModel
+    from physpcb.physics.loop_return import analyze_loop_and_return
+    from physpcb.report import generate_html_report
+    from physpcb.web_ui import build_delivery_zip_bytes
+
+    # 1. 3D via-stitched GND island detection: floating island becomes connected once a GND stitching via lands on it
+    syn = PcbProjectModel(
+        project_dir="syn",
+        epcb2_path="syn.epcb2",
+        copper_oz=1.0,
+        board_outline=[(0.0, 600.0), (900.0, 600.0), (900.0, 0.0), (0.0, 0.0), (0.0, 600.0)],
+        pours={
+            "g_bot": PourModel(
+                pour_id="g_bot",
+                net_name="GND",
+                layer_id=LAYER_BOTTOM,
+                name="GND_BOT",
+                filled_polygons=[
+                    [
+                        (40.0, 40.0), (320.0, 40.0), (320.0, 420.0), (420.0, 420.0),
+                        (420.0, 40.0), (640.0, 40.0), (640.0, 560.0), (40.0, 560.0), (40.0, 40.0),
+                    ],
+                    [(700.0, 100.0), (880.0, 100.0), (880.0, 400.0), (700.0, 400.0), (700.0, 100.0)],
+                ],
+            ),
+            "g_top": PourModel(
+                pour_id="g_top",
+                net_name="GND",
+                layer_id=LAYER_TOP,
+                name="GND_TOP",
+                filled_polygons=[[(40.0, 40.0), (880.0, 40.0), (880.0, 560.0), (40.0, 560.0), (40.0, 40.0)]],
+            ),
+        },
+        tracks={
+            "clk": TrackModel(line_id="clk", ticket=1, net_name="CLK_HS", layer_id=LAYER_TOP, start_x=200, start_y=150, end_x=540, end_y=150, width=8.0)
+        },
+        vias={"v_main": ViaModel(via_id="v_main", ticket=2, net_name="GND", x=120.0, y=500.0, hole_diameter=12.0, via_diameter=24.0)},
+    )
+    lr1 = analyze_loop_and_return(syn)
+    assert len(lr1.floating_gnd_islands) == 1
+    assert len(lr1.geodesic_detours) == 1 and lr1.geodesic_detours[0].detour_ratio >= 1.8
+    assert "<svg" in lr1.return_path_svg
+
+    # Stitch the floating right island to top GND via a through-hole GND via -> floating island vanishes!
+    syn.vias["v_stitch"] = ViaModel(via_id="v_stitch", ticket=3, net_name="GND", x=790.0, y=250.0, hole_diameter=12.0, via_diameter=24.0)
+    lr2 = analyze_loop_and_return(syn)
+    assert len(lr2.floating_gnd_islands) == 0
+
+    # 2. Onion-skin surgical diff + microscope zoom integrated into HTML report + delivery ZIP archive
+    c3_dir = ROOT / "cases" / "case3_narrow_corridor_rollback" / "project"
+    run_out = tmp_path / "v08_run"
+    res = run_healing_loop(
+        c3_dir,
+        run_out / "healed_project",
+        PowerSpec(net_name="VBUS_PWR", source_xy=(150.0, 860.0), loads=[{"xy": (1050.0, 860.0), "current_a": 3.5}], max_drop_mv=60.0, max_temp_rise_c=30.0),
+        validate_v3_format=False,
+    )
+    od = build_onion_skin_diff(c3_dir, run_out / "healed_project")
+    assert od.untouched_pct >= 50.0 and od.added_vias >= 2 and "<svg" in od.full_board_svg and "<svg" in od.microscope_zoom_svg
+    rpt_path = generate_html_report(res, run_out / "phys-report.html")
+    rpt_txt = rpt_path.read_text(encoding="utf-8")
+    assert "viewOnion" in rpt_txt and "全板洋葱皮微创差异图" in rpt_txt
+
+    zbytes = build_delivery_zip_bytes(run_out)
+    with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+        names = set(zf.namelist())
+        assert "phys-report.html" in names
+        assert any(n.endswith(".epcb2") for n in names)
+
+    # 3. One-click `physpcb install-skill --target custom`
+    sk_res = install_skill_to_target("custom", dest_dir=tmp_path / "host_skill", repo_root=ROOT)
+    assert sk_res["ok"] is True
+    assert (tmp_path / "host_skill" / "SKILL.md").exists()
+    assert (tmp_path / "host_skill" / "AGENTS.md").exists()

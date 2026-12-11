@@ -1,21 +1,21 @@
-<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v0.7.0</code></h1>
+<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v0.8.0</code></h1>
 
-<p align="center"><strong>面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的 2.5D 多物理场 PCB 原地自愈 Agent 与开源物理基准</strong></p>
+<p align="center"><strong>AI 时代 PCB 物理场微创手术台：面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的多物理场原地自愈与官方 0-DRC 签核 Agent</strong></p>
 
 <p align="center">
   <a href="https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml"><img src="https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://absurdity233.github.io/PhysPCB-Agent/"><img src="https://img.shields.io/badge/Live_Showcase-GitHub_Pages-0EA5E9.svg" alt="Live Showcase" /></a>
-  <a href="docs/FACTS.md"><img src="https://img.shields.io/badge/SelfTest-18%2F18_Analytical_%2B_2D_EM_%2B_Mutation-10B981.svg" alt="Self-Proof" /></a>
+  <a href="docs/FACTS.md"><img src="https://img.shields.io/badge/SelfTest-20%2F20_Analytical_%2B_2D_EM_%2B_Mutation-10B981.svg" alt="Self-Proof" /></a>
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/DeepSeek_Live-5%2F5_PASSED-6366F1.svg" alt="DeepSeek Live" /></a>
   <a href="src/physpcb/mcp_server.py"><img src="https://img.shields.io/badge/MCP-13_Tools-0F766E.svg" alt="MCP Server" /></a>
   <a href="src/physpcb/web_ui.py"><img src="https://img.shields.io/badge/Web_UI-physpcb_ui-2563EB.svg" alt="Local Workbench" /></a>
 </p>
 
-<p align="center"><code>#嘉立创EDA AI生态热身赛</code> · 五位一体交付：CLI · 13 工具 MCP · <code>SKILL.md</code> · 中文可视化工作台 (<code>physpcb ui</code>) · 五视图在线展台</p>
+<p align="center"><code>#嘉立创EDA AI生态热身赛</code> · 五位一体交付：CLI (含 <code>install-skill</code>) · 13 工具 MCP · <code>SKILL.md</code> · 中文工作台 (一键下载 ZIP / 唤起 EDA) · 六视图在线展台</p>
 
 <p align="center">
   <a href="AGENTS.md">🗺️ Agent 总地图 (AGENTS.md)</a> ·
-  <a href="https://absurdity233.github.io/PhysPCB-Agent/">🌐 在线五视图物理展台</a> ·
+  <a href="https://absurdity233.github.io/PhysPCB-Agent/">🌐 在线六视图物理展台</a> ·
   <a href="community/README.md">社区 3 块真实开源板实测</a> ·
   <a href="docs/FACTS.md">自动化事实账本</a> ·
   <a href="docs/COMPETITOR_DIFFERENTIATION.md">生态互补与差异化</a> ·
@@ -26,21 +26,23 @@
 
 ---
 
-### 视觉实证 1：第三方真实开源 SL2.1A 四口 USB 2.0 Hub · 本机 JLCEDA Pro `4.1.128` 实拍（全 8 类 DRC `0 ERROR`）
+### 视觉实证 1：双领域第三方真实开源板 · 本机 JLCEDA Pro `4.1.128` 重铺铜全 8 类 DRC `0 ERROR (passed_all = true)`
 
-> 直接拉取第三方开源工程 [`xunjra/USB-Hub-2.0`](https://github.com/xunjra/USB-Hub-2.0)（4 口 2.0A `VBUS` 满载），经 `PhysPCB-Agent` 安全加宽 + 底层宽幅并联分流大铜带 + 对称过孔阵列 + 4 处丝印避让 → 驱动本机 JLCEDA Pro `4.1.128` 重铺铜（2 铜皮区域），官方 `PCB_Drc.checkDetailed` **全部 8 大类 DRC 保持 `0 ERROR (passed_all = true)`**，铜箔峰值温升 **`+86.8°C → +14.1°C（-83.8%）`**，压降 **`94.7 → 56.8 mV（-40.1%）`**，5 个物理 USB 接口锁区位移严格 **`0.0000 mm`**！
+> **实板 A（高速多口外设）**：[`xunjra/USB-Hub-2.0`](https://github.com/xunjra/USB-Hub-2.0) 4 口 2.0A `VBUS` 满载 → 峰值温升 **`+86.8°C → +14.1°C（-83.8%）`**，压降 **`94.7 → 56.8 mV（-40.1%）`**，5 个 USB 接口位移 **`0.0000 mm`**，官方全 8 类 DRC **`0 ERROR`**。
+>
+> **实板 B（4A 大功率电驱电源）**：[`Tinsiag/EdgeMind-Robot/pcb/power`](https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power) 4.0A `VCCIN` 满载 → 压降 **`235.0 → 79.2 mV（-66.3%）`**，峰值温升 **`+50.4 → +25.0°C（-50.4%）`**，中文位号（`左电机`/`右电机`）锁区位移 **`0.0000 mm`**，**`93.6%` 原铜纹丝不动**，实机重铺铜后官方全 8 类 DRC **`0 ERROR (passed_all = true)`**！
 
-| 修复前：开源四口 USB Hub 原板（`4.1.128` 实拍，满载温升 `+86.8°C`） | 自愈重铺铜后：底层宽幅并联大铜带 + 对称过孔阵列（`4.1.128` 实拍，`+14.1°C`，8 类 DRC = 0） |
+| 开源四口 USB Hub 自愈后（`4.1.128` 实拍，温升 `-83.8%`，8 类 DRC = 0） | 开源 EdgeMind 机器人 4A 电源板自愈后（`4.1.128` 实拍，压降 `-66.3%`，8 类 DRC = 0） |
 | :---: | :---: |
-| ![开源四口 USB Hub 修复前官方实拍](docs/assets/hub_before_render.png) | ![开源四口 USB Hub 自愈重铺铜后官方实拍](docs/assets/hub_after_render.png) |
+| ![开源四口 USB Hub 自愈重铺铜后官方实拍](docs/assets/hub_after_render.png) | ![开源 EdgeMind 机器人电源板自愈重铺铜后官方实拍](docs/assets/robot_after_render.png) |
 
-### 视觉实证 2：窄走廊碰撞回滚自愈 & 2.5D Hybrid Nodal-FDM 覆铜缩颈跨桥闭环
+### 视觉实证 2：洋葱皮微创差异最小扰动证明 & 2.5D Hybrid Nodal-FDM 覆铜缩颈跨桥闭环
 
-| 窄走廊回滚自愈后（`4.1.128` 实拍，官方 DRC `1 → 0`，压降 `-91.4%`） | 2.5D 覆铜缩颈跨桥自愈后（`bridge_pour_neck`，峰值 `200.5 → 84.2 A/mm² / -58.0%`） |
+| 洋葱皮微创差异图（开源机器人电源板 `93.6%` 原铜未动 · 精准定位加宽与过孔手术区） | 2.5D 覆铜缩颈跨桥自愈后（`bridge_pour_neck`，峰值 `200.5 → 84.2 A/mm² / -58.0%`） |
 | :---: | :---: |
-| ![窄走廊自愈重铺铜后官方实拍](docs/assets/jlc_after_render.png) | ![2D 不规则覆铜跨桥自愈后云图](docs/assets/pour_fdm_healed.svg) |
+| ![洋葱皮微创差异图](docs/assets/onion_diff_robot.svg) | ![2D 不规则覆铜跨桥自愈后云图](docs/assets/pour_fdm_healed.svg) |
 
-> 👆 打开 **[🌐 在线交互展台（GitHub Pages）](https://absurdity233.github.io/PhysPCB-Agent/)** 可直接拖动上述 **3 组高清前后卷帘对比**、体验 **在线 IPC-2152 / 嘉立创叠层速算器**，并逐步回放 **DeepSeek 真实 30 步中文推理链**！
+> 👆 打开 **[🌐 在线六视图物理展台（GitHub Pages）](https://absurdity233.github.io/PhysPCB-Agent/)** 可直接拖动 **开源四口 USB Hub / 开源机器人 4A 电源板 / 2.5D 覆铜跨桥** 卷帘对比，检视 **洋葱皮微创局部显微放大、PEEC PDN 双曲线优化（-27.95 dB）与 2D 截面静电场奇偶模差分 90Ω 场解**！
 
 ---
 
@@ -69,21 +71,20 @@ flowchart LR
 
 ---
 
-## 核心技术体系（v0.7）
+## 核心技术体系（v0.8）
 
-1. **官方 V3 Append-Only 增量内存折叠事务引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠；**支持 V3 追加记录原地增量折叠与 $O(1)$ 内存+磁盘同步回滚**（5MB/295 器件 4 层实板免重复解析提速 4×+），旋转焊盘精确几何变换，机械锁位移严格 `= 0.00 mm`。
-2. **九大纯 Python 确定性物理、电磁、热与工艺内核（借鉴 MIT FastHenry2 / openEMS / ElmerFEM / KiCad PNS，零商业软件依赖）**：
-   - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降、**多层内电层 2D 扩散电阻桥接**、IPC-2152 温升，配合 `add_via_array` **顶/底层短线真电气并联分流**；
-   - `pour_fdm.py`：**2.5D Hybrid Nodal-FDM 不规则挖空覆铜电热 PDE**（峰值电流密度 `200.5 → 84.2 A/mm²`）+ **Crank-Nicolson 隐式 2D 瞬态脉冲热 PDE**（模拟电机堵转/浪涌瞬态温升曲线与热时间常数 $\tau$，已直出离线报告 SVG）；
-   - `field_2d_em.py` + `impedance.py`：**第一性原理 2D 截面变介电常数静电场拉普拉斯 FVM 求解器**（非均匀加密网格直解 $\nabla\cdot(\varepsilon\nabla\phi)=0$，无经验系数交叉验证微带 `+0.59%`、带状线 `+1.80%`、CPWG `-1.60%` 与奇偶模差分 `+1.95%`）+ **16 套嘉立创真实叠层库** + **精确椭圆积分 CPWG** + **板厂 `±0.02mm` 蚀刻公差灵敏度预算（`dZ/dW`）**；
-   - `pdn_peec.py`：**FastHenry2 风格 PEEC 矩形导体部分自感（Grover 精确闭式）+ 过孔柱电感 + 10 kHz–500 MHz 多电容 RLC 频域 PDN 反谐振扫频** + **优化前后双曲线 Bode 对比图（量化压低峰值 dB）**；
-   - `crosstalk_si.py`：**openEMS/Wadell 奇偶模耦合传输线串扰（NEXT/FEXT）+ 100 MHz 铜趋肤深度 + 1 GHz FR-4 导体/介质插损**；
-   - `operators.py` (`op_push_shove_corridor`) + `astar_router.py`：**KiCad PNS 风格局部 45° 推挤避让算子**（严格保留起止端点不断网，既支持单层推开未锁定邻线加宽功率线，也支持串扰/高压分离至 ≥ 3H）+ **45° 局部 A* 微布线**；
-   - `mech_3d.py` + `loop_return.py` + `dfm_geom.py` + `schematic.py`：**ECAD-MCAD 3D 机械限高干涉体积（`mm³`）**、**IPC-2221B 高压域安全间距（24V/48V/220V）**、4/6 层邻近参考地感知、4 角度去耦电容试摆与 `.esch2` 三源负载推导。
-3. **可独立验真的可信工程体系 & 13 工具 MCP Server**：
-   - `physpcb selftest`：**10 项解析解 + 第一性原理 2D 静电场交叉验证 + 8 类致命物理变异注入自证 = `18/18` 全通**；
-   - `signoff-certificate.json` + `physpcb verify-cert`：防篡改 SHA-256 证据链 + 3 档工程降额 Profile + 显式人工签核保留项；
-   - `physpcb mcp`：**13 个标准 JSON-RPC 2.0 工具**（含 `solve_2d_field_impedance`、`analyze_etch_tolerance`、`analyze_pdn_impedance`、`analyze_crosstalk_si`）；`physpcb ui` 与离线 `phys-report.html` 已全面透出 2D 场解、蚀刻公差、PDN 双曲线 Bode、串扰与瞬态热曲线。
+1. **官方 V3 Append-Only 增量内存折叠事务引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠，支持静态铜填充区 `FILL` 解析避障、全钻孔 `Hole vs Hole` 与铺铜 SMD 焊盘呼吸走廊防封堵门禁；支持原地增量折叠与 $O(1)$ 内存+磁盘同步回滚，机械锁位移严格 `= 0.0000 mm`。
+2. **九大纯 Python 确定性物理、电磁、热与微创工艺内核（零商业软件依赖）**：
+   - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降、多层内电层 2D 扩散电阻桥接、IPC-2152 温升；
+   - `pour_fdm.py`：2.5D Hybrid Nodal-FDM 不规则挖空覆铜跨桥 PDE（峰值 `200.5 → 84.2 A/mm²`）+ Crank-Nicolson 2D 瞬态脉冲热 PDE；
+   - `field_2d_em.py` + `impedance.py`：第一性原理 2D 截面变介电常数拉普拉斯静电场 FVM 求解器（交叉验证微带 `+0.59%`、带状线 `+1.80%`、CPWG `-1.60%`、奇偶模差分 `+1.95%`）+ 16 套嘉立创标准叠层 + 椭圆积分 CPWG + `±0.02mm` 蚀刻公差灵敏度；
+   - `pdn_peec.py` + `crosstalk_si.py`：FastHenry2 风格 PEEC 频域 PDN 反谐振扫频与双曲线优化对比（官方 4 层板峰值压低 `-27.95 dB`）+ openEMS/Wadell 奇偶模平行串扰与趋肤损耗；
+   - `loop_return.py` + `diff_visual.py`：**3D 过孔缝合地平面悬空孤岛识别（`GND_FLOATING_ISLAND`）+ 8 邻域 C 形割槽测地回流绕行路径与电感估算** + **改版前后洋葱皮微创差异图 & 热点高倍局部显微放大（定量证明原铜未动占比）**；
+   - `operators.py` (`op_push_shove_corridor`) + `astar_router.py` + `mech_3d.py` + `dfm_geom.py`：KiCad PNS 风格 45° 局部推挤避让、45° A* 微布线、3D 机械限高干涉体积（`mm³`）与 IPC-2221B 高压域间距。
+3. **可独立验真的可信工程体系、13 工具 MCP 与一键宿主接入**：
+   - `physpcb selftest`：**11 项解析/2D场解/3D回流校验 + 9 类致命变异与洋葱皮最小扰动自证 = `20/20` 全通**；
+   - `physpcb install-skill --target claude|codex|antigravity|cursor`：一键挂载为任何画板 Agent 下游的物理精修终审技能；
+   - `physpcb mcp`（13 工具）+ `physpcb ui`（中文工作台支持 2D 场解、PDN/串扰体检、**一键下载完整交付 ZIP** 与**一键在嘉立创 EDA 中打开**）。
 4. **Multi-Agent 三阶段显式推理链 + 真实云端 DeepSeek 5/5 实测全通**：
    - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思）；
    - **真实云端 `DeepSeek (deepseek-chat)` 已实测 5 案基准 `5 / 5` 全通**（30 步真实中文三阶段推理链，在 `case1` 上自主将压降降至 `19.4 mV / -93.5%` 优于确定性基线，在 5MB 四层实板上 8 轮归零 USB 阻抗与丝印缺陷，脱敏证据见 [`evals/traces/deepseek_deepseek-chat_traces.json`](evals/traces/deepseek_deepseek-chat_traces.json) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)）；同时支持 OpenAI / Anthropic / Gemini / Qwen / Ollama 等 14 家厂商三协议适配（API Key 仅读环境变量，零落盘泄露）。
@@ -99,10 +100,11 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
 
-# 2. 解析解 + 2D 静电场交叉验证 + 8 类变异自证（18/18，无需外部工程或 API Key）
+# 2. 解析解 + 2D 静电场 + 3D 回流 + 9 类变异自证（20/20，无需外部工程或 API Key）
 physpcb selftest
 
-# 3. 零依赖本地中文可视化工作台（开箱即用，Windows 也可双击 根目录 启动_PhysPCB工作台.bat）
+# 3. 一键挂载到 Claude Code / Codex / Antigravity / Cursor，或启动中文可视化工作台（支持下载完整 ZIP）
+physpcb install-skill --target claude
 physpcb ui --port 8765
 
 # 4. 探测本机嘉立创 EDA CLI 与 14 家厂商状态

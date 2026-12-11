@@ -49,6 +49,7 @@ def _foreign_obstacles(
     *,
     near_bounds: Optional[Tuple[float, float, float, float]] = None,
     exclude_track_ids: Optional[set[str]] = None,
+    pour_pad_throat_mil: float = 0.0,
 ) -> List[Polygon]:
     obs: List[Polygon] = []
     ex_ids = exclude_track_ids or set()
@@ -75,18 +76,60 @@ def _foreign_obstacles(
             if near_bounds is not None and (via.x + vr < bx0 or via.x - vr > bx1 or via.y + vr < by0 or via.y - vr > by1):
                 continue
             obs.append(Point(via.x, via.y).buffer(vr, quad_segs=6))
+    # Identify foreign SMD pads that rely solely on dynamic copper pours (no explicit copper tracks attached)
+    # when placing new vias/shunts (`pour_pad_throat_mil > 0`) so repour never pinches off their pour feed!
+    pour_layers_by_net: Dict[str, set[int]] = {}
+    if pour_pad_throat_mil > 0.0:
+        for p in project.pours.values():
+            if p.net_name:
+                pour_layers_by_net.setdefault(p.net_name, set()).add(p.layer_id)
+
     for pad in project.all_pads():
         if pad.net_name != net_name and pad.layer_id in (layer_id, LAYER_MULTI):
             if near_bounds is not None:
-                pr = max(pad.width, pad.height) * 0.75
+                pr = max(pad.width, pad.height) * 0.75 + pour_pad_throat_mil + 8.0
                 if pad.x + pr < bx0 or pad.x - pr > bx1 or pad.y + pr < by0 or pad.y - pr > by1:
                     continue
-            obs.append(pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle))
+            pp = pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle)
+            if (
+                pour_pad_throat_mil > 0.0
+                and pad.hole_diameter < 0.5
+                and pad.net_name
+                and layer_id in pour_layers_by_net.get(pad.net_name, set())
+            ):
+                # Check if this SMD pad has any explicit same-net track landing on it
+                has_track = any(
+                    t.net_name == pad.net_name
+                    and t.layer_id == layer_id
+                    and (
+                        math.hypot(t.start_x - pad.x, t.start_y - pad.y) <= max(pad.width, pad.height) * 0.8 + 10.0
+                        or math.hypot(t.end_x - pad.x, t.end_y - pad.y) <= max(pad.width, pad.height) * 0.8 + 10.0
+                    )
+                    for t in project.tracks.values()
+                )
+                if not has_track:
+                    pp = pp.buffer(pour_pad_throat_mil)
+            obs.append(pp)
     for mh in project.mounting_holes:
         mr = max(mh.width, mh.height, mh.hole_diameter, 30.0) * 0.5 + 8.0
         if near_bounds is not None and (mh.x + mr < bx0 or mh.x - mr > bx1 or mh.y + mr < by0 or mh.y - mr > by1):
             continue
         obs.append(Point(mh.x, mh.y).buffer(mr, quad_segs=8))
+    for fr in project.fill_regions.values():
+        if fr.layer_id != layer_id or fr.net_name == net_name:
+            continue
+        for ring in fr.polygons:
+            if len(ring) >= 4:
+                poly = Polygon(ring)
+                if not poly.is_valid:
+                    poly = poly.buffer(0)
+                if poly.is_empty:
+                    continue
+                if near_bounds is not None:
+                    px0, py0, px1, py1 = poly.bounds
+                    if px1 < bx0 or px0 > bx1 or py1 < by0 or py0 > by1:
+                        continue
+                obs.append(poly)
     return obs
 
 
@@ -96,8 +139,9 @@ def _corridor_max_width(
     min_clearance_mil: float = 6.5,
     max_cap_mil: float = 120.0,
     exclude_track_ids: Optional[set[str]] = None,
+    min_edge_clearance_mil: float = 13.5,
 ) -> float:
-    """Measure the maximum collision-free width available along a track centerline."""
+    """Measure the maximum collision-free width available along a track centerline (respecting board outline)."""
     seg = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
     margin = max_cap_mil * 0.5 + min_clearance_mil + 20.0
     near_b = (
@@ -107,10 +151,15 @@ def _corridor_max_width(
         max(tr.start_y, tr.end_y) + margin,
     )
     obs = _foreign_obstacles(project, tr.net_name, tr.layer_id, near_bounds=near_b, exclude_track_ids=exclude_track_ids)
-    if not obs:
-        return max_cap_mil
-    min_dist = min(seg.distance(o) for o in obs)
-    avail = max(0.0, (min_dist - min_clearance_mil) * 2.0)
+    avail = max_cap_mil
+    if obs:
+        min_dist = min(seg.distance(o) for o in obs)
+        avail = min(avail, max(0.0, (min_dist - min_clearance_mil) * 2.0))
+    if len(project.board_outline) >= 4:
+        bpoly = Polygon(project.board_outline)
+        if bpoly.is_valid and bpoly.contains(seg):
+            edge_dist = seg.distance(bpoly.exterior)
+            avail = min(avail, max(0.0, (edge_dist - min_edge_clearance_mil) * 2.0))
     return min(avail, max_cap_mil)
 
 
@@ -231,8 +280,8 @@ def _find_safe_via_positions(
     ax, ay = anchor_xy
     search_r = 7 * pitch_mil + via_diam_mil + min_clearance_mil + 30.0
     near_b = (ax - search_r, ay - search_r, ax + search_r, ay + search_r)
-    obs_top = _foreign_obstacles(project, net_name, LAYER_TOP, near_bounds=near_b)
-    obs_bot = _foreign_obstacles(project, net_name, LAYER_BOTTOM, near_bounds=near_b)
+    obs_top = _foreign_obstacles(project, net_name, LAYER_TOP, near_bounds=near_b, pour_pad_throat_mil=24.0)
+    obs_bot = _foreign_obstacles(project, net_name, LAYER_BOTTOM, near_bounds=near_b, pour_pad_throat_mil=24.0)
     all_obs = obs_top + obs_bot
     obs_tree = STRtree(all_obs) if all_obs else None
     existing_vias = [
@@ -242,8 +291,19 @@ def _find_safe_via_positions(
     ]
     if extra_vias:
         existing_vias.extend(Point(vx, vy) for vx, vy in extra_vias if abs(vx - ax) <= search_r and abs(vy - ay) <= search_r)
+
+    # All physical drill holes (same-net OR foreign-net through-hole pads, vias & mounting holes!)
+    # Mechanical drill bit clearance applies regardless of electrical net to prevent Hole-vs-Hole DRC.
+    drill_holes: List[Tuple[float, float, float]] = []
+    for pad in project.all_pads():
+        if pad.hole_diameter > 0.5 and abs(pad.x - ax) <= search_r and abs(pad.y - ay) <= search_r:
+            drill_holes.append((pad.x, pad.y, max(pad.hole_diameter * 0.5, max(pad.width, pad.height) * 0.35)))
+    for mh in project.mounting_holes:
+        if abs(mh.x - ax) <= search_r and abs(mh.y - ay) <= search_r:
+            drill_holes.append((mh.x, mh.y, max(mh.hole_diameter, mh.width, mh.height, 30.0) * 0.5))
+
     board_poly = Polygon(project.board_outline) if len(project.board_outline) >= 4 else None
-    board_safe = board_poly.buffer(-14.0) if board_poly and board_poly.is_valid else None
+    board_safe = board_poly.buffer(-(via_diam_mil * 0.5 + 14.0)) if board_poly and board_poly.is_valid else None
 
     placed: List[Tuple[float, float]] = []
     # Candidate spiral offsets (including 0,0 first)
@@ -255,6 +315,7 @@ def _find_safe_via_positions(
                     offsets.append((dx, dy))
     offsets.sort(key=lambda o: o[0] * o[0] + o[1] * o[1])
 
+    via_hole_r = max(via_diam_mil * 0.25, 6.0)
     for dx, dy in offsets:
         if len(placed) >= count:
             break
@@ -264,6 +325,8 @@ def _find_safe_via_positions(
         if board_safe is not None and not board_safe.contains(pt):
             continue
         if obs_tree is not None and len(obs_tree.query(vp, predicate="intersects")) > 0:
+            continue
+        if any(math.hypot(cx - hx, cy - hy) < (hr + via_hole_r + 15.0) for hx, hy, hr in drill_holes):
             continue
         if any(pt.distance(ev) < pitch_mil * 0.85 for ev in existing_vias):
             continue
@@ -296,7 +359,7 @@ def op_add_via_array(
         return OperatorOutput(False, "add_via_array", 0, [], f"No collision-free via sites near {anchor_xy}", {})
 
     # Add collision-checked parallel tie-stubs back to anchor_xy on active copper layers
-    # so newly placed vias electrically share current with the overloaded via/track node!
+    # while keeping tie-stubs compact (single-layer or <= 45mil span) so surrounding GND pours stay open!
     ax, ay = anchor_xy
     has_anchor_copper = any(
         (tr.net_name == net_name and Point(ax, ay).distance(LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])) <= 24.0)
@@ -311,15 +374,28 @@ def op_add_via_array(
             for lid in (LAYER_TOP, LAYER_BOTTOM)
             if _foreign_obstacles(tx.project, net_name, lid, near_bounds=near_b)
         }
+        # Detect layers that already carry a large foreign GND pour near anchor (avoid fencing off SMD GND pads)
+        gnd_pour_layers = {
+            p.layer_id for p in tx.project.pours.values()
+            if p.net_name.upper() in ("GND", "AGND", "DGND", "PGND") and p.net_name != net_name
+        }
+        has_nearby_gnd_smd = any(
+            pad.net_name.upper() in ("GND", "AGND", "DGND", "PGND")
+            and pad.hole_diameter < 0.5
+            and math.hypot(pad.x - ax, pad.y - ay) <= 130.0
+            for pad in tx.project.all_pads()
+        )
         for vx, vy in coords:
             if math.hypot(vx - ax, vy - ay) < 2.5:
                 continue
             seg = LineString([(ax, ay), (vx, vy)])
             for lid in (LAYER_TOP, LAYER_BOTTOM):
-                stub_w = 20.0
+                # If this layer has an active GND pour feeding nearby SMD GND pads, tie on the opposite layer instead
+                if has_nearby_gnd_smd and lid == LAYER_TOP and (LAYER_TOP in gnd_pour_layers):
+                    continue
+                stub_w = 18.0
                 tree = obs_by_layer.get(lid)
                 if tree is not None:
-                    # Shrink stub width if tight, or skip this layer if obstructed
                     if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
                         stub_w = 12.0
                         if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
@@ -511,10 +587,12 @@ def op_add_parallel_layer_shunt(
     records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
     created_shunts: List[Dict[str, Any]] = []
     batch_vias: List[Tuple[float, float]] = []
+    board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
+    edge_ring = board_poly.exterior if (board_poly and board_poly.is_valid) else None
 
     for tid in track_ids:
         tr = tx.project.tracks.get(tid)
-        if not tr:
+        if not tr or tr.length_mil < 35.0:
             continue
         opp_layer = LAYER_BOTTOM if tr.layer_id == LAYER_TOP else LAYER_TOP
         seg = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
@@ -523,8 +601,21 @@ def op_add_parallel_layer_shunt(
             shunt_width_mil,
             min((seg.distance(o) - min_clearance_mil) * 2.0 for o in obs_opp) if obs_opp else shunt_width_mil,
         )
-        if max_opp_w < 8.0:
+        if edge_ring is not None and board_poly is not None:
+            if not board_poly.contains(seg):
+                continue
+            max_opp_w = min(max_opp_w, (seg.distance(edge_ring) - 14.0) * 2.0)
+        if max_opp_w < 10.0:
             continue
+
+        seg_vias = min(vias_per_end, 2 if tr.length_mil < 140.0 else 3)
+        start_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.start_x, tr.start_y), count=seg_vias, extra_vias=batch_vias)
+        end_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.end_x, tr.end_y), count=seg_vias, extra_vias=batch_vias + start_vias)
+        if not start_vias or not end_vias:
+            continue
+        batch_vias.extend(start_vias)
+        batch_vias.extend(end_vias)
+
         shunt_id = new_element_id()
         records.append(
             (
@@ -541,15 +632,24 @@ def op_add_parallel_layer_shunt(
                 ),
             )
         )
-        start_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.start_x, tr.start_y), count=vias_per_end, extra_vias=batch_vias)
-        batch_vias.extend(start_vias)
-        end_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.end_x, tr.end_y), count=vias_per_end, extra_vias=batch_vias)
-        batch_vias.extend(end_vias)
+        obs_opp_tree = STRtree(obs_opp) if obs_opp else None
         for vx, vy in start_vias + end_vias:
             records.append(("VIA", new_element_id(), make_via_payload(net_name=tr.net_name, center_x=vx, center_y=vy)))
-            # Short tie stub on opposite layer if via offset from endpoint
+            # Short collision-checked & board-edge-checked tie stub on opposite layer if via offset from endpoint
             ref_pt = (tr.start_x, tr.start_y) if (vx, vy) in start_vias else (tr.end_x, tr.end_y)
             if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) >= 2.0:
+                tseg = LineString([ref_pt, (vx, vy)])
+                tw = min(20.0, max_opp_w)
+                if edge_ring is not None and board_poly is not None:
+                    if not board_poly.contains(tseg):
+                        continue
+                    tw = min(tw, max(0.0, (tseg.distance(edge_ring) - 13.5) * 2.0))
+                if tw < 8.0:
+                    continue
+                if obs_opp_tree is not None and len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                    tw = 10.0
+                    if len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                        continue
                 records.append(
                     (
                         "LINE",
@@ -561,7 +661,7 @@ def op_add_parallel_layer_shunt(
                             start_y=ref_pt[1],
                             end_x=vx,
                             end_y=vy,
-                            width=min(24.0, max_opp_w),
+                            width=round(tw, 2),
                         ),
                     )
                 )

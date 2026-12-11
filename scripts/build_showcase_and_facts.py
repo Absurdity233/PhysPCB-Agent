@@ -26,13 +26,16 @@ def _copy_real_cli_renders() -> Dict[str, bool]:
     live_dir = ROOT / "tmp_out" / "live_cli_report"
     fallback_dir = ROOT / "tmp_out" / "cli_closed_loop"
     hub_dir = ROOT / "tmp_out" / "live_hub_cli"
-    copied = {"before": False, "after": False, "hub_before": False, "hub_after": False}
+    robot_dir = ROOT / "tmp_out" / "live_robot_cli"
+    copied = {"before": False, "after": False, "hub_before": False, "hub_after": False, "robot_before": False, "robot_after": False}
 
     for key, src_cands, dst_name in (
         ("before", [live_dir / "cli_before_render.png", fallback_dir / "before_render.png"], "jlc_before_render.png"),
         ("after", [live_dir / "cli_after_render.png", fallback_dir / "after_render.png"], "jlc_after_render.png"),
         ("hub_before", [hub_dir / "cli_before_render.png"], "hub_before_render.png"),
         ("hub_after", [hub_dir / "cli_after_render.png"], "hub_after_render.png"),
+        ("robot_before", [robot_dir / "cli_before_render.png"], "robot_before_render.png"),
+        ("robot_after", [robot_dir / "cli_after_render.png"], "robot_after_render.png"),
     ):
         dst = ASSETS_DIR / dst_name
         src = next((p for p in src_cands if p.exists()), None)
@@ -171,15 +174,15 @@ def write_facts_md(
         f"| 当前版本 | `v{__version__}` | `python -c \"import physpcb; print(physpcb.__version__)\"` |",
         f"| 核心源码规模 | **{stats['py_modules']} 个 Python 模块 / {stats['src_loc']} 行代码** | `python scripts/build_showcase_and_facts.py` |",
         f"| 自动化测试套数 | **{stats['test_files']} 个测试文件 / {stats['test_functions']} 项测试函数** | `pytest -v` |",
-        f"| 解析解 + 2D 场解 + 8 类变异自证 | **{selftest['passed']} / {selftest['total']} 全部通过**（含 2D 截面静电场 FVM、CPWG 蚀刻公差、PEEC PDN 反谐振、趋肤串扰、2.5D FDM 跨桥与 PNS 45° 推挤） | `physpcb selftest` |",
+        f"| 解析解 + 2D 场解 + 3D 回流 + 9 类变异自证 | **{selftest['passed']} / {selftest['total']} 全部通过**（含 2D 静电场、3D 地孤岛与 8 邻域测地回流、洋葱皮最小扰动、PNS 推挤与 2.5D FDM 跨桥） | `physpcb selftest` |",
         f"| `PhysPCB-Bench` 独立基准工程 | **{bench['passed_cases']} / {bench['total_cases']} 全部通过**（`{bench['total_elapsed_s']}s`） | `physpcb eval --cases cases --include-baseline` |",
         "| 官方 V3 字节格式校验 | **5 / 5 基准板 + 3 / 3 社区开源板全部 `0 ERROR`**（JLCEDA Pro `4.1.128`） | `python scripts/run_community_trials.py` |",
-        "| 实机 CLI 重铺铜与 `checkDetailed` DRC | **窄走廊 DRC `1 → 0`；真实开源四口 USB Hub 全 8 类 DRC `0 ERROR (passed_all=true)`、温升 `+86.8→+14.1°C`** | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` |",
-        "| 多形态接入与九大物理/EM 内核 | **CLI + 13 工具 MCP + `SKILL.md` + `AGENTS.md` + 中文工作台 (`physpcb ui`) + 五视图在线展台（16 套嘉立创叠层）** | `physpcb ui --port 8765` |",
+        "| 双领域开源板实机 CLI 重铺铜与 `checkDetailed` DRC | **开源四口 USB Hub 全 8 类 DRC `0 ERROR`（温升 `+86.8→+14.1°C`）；开源机器人 4A 电源板全 8 类 DRC `0 ERROR`（压降 `235.0→79.2mV`、`93.6%` 原铜未动）** | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` |",
+        "| 多形态接入与九大物理/EM 内核 | **CLI (含 `install-skill`) + 13 MCP + `SKILL.md` + `AGENTS.md` + 中文工作台 (支持下载 ZIP / 唤起 EDA) + 六视图展台** | `physpcb ui --port 8765` |",
         f"| 社区真实开源板卡试修 | **{len(community)} / {len(community)} 块真实第三方开源 `.eprj3` 实板**（前/后 `format validate 0 ERROR` + 防篡改证书 VERIFIED） | `python scripts/run_community_trials.py` |",
         "| 内置模型厂商适配与真实云端实测 | **14 家三协议适配** + **DeepSeek (`deepseek-chat`) 真实云端 `5 / 5` 全通**（30 步真实推理链 + 零 Key 泄露） | `physpcb eval --providers deepseek --cases cases` |",
         "",
-        "## 二、 解析解 + 2D 静电场 + 8 类变异自证实时明细（`physpcb selftest`）",
+        "## 二、 解析解 + 2D 静电场 + 3D 回流 + 9 类变异自证实时明细（`physpcb selftest`）",
         "",
         "| ID | 类别 | 检验项目 | 实测结果 | 期望基准 | 残差 / 结论 |",
         "| :--- | :---: | :--- | :--- | :--- | :--- |",
@@ -272,12 +275,16 @@ def write_showcase_index_html(
 
     hub_b = _b64(ASSETS_DIR / "hub_before_render.png")
     hub_a = _b64(ASSETS_DIR / "hub_after_render.png")
+    rob_b = _b64(ASSETS_DIR / "robot_before_render.png")
+    rob_a = _b64(ASSETS_DIR / "robot_after_render.png")
     jlc_b = _b64(ASSETS_DIR / "jlc_before_render.png")
     jlc_a = _b64(ASSETS_DIR / "jlc_after_render.png")
     pour_svg_before = pour_before_path.read_text(encoding="utf-8") if pour_before_path.exists() else ""
     pour_svg_after = pour_after_path.read_text(encoding="utf-8") if pour_after_path.exists() else ""
     pdn_bode_svg = pdn_svg_path.read_text(encoding="utf-8") if pdn_svg_path.exists() else ""
     field2d_svg = field2d_svg_path.read_text(encoding="utf-8") if field2d_svg_path.exists() else ""
+    onion_full_svg = (ASSETS_DIR / "onion_diff_robot.svg").read_text(encoding="utf-8") if (ASSETS_DIR / "onion_diff_robot.svg").exists() else ""
+    onion_zoom_svg = (ASSETS_DIR / "onion_zoom_robot.svg").read_text(encoding="utf-8") if (ASSETS_DIR / "onion_zoom_robot.svg").exists() else ""
 
     st_rows = "".join(
         f"<tr><td><code>{html.escape(c['check_id'])}</code></td><td><span class='tag'>{html.escape(c['category'])}</span></td>"
@@ -394,10 +401,10 @@ def write_showcase_index_html(
   <div class="topbar-in">
     <div class="brand">⚡ PhysPCB-Agent（铜场智修）<code>v{__version__}</code></div>
     <div class="nav">
-      <a href="#visual">五视图物理展柜</a>
+      <a href="#visual">六视图微创展柜</a>
       <a href="#calc">实时物理试算</a>
       <a href="#deepseek">DeepSeek 推理链</a>
-      <a href="#selftest">18/18 自证</a>
+      <a href="#selftest">20/20 自证</a>
       <a href="#bench">5 案基准</a>
       <a href="#community">3 块社区实板</a>
       <a href="#verify">60 秒验真</a>
@@ -407,42 +414,43 @@ def write_showcase_index_html(
 
 <div class="wrap">
   <div class="hero">
-    <h1>PhysPCB-Agent（铜场智修）· 物理场感知 PCB 原地自愈引擎</h1>
-    <p>面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的 <strong>九大纯 Python 物理/电磁/热/2D静电场/推挤内核 + V3 增量内存折叠 Append-Only 事务回滚 + 官方重铺铜与 DRC 闭环签核 Agent</strong>。五位一体交付：CLI · 13 工具 MCP · <code>SKILL.md</code> · <code>AGENTS.md</code> · 本地中文工作台 (<code>physpcb ui</code>) · 在线五视图展台。</p>
+    <h1>PhysPCB-Agent（铜场智修）· AI 时代 PCB 物理场微创手术台</h1>
+    <p>专精 <strong>确定性九大物理/EM 场求解 × 最小扰动原地微创自愈（洋葱皮可证）× 官方 CLI 重铺铜全 8 类 DRC 归零</strong>。五位一体交付：CLI（含 <code>install-skill</code>）· 13 工具 MCP · <code>SKILL.md</code> / <code>AGENTS.md</code> · 中文工作台（支持下载 ZIP 与唤起 EDA）· 六视图在线展台。</p>
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
-      <span class="pill green">真实开源四口 USB Hub 实机 8 大类 DRC = 0</span>
-      <span class="pill green">DeepSeek (deepseek-chat) 云端 5 / 5 全通</span>
-      <span class="pill">18 / 18 解析解 + 2D 静电场 + 变异自证</span>
-      <span class="pill">13 工具 MCP · 16 套叠层 · PNS 45° 推挤</span>
+      <span class="pill green">双领域真实开源板实机 8 大类 DRC = 0</span>
+      <span class="pill green">DeepSeek 云端 5 / 5 全通</span>
+      <span class="pill">20 / 20 解析 + 2D场解 + 3D回流 + 变异自证</span>
+      <span class="pill">13 MCP · 16 叠层 · 洋葱皮微创差异</span>
       <span class="pill"><a href="https://github.com/Absurdity233/PhysPCB-Agent" target="_blank">GitHub 开源仓库 ↗</a></span>
     </div>
   </div>
 
   <div class="kpi-grid">
-    <div class="kpi"><div class="k">解析 + 2D 场解 + 变异自证</div><div class="v">{selftest['passed']} / {selftest['total']} PASS</div><div class="s">2D Laplace FVM · CPWG · PDN · PNS</div></div>
+    <div class="kpi"><div class="k">解析 + 2D场解 + 变异自证</div><div class="v">{selftest['passed']} / {selftest['total']} PASS</div><div class="s">2D FVM · 3D地孤岛 · 洋葱皮 · PNS</div></div>
     <div class="kpi"><div class="k">开源 USB Hub 实机温升</div><div class="v">+86.8 → +14.1°C</div><div class="s">降幅 -83.8% · 官方 8 类 DRC = 0</div></div>
+    <div class="kpi"><div class="k">开源机器人 4A 电源实机</div><div class="v">235.0 → 79.2mV</div><div class="s">93.6% 原铜未动 · 官方 8 类 DRC = 0</div></div>
     <div class="kpi"><div class="k">2.5D 覆铜缩颈跨桥自愈</div><div class="v">{pour_j_before:.1f} → {pour_j_after:.1f}</div><div class="s">峰值电流密度 A/mm² (-{pour_drop_pct:.1f}%)</div></div>
     <div class="kpi"><div class="k">DeepSeek 真实云端跑分</div><div class="v">5 / 5 PASS</div><div class="s">30 步中文推理链 · case1 19.4mV</div></div>
-    <div class="kpi"><div class="k">PhysPCB-Bench 5 案回归</div><div class="v">{bench['passed_cases']} / {bench['total_cases']} ({bench['total_elapsed_s']}s)</div><div class="s">含官方 5MB / 295 器件 4 层实板</div></div>
     <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">{stats['src_loc']} LOC / 13 MCP</div><div class="s">{stats['test_functions']} 项测试 · 16 套嘉立创叠层</div></div>
   </div>
 
   <div class="flow">
-    <div class="flow-step"><b>① V3 增量解析 &amp; 锁区</b>读取 <code>.eprj3</code>/<code>.epcb2</code>/<code>.esch2</code>，锁定定位孔与关键接插件（0.00 mm）</div>
-    <div class="flow-step"><b>② 九大确定性物理内核</b>IR-Drop · 2.5D 稳/瞬态热 FDM · 2D 拉普拉斯场解 · PEEC PDN · 奇偶模串扰 · 16 叠层 CPWG/蚀刻 · 3D 干涉</div>
-    <div class="flow-step"><b>③ LLM 三阶段规划与算子</b>根因诊断 → 权衡方案 → 走廊加宽 / PNS 45° 推挤 / 异层分流 / 覆铜跨桥 / 45° A*</div>
-    <div class="flow-step"><b>④ <i>O</i>(1) 回滚与官方 CLI 闭环</b>违例毫秒级字节截断反思换策 → 本机重铺铜 + <code>checkDetailed</code> DRC 归零</div>
-    <div class="flow-step"><b>⑤ 防篡改签核证书</b>输出 <code>signoff-certificate.json</code> + 多视图卷帘报告 + <code>verify-cert</code> 独立验真</div>
+    <div class="flow-step"><b>① V3 增量解析 &amp; 锁区</b>读取 <code>.eprj3</code>/<code>.epcb2</code>/<code>.esch2</code>（含 <code>FILL</code> 静态铜区），锁区位移 0.0000 mm</div>
+    <div class="flow-step"><b>② 九大确定性物理内核</b>IR-Drop · 2.5D 稳/瞬态热 · 2D 拉普拉斯场解 · PEEC PDN · 串扰 · 3D 地孤岛测地回流</div>
+    <div class="flow-step"><b>③ LLM 三阶段微创手术</b>走廊加宽 / PNS 45° 推挤 / 异层分流 / 覆铜跨桥 / 45° A* / 阻抗调宽</div>
+    <div class="flow-step"><b>④ <i>O</i>(1) 回滚与官方 CLI 闭环</b>违例毫秒级字节截断反思换策 → 本机重铺铜 + 全 8 类 DRC 归零</div>
+    <div class="flow-step"><b>⑤ 洋葱皮差异与防篡改签核</b>输出洋葱皮最小扰动图 + <code>signoff-certificate.json</code> + 一键下载交付 ZIP</div>
   </div>
 
-  <h2 id="visual">一、 五视图多物理场实拍、频域与 2D 电磁场展柜（点击切换 · 拖动滑块对比）</h2>
+  <h2 id="visual">一、 六视图多物理场实拍、洋葱皮微创与 2D 电磁场展柜（点击切换 · 拖动滑块对比）</h2>
   <div class="tabs">
-    <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 实拍 1：开源四口 USB Hub（官方 0 DRC）</button>
-    <button class="tab-btn" id="tabBtnJlc" onclick="switchCurtainTab('jlc')">🛡️ 实拍 2：窄走廊回滚自愈（DRC 1→0）</button>
-    <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 物理场 3：2.5D 覆铜跨桥 FDM（-58.0%）</button>
-    <button class="tab-btn" id="tabBtnPdn" onclick="switchCurtainTab('pdn')">⚡ 频域 4：4 层板 PEEC PDN 双曲线对比</button>
-    <button class="tab-btn" id="tabBtnF2d" onclick="switchCurtainTab('f2d')">🧲 电磁场 5：2D 截面静电场奇偶模差分 90Ω</button>
+    <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 实拍 1：开源 USB Hub（8 类 0 DRC）</button>
+    <button class="tab-btn" id="tabBtnRob" onclick="switchCurtainTab('rob')">🤖 实拍 2：开源机器人 4A 电源板（8 类 0 DRC）</button>
+    <button class="tab-btn" id="tabBtnOnion" onclick="switchCurtainTab('onion')">🔬 微创 3：洋葱皮差异 + 局部显微（93.6% 未动）</button>
+    <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 物理场 4：2.5D 覆铜跨桥 FDM（-58.0%）</button>
+    <button class="tab-btn" id="tabBtnPdn" onclick="switchCurtainTab('pdn')">⚡ 频域 5：4 层板 PEEC PDN 双曲线（-27.95dB）</button>
+    <button class="tab-btn" id="tabBtnF2d" onclick="switchCurtainTab('f2d')">🧲 电磁场 6：2D 静电场奇偶模差分 90Ω</button>
   </div>
 
   <div class="panel" id="tabPanelHub">
@@ -465,21 +473,32 @@ def write_showcase_index_html(
     </div>
   </div>
 
-  <div class="panel" id="tabPanelJlc" style="display:none;">
+  <div class="panel" id="tabPanelRob" style="display:none;">
     <div class="slider-box">
-      <img class="layer-after" src="data:image/png;base64,{jlc_a}" alt="Narrow Corridor After" />
-      <img class="layer-before" id="beforeJlc" src="data:image/png;base64,{jlc_b}" alt="Narrow Corridor Before" />
-      <div class="divider" id="lineJlc"></div>
+      <img class="layer-after" src="data:image/png;base64,{rob_a}" alt="Open-Source Robot Power Board After" />
+      <img class="layer-before" id="beforeRob" src="data:image/png;base64,{rob_b}" alt="Open-Source Robot Power Board Before" />
+      <div class="divider" id="lineRob"></div>
     </div>
     <div class="slider-ctrl">
-      <span>← 修复前（旧覆铜短路黄叉 + 丝印压焊盘）</span>
-      <input id="curtainJlc" type="range" min="0" max="100" value="50" />
-      <span>自愈重铺铜后（隔离槽重灌 + 底层分流大铜带 + 对称 4 孔阵列） →</span>
+      <span>← 原开源机器人 4A 电源板（VCCIN 压降 235.0mV / 温升 +50.4°C）</span>
+      <input id="curtainRob" type="range" min="0" max="100" value="50" />
+      <span>自愈重铺铜后（压降 79.2mV / +25.0°C，官方 8/8 类 DRC = 0，中文位号 0.0000mm） →</span>
     </div>
     <div class="caption-bar">
-      <span class="caption-chip">机制演示：<strong>首轮碰撞 DRC → O(1) 回滚 → Tier 2 异层并联分流</strong></span>
-      <span class="caption-chip">压降降幅：<strong>296.8 → 25.5 mV (-91.4%)</strong></span>
-      <span class="caption-chip">官方物理/间距 DRC：<strong>1 → 0 归零</strong></span>
+      <span class="caption-chip">上游开源工程：<strong>Tinsiag/EdgeMind-Robot (pcb/power)</strong></span>
+      <span class="caption-chip">VCCIN 4A 压降：<strong>235.0 → 79.2 mV (-66.3%)</strong></span>
+      <span class="caption-chip">峰值温升：<strong>+50.4 → +25.0 °C (-50.4%)</strong></span>
+      <span class="caption-chip">官方 4.1.128 <code>checkDetailed</code>：<strong>8/8 类别 0 ERROR (passed_all=true)</strong></span>
+      <span class="caption-chip">中文位号（左电机/右电机）位移：<strong>0.0000 mm</strong></span>
+    </div>
+  </div>
+
+  <div class="panel" id="tabPanelOnion" style="display:none;">
+    <div style="border-radius:12px;overflow:hidden;border:1px solid #334155;margin-bottom:12px;">{onion_full_svg}</div>
+    <div style="border-radius:12px;overflow:hidden;border:1px solid #334155;">{onion_zoom_svg}</div>
+    <div class="caption-bar">
+      <span class="caption-chip">定位证明：<strong>93.6% 原铜未动（暗绿）· 仅在功率瓶颈做微创加宽（橙）与过孔并联（青/金）</strong></span>
+      <span class="caption-chip">工程实证：<strong>自动避让 119 处 <code>FILL</code> 静态铜区与铺铜 SMD 焊盘呼吸走廊</strong></span>
     </div>
   </div>
 
@@ -543,7 +562,7 @@ def write_showcase_index_html(
   <div class="tabs" id="traceTabs"></div>
   <div class="panel" id="traceView"></div>
 
-  <h2 id="selftest">四、 <code>physpcb selftest</code> 解析解 + 2D 静电场交叉验证 &amp; 8 类变异自证（{selftest['passed']} / {selftest['total']}）</h2>
+  <h2 id="selftest">四、 <code>physpcb selftest</code> 解析解 + 2D 静电场 + 3D 回流 &amp; 9 类变异自证（{selftest['passed']} / {selftest['total']}）</h2>
   <table>
     <thead><tr><th>ID</th><th>类别</th><th>检验项目</th><th>实测结果</th><th>结论 / 残差</th></tr></thead>
     <tbody>{st_rows}</tbody>
@@ -564,8 +583,9 @@ def write_showcase_index_html(
   <h2 id="verify">七、 评委 60 秒本地一键验真（支持 CLI 与零依赖中文工作台 <code>physpcb ui</code>）</h2>
   <pre><button class="copy-btn" onclick="copyCmd(this)">复制命令</button><code id="quickCmd">git clone https://github.com/Absurdity233/PhysPCB-Agent.git
 cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
-physpcb selftest                              # 18/18 解析解 + 2D 静电场 + 8 类变异自证（4 秒）
-physpcb ui --port 8765                        # 打开本地中文可视化工作台（一键选板/自愈/验真）
+physpcb selftest                              # 20/20 解析解 + 2D 场解 + 3D 回流 + 9 类变异自证
+physpcb install-skill --target claude         # 一键挂载为 Claude/Codex/Antigravity/Cursor 下游技能
+physpcb ui --port 8765                        # 打开本地中文工作台（支持下载完整交付 ZIP / 唤起 EDA）
 pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
 physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程一键复现
 python scripts/run_community_trials.py        # 3 块真实社区开源板一键从上游拉取复现</code></pre>
@@ -582,11 +602,11 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
     }});
   }}
   bindCurtain('curtainHub', 'beforeHub', 'lineHub');
-  bindCurtain('curtainJlc', 'beforeJlc', 'lineJlc');
+  bindCurtain('curtainRob', 'beforeRob', 'lineRob');
   bindCurtain('curtainPour', 'beforePour', 'linePour');
 
   function switchCurtainTab(key) {{
-    for (const [k, pid, bid] of [['hub','tabPanelHub','tabBtnHub'],['jlc','tabPanelJlc','tabBtnJlc'],['fdm','tabPanelFdm','tabBtnFdm'],['pdn','tabPanelPdn','tabBtnPdn'],['f2d','tabPanelF2d','tabBtnF2d']]) {{
+    for (const [k, pid, bid] of [['hub','tabPanelHub','tabBtnHub'],['rob','tabPanelRob','tabBtnRob'],['onion','tabPanelOnion','tabBtnOnion'],['fdm','tabPanelFdm','tabBtnFdm'],['pdn','tabPanelPdn','tabBtnPdn'],['f2d','tabPanelF2d','tabBtnF2d']]) {{
       document.getElementById(pid).style.display = (k === key) ? 'block' : 'none';
       document.getElementById(bid).classList.toggle('active', k === key);
     }}

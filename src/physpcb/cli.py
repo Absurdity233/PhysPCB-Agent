@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import shutil
 import sys
 from dataclasses import asdict
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from physpcb.agent.evaluator import run_benchmark_matrix
 from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
@@ -20,6 +22,48 @@ from physpcb.parser import parse_epcb2
 from physpcb.report import generate_html_report
 from physpcb.schematic import infer_power_loads_from_project
 from physpcb.selftest import run_full_selftest
+
+
+def install_skill_to_target(
+    target: str,
+    *,
+    dest_dir: Optional[str | Path] = None,
+    repo_root: Optional[Path] = None,
+) -> Dict[str, object]:
+    """Install PhysPCB-Agent SKILL.md (and AGENTS.md) into a host coding-agent skills directory."""
+    root = (repo_root or Path(__file__).resolve().parent.parent.parent).resolve()
+    home = Path.home()
+    target_key = target.strip().lower()
+    if target_key == "custom":
+        if not dest_dir:
+            raise ValueError("--dest is required when --target custom")
+        out_dir = Path(dest_dir).expanduser().resolve()
+    elif target_key == "claude":
+        out_dir = home / ".claude" / "skills" / "physpcb-agent"
+    elif target_key == "codex":
+        out_dir = home / ".codex" / "skills" / "physpcb-agent"
+    elif target_key == "antigravity":
+        out_dir = home / ".gemini" / "antigravity" / "skills" / "physpcb-agent"
+    elif target_key == "cursor":
+        out_dir = home / ".cursor" / "skills" / "physpcb-agent"
+    else:
+        raise ValueError(f"Unsupported install-skill target: {target}")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    copied: List[Dict[str, str]] = []
+    for fname in ("SKILL.md", "AGENTS.md"):
+        src = root / fname
+        if src.exists():
+            dst = out_dir / fname
+            shutil.copy2(src, dst)
+            h = hashlib.sha256(dst.read_bytes()).hexdigest()
+            copied.append({"file": fname, "dest": str(dst), "sha256": h})
+    return {
+        "ok": len(copied) > 0,
+        "target": target_key,
+        "installed_dir": str(out_dir),
+        "files": copied,
+    }
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -74,6 +118,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ui.add_argument("--host", default="127.0.0.1", help="Bind host (default 127.0.0.1)")
     p_ui.add_argument("--port", type=int, default=8765, help="Bind port (default 8765)")
     p_ui.add_argument("--no-open", action="store_true", help="Do not auto-open browser window")
+
+    p_ins_sk = sub.add_parser("install-skill", help="One-click install PhysPCB-Agent SKILL.md into Claude Code / Codex / Antigravity / Cursor")
+    p_ins_sk.add_argument("--target", required=True, choices=["claude", "codex", "antigravity", "cursor", "custom"])
+    p_ins_sk.add_argument("--dest", default=None, help="Destination directory (required when --target custom)")
 
     args = parser.parse_args(argv)
 
@@ -219,6 +267,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         serve_ui(host=args.host, port=args.port, open_browser=not args.no_open)
         return 0
+
+    if args.cmd == "install-skill":
+        res = install_skill_to_target(args.target, dest_dir=args.dest)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["ok"] else 1
 
     return 1
 

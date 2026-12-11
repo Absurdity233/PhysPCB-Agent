@@ -21,7 +21,8 @@
 | | `physics/crosstalk_si.py` | openEMS/Wadell 奇偶模平行串扰 (NEXT/FEXT) + 100MHz 趋肤深度 + 1GHz FR-4 插损 |
 | | `physics/impedance.py` | 16 套嘉立创标准叠层、微带/带状线/椭圆积分 CPWG、板厂 `±0.02mm` 蚀刻公差灵敏度 |
 | | `physics/field_2d_em.py` | 第一性原理 2D 截面变介电常数拉普拉斯静电场 FVM 求解器（单端/带状线/CPWG/奇偶模差分） |
-| | `physics/loop_return.py` | 4/6 层邻近参考地平面感知、高速跨分割检测、去耦环路面积计算 |
+| | `physics/loop_return.py` | 4/6 层邻近参考地平面感知、**3D 过孔缝合地平面孤岛检出 (`GND_FLOATING_ISLAND`)**、**8 邻域测地回流绕行路径与电感估算**、去耦环路面积 |
+| | `diff_visual.py` | **改版前后洋葱皮微创差异图（Onion-Skin Surgical Diff）+ 热点高倍局部显微放大（含毫米比例尺与原铜未动占比）** |
 | | `physics/dfm_geom.py`、`physics/mech_3d.py` | Shapely `STRtree` 全板间距/丝印/板边/IPC-2221B 高压域 + 3D 机械限高干涉体积 (`mm³`) |
 | | `physics/astar_router.py` | 45° 障碍感知微布线 A* 求解器 |
 | **分级物理修复算子** | `operators.py` | Tier 1 走廊加宽/阻抗调宽/丝印避让/回流过孔；Tier 1.5 KiCad PNS 45° 局部推挤；Tier 2 异层并联分流/覆铜跨桥/过孔阵列/45° A*；Tier 3 去耦电容 4 角度试摆 |
@@ -56,7 +57,8 @@
 3. **绝不泄露任何 API Key**：LLM Key 只允许从环境变量读取，严禁写入日志、Trace、JSON、HTML 或提交进 Git。
 4. **每次改动后的必跑验收闭环**：
    ```bash
-   physpcb selftest                              # 必须 18/18 PASS
+   physpcb selftest                              # 必须 20/20 PASS
+   physpcb install-skill --target claude         # 一键安装 Skill 至宿主 Agent
    pytest -v -k "not test_live_cli"              # 全量离线/UI/EM/MCP 测试全绿
    python scripts/build_showcase_and_facts.py    # 同步刷新 docs/FACTS.md 与展台
    ```

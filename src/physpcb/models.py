@@ -132,6 +132,16 @@ class PourModel:
 
 
 @dataclass
+class FillRegionModel:
+    """Static solid copper fill region (V3 type='FILL', NOT auto-repoured by EDA)."""
+
+    fill_id: str
+    net_name: str
+    layer_id: int
+    polygons: List[List[Tuple[float, float]]] = field(default_factory=list)
+
+
+@dataclass
 class SilkTextModel:
     """Silkscreen text primitive (STRING or visible component ATTR on silk layer)."""
 
@@ -185,6 +195,7 @@ class PcbProjectModel:
     tracks: Dict[str, TrackModel] = field(default_factory=dict)
     vias: Dict[str, ViaModel] = field(default_factory=dict)
     pours: Dict[str, PourModel] = field(default_factory=dict)
+    fill_regions: Dict[str, FillRegionModel] = field(default_factory=dict)
     silk_texts: Dict[str, SilkTextModel] = field(default_factory=dict)
     mounting_holes: List[PadModel] = field(default_factory=list)
 

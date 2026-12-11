@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from physpcb.agent.runtime import analyze_project, run_healing_loop
+from physpcb.diff_visual import build_onion_skin_diff
 from physpcb.models import (
     LAYER_BOTTOM,
     LAYER_TOP,
@@ -26,6 +27,7 @@ from physpcb.models import (
     PcbProjectModel,
     PourModel,
     PowerSpec,
+    TrackModel,
 )
 from physpcb.operators import op_push_shove_corridor
 from physpcb.physics.crosstalk_si import (
@@ -52,6 +54,7 @@ from physpcb.physics.ir_drop import (
     ipc_temp_rise_c,
     track_resistance_ohm,
 )
+from physpcb.physics.loop_return import analyze_loop_and_return
 from physpcb.physics.pdn_peec import grover_trace_inductance_nh, solve_pdn_rlc_sweep
 from physpcb.physics.pour_fdm import solve_pour_fdm_2d
 from physpcb.tx_engine import HardwareTransactionManager, make_line_payload, make_via_payload, sha256_file
@@ -269,6 +272,64 @@ def run_analytical_checks() -> List[SelfTestCheck]:
             measured=f"CPWG={f_cpwg.z0_or_zdiff_ohm:.2f}Ω ({f_cpwg.cross_check_err_pct:+.2f}%), 蚀刻±0.02mm→±{etch_50.delta_z_pct:.2f}% ({len(JLCPCB_STACKUPS)}叠层)",
             expected="CPWG 场解误差 < 4% 且 7628 50Ω 蚀刻漂移 < 10% 量产合格",
             residual=f"±{etch_50.delta_z_ohm:.2f}Ω / 允许±{etch_50.allowable_width_tol_mm:.3f}mm",
+        )
+    )
+
+    # 11. 3D via-stitched GND floating island detection + 8-neighbor geodesic return detour around C-slot
+    gnd_test = PcbProjectModel(
+        project_dir="syn_gnd",
+        epcb2_path="syn_gnd.epcb2",
+        copper_oz=1.0,
+        board_outline=[(0.0, 600.0), (900.0, 600.0), (900.0, 0.0), (0.0, 0.0), (0.0, 600.0)],
+        pours={
+            "g_main": PourModel(
+                pour_id="g_main",
+                net_name="GND",
+                layer_id=LAYER_BOTTOM,
+                name="GND_C_SLOT",
+                # C-shaped reference plane with deep slot cut at x in [320, 420], y in [0, 420], connected across top bridge y in [420, 560]
+                filled_polygons=[
+                    [
+                        (40.0, 40.0), (320.0, 40.0), (320.0, 420.0), (420.0, 420.0),
+                        (420.0, 40.0), (640.0, 40.0), (640.0, 560.0), (40.0, 560.0), (40.0, 40.0),
+                    ],
+                    # Floating isolated GND island on the far right (area 180x300 mil^2 ~ 34.8 mm^2, zero vias)
+                    [(700.0, 100.0), (880.0, 100.0), (880.0, 400.0), (700.0, 400.0), (700.0, 100.0)],
+                ],
+            )
+        },
+        tracks={
+            "hs_clk": TrackModel(
+                line_id="hs_clk",
+                ticket=1,
+                net_name="CLK_HS",
+                layer_id=LAYER_TOP,
+                start_x=200.0,
+                start_y=150.0,
+                end_x=540.0,
+                end_y=150.0,
+                width=8.0,
+            )
+        },
+    )
+    lr_syn = analyze_loop_and_return(gnd_test)
+    isl_ok = len(lr_syn.floating_gnd_islands) == 1 and lr_syn.floating_gnd_islands[0].area_mm2 >= 30.0
+    det_ok = len(lr_syn.geodesic_detours) == 1 and (not lr_syn.geodesic_detours[0].disconnected_planes) and lr_syn.geodesic_detours[0].detour_ratio >= 1.8
+    det0 = lr_syn.geodesic_detours[0] if lr_syn.geodesic_detours else None
+    checks.append(
+        SelfTestCheck(
+            check_id="ANA_11",
+            category="ANALYTICAL",
+            name="3D 过孔缝合地孤岛检出 + 8 邻域 C 形割槽测地回流绕行验证",
+            passed=isl_ok and det_ok,
+            measured=(
+                f"孤岛={len(lr_syn.floating_gnd_islands)} ({lr_syn.floating_gnd_islands[0].area_mm2:.1f}mm²), "
+                f"测地绕行={det0.geodesic_len_mm:.1f}mm/{det0.direct_len_mm:.1f}mm ({det0.detour_ratio:.2f}×)"
+                if (lr_syn.floating_gnd_islands and det0)
+                else "N/A"
+            ),
+            expected="精确检出 1 处悬空地孤岛且 C 形割槽测地绕行倍率 ≥ 1.8×",
+            residual=f"+{det0.extra_inductance_nh:.1f}nH" if det0 else "FAILED",
         )
     )
     return checks
@@ -513,6 +574,28 @@ def run_mutation_self_proof(official_fixture_dir: str | Path) -> List[SelfTestCh
                 measured=f"压降 {drop8_b:.1f} → {drop8_a:.1f} mV, clr={res8.after.dfm.clearance_violations}",
                 expected="触发 push_shove_corridor、压降降幅 ≥ 60% 且 0 碰撞",
                 residual=f"-{drop8_pct:.1f}%",
+            )
+        )
+
+        # Mutation 9: Onion-skin surgical diff minimal-perturbation proof on MUT_08 (widened + PNS shoved)
+        od9 = build_onion_skin_diff(m8_dir, tmp / "mut8_out")
+        ok9 = (
+            od9.untouched_pct >= 45.0
+            and od9.widened_tracks >= 1
+            and od9.added_tracks >= 3
+            and od9.removed_tracks >= 1
+            and "<svg" in od9.full_board_svg
+            and "<svg" in od9.microscope_zoom_svg
+        )
+        checks.append(
+            SelfTestCheck(
+                check_id="MUT_09",
+                category="MUTATION_PROOF",
+                name="变异注入 9：洋葱皮微创差异最小扰动定量证明与高倍局部放大",
+                passed=ok9,
+                measured=f"原铜未动 {od9.untouched_pct:.1f}% (加宽 {od9.widened_tracks}, 推挤新增 {od9.added_tracks}, 替换 {od9.removed_tracks})",
+                expected="精确区分未动/加宽/新增/替换铜段并生成局部显微放大 SVG",
+                residual=f"{od9.untouched_pct:.1f}% untouched",
             )
         )
 

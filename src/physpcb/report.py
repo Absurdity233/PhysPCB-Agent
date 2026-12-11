@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from physpcb.agent.runtime import HealingRunResult
+from physpcb.diff_visual import build_onion_skin_diff
 from physpcb.parser import parse_epcb2
 from physpcb.physics.crosstalk_si import CrosstalkSiReport, analyze_crosstalk_si
 from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_etch_tolerance
@@ -176,6 +177,28 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
 """
         )
 
+    lr = result.before.loop_return
+    if lr.floating_gnd_islands or lr.geodesic_detours:
+        isl_rows = "".join(
+            f"<tr><td>{html.escape(i.island_id)}</td><td>L{i.layer_id}</td><td>{i.area_mm2:.1f} mm²</td>"
+            f"<td>{i.gnd_pad_count}</td><td>{i.connected_via_count}</td></tr>"
+            for i in lr.floating_gnd_islands[:6]
+        )
+        det_rows = "".join(
+            f"<tr><td>{html.escape(d.net_name)}</td><td>L{d.sig_layer}→L{d.ref_layer}</td>"
+            f"<td>{d.direct_len_mm:.1f} mm</td><td>{d.geodesic_len_mm:.1f} mm ({d.detour_ratio:.2f}×)</td>"
+            f"<td class='warn-num'>+{d.extra_inductance_nh:.1f} nH</td></tr>"
+            for d in lr.geodesic_detours[:6]
+        )
+        blocks.append(
+            f"""
+  <h2>3D 过孔缝合地平面孤岛与 8 邻域测地回流绕行分析</h2>
+  {f'<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:10px;">{lr.return_path_svg}</div>' if lr.return_path_svg else ''}
+  {f'<table><thead><tr><th>悬空孤岛 ID</th><th>层</th><th>面积</th><th>孤岛 GND 焊盘</th><th>缝合过孔</th></tr></thead><tbody>{isl_rows}</tbody></table>' if isl_rows else ''}
+  {f'<table style="margin-top:10px;"><thead><tr><th>跨分割信号</th><th>信号/参考层</th><th>直线长度</th><th>8 邻域测地回流长</th><th>附加环路电感</th></tr></thead><tbody>{det_rows}</tbody></table>' if det_rows else ''}
+"""
+        )
+
     return "".join(blocks)
 
 
@@ -302,6 +325,20 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   </div>
 """
 
+    onion_panel = ""
+    if result.source_project_dir and Path(result.source_project_dir).exists() and Path(result.sandbox_dir).exists():
+        try:
+            od = build_onion_skin_diff(result.source_project_dir, result.sandbox_dir)
+            tab_buttons += '<button class="tab-btn" id="btnOnion" onclick="switchView(\'onion\')">🔬 洋葱皮微创差异与局部放大</button>'
+            onion_panel = f"""
+  <div id="viewOnion" style="display:none;">
+    <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:12px;">{od.full_board_svg}</div>
+    {f'<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;">{od.microscope_zoom_svg}</div>' if od.microscope_zoom_svg else ''}
+  </div>
+"""
+        except Exception:
+            pass
+
     cli_render_panel = ""
     if has_cli_renders:
         tab_buttons += '<button class="tab-btn" id="btnCli" onclick="switchView(\'cli\')">嘉立创 EDA 官方真实 2D 渲染图卷帘</button>'
@@ -400,6 +437,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
     </div>
   </div>
   {pour_panel}
+  {onion_panel}
   {cli_render_panel}
 
   {_build_impedance_section(result)}
@@ -440,7 +478,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   bindSlider('curtainPour', 'beforePourLayer', 'splitPourLine');
   bindSlider('curtainCli', 'beforeCliLayer', 'splitCliLine');
   function switchView(mode) {{
-    for (const [k, vid, bid] of [['phys','viewPhys','btnPhys'],['pour','viewPour','btnPour'],['cli','viewCli','btnCli']]) {{
+    for (const [k, vid, bid] of [['phys','viewPhys','btnPhys'],['pour','viewPour','btnPour'],['onion','viewOnion','btnOnion'],['cli','viewCli','btnCli']]) {{
       const v = document.getElementById(vid);
       const b = document.getElementById(bid);
       if (!v || !b) continue;

@@ -25,7 +25,12 @@ from physpcb.physics.impedance import (
     stripline_z0_ohm,
 )
 from physpcb.physics.ir_drop import IrDropReport, solve_ir_drop
-from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_return
+from physpcb.physics.loop_return import (
+    FloatingGndIsland,
+    GeodesicReturnMetric,
+    LoopReturnReport,
+    analyze_loop_and_return,
+)
 from physpcb.physics.mech_3d import HeightKeepoutZone, Mech3DReport, analyze_3d_mechanical_clearance
 from physpcb.physics.pdn_peec import (
     PdnImpedanceReport,
@@ -71,6 +76,8 @@ __all__ = [
     "solve_target_width_mil",
     "IrDropReport",
     "solve_ir_drop",
+    "FloatingGndIsland",
+    "GeodesicReturnMetric",
     "LoopReturnReport",
     "analyze_loop_and_return",
     "PdnImpedanceReport",
