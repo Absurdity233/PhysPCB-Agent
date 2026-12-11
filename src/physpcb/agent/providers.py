@@ -15,6 +15,7 @@ import json
 import os
 import re
 import socket
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -193,7 +194,13 @@ class UnifiedLLMClient:
         prompt = user_prompt
         last_raw = ""
         for attempt in range(max_retries + 1):
-            last_raw = self._call_once(system_prompt, prompt)
+            try:
+                last_raw = self._call_once(system_prompt, prompt)
+            except httpx.TransportError:
+                if attempt < max_retries:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                raise
             parsed = _extract_json_block(last_raw)
             if parsed is not None:
                 return parsed

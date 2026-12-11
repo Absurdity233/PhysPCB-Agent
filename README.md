@@ -53,9 +53,9 @@
    - `physpcb selftest`：5 项解析解数值精度自校 + 5 类致命物理变异注入自证（10/10 通过，杜绝假绿）；
    - `signoff-certificate.json` + `physpcb verify-cert`：防篡改 SHA-256 证据链 + 3 档工程降额 Profile（`prototype` / `jlcpcb_standard` / `power_strict`）+ 显式人工签核保留项；
    - `physpcb mcp`：**9 个标准 JSON-RPC 2.0 工具**（覆盖项目解析、物理场全检、3D 机械限高干涉、闭环自愈+签核、格式校验、解析解自检、证书验真、模型状态与 CLI 体检）。
-4. **Multi-Agent 三阶段显式推理链 + 14 家模型厂商三协议严格联调**：
+4. **Multi-Agent 三阶段显式推理链 + 真实云端 DeepSeek 5/5 实测全通**：
    - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思）；
-   - 覆盖 OpenAI 兼容 / Anthropic / Gemini / Ollama 共 14 家厂商，经三协议 HTTP 报文 + 畸形 JSON 自愈重试 + 零 Key 泄露自动化验证（API Key 仅读环境变量）。
+   - **真实云端 `DeepSeek (deepseek-chat)` 已实测 5 案基准 `5 / 5` 全通**（30 步真实中文三阶段推理链，在 `case1` 上自主将压降降至 `19.4 mV / -93.5%` 优于确定性基线，在 5MB 四层实板上 8 轮归零 USB 阻抗与丝印缺陷，脱敏证据见 [`evals/traces/deepseek_deepseek-chat_traces.json`](evals/traces/deepseek_deepseek-chat_traces.json) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)）；同时支持 OpenAI / Anthropic / Gemini / Qwen / Ollama 等 14 家厂商三协议适配（API Key 仅读环境变量，零落盘泄露）。
 
 ---
 

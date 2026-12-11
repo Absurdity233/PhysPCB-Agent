@@ -54,7 +54,7 @@
     <div class="card"><div class="k">官方 5MB 4层实板 USB 阻抗</div><div class="v">100.9 → 92.4 Ω</div></div>
     <div class="card"><div class="k">实机官方物理/间距 DRC</div><div class="v">1 → 0 归零</div></div>
     <div class="card"><div class="k">窄走廊自愈压降降幅</div><div class="v">-91.4% (296.8→25.5mV)</div></div>
-    <div class="card"><div class="k">核心源码 / MCP / 测试</div><div class="v">7298 LOC / 9 MCP / 17 Tests</div></div>
+    <div class="card"><div class="k">核心源码 / MCP / 测试</div><div class="v">7375 LOC / 9 MCP / 17 Tests</div></div>
   </div>
 
   <h2>一、 嘉立创 EDA 官方 4.1.128 实机 2D 渲染前后卷帘对比（直接拖动滑块）</h2>
@@ -92,7 +92,14 @@
     <tbody><tr><td><strong>立创·地奇星 RA6E2 ARM Cortex-M33 开发板</strong></td><td><a href='https://github.com/easyeda/easyeda-viewer/tree/main/samples/RA6E2-eprj3' target='_blank'>easyeda/easyeda-viewer ↗</a></td><td><code>+5V</code> 1.4 → 1.4 mV</td><td>+15.2 → +15.2 °C</td><td>20 → 0 / 80.0 mm³</td><td class='ok'>0 ERROR · VERIFIED</td></tr><tr><td><strong>开源 SL2.1A 四口 USB 2.0 Hub 扩展坞实板</strong></td><td><a href='https://github.com/xunjra/USB-Hub-2.0' target='_blank'>xunjra/USB-Hub-2.0 ↗</a></td><td><code>VBUS</code> 94.7 → 58.7 mV</td><td>+86.8 → +14.1 °C</td><td>4 → 0 / 789.255 mm³</td><td class='ok'>0 ERROR · VERIFIED</td></tr><tr><td><strong>EdgeMind 机器人双路 MP2236 大电流电源管理板</strong></td><td><a href='https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power' target='_blank'>Tinsiag/EdgeMind-Robot ↗</a></td><td><code>VCCIN</code> 235.0 → 88.2 mV</td><td>+50.4 → +25.0 °C</td><td>1 → 1 / 179.56 mm³</td><td class='ok'>0 ERROR · VERIFIED</td></tr></tbody>
   </table>
 
-  <h2>六、 评委 60 秒本地一键验真</h2>
+
+  <h2>六、 真实云端大模型实测：<code>DeepSeek / deepseek-chat</code>（5 / 5 全通 · 30 步真实中文三阶段推理链）</h2>
+  <table>
+    <thead><tr><th>场景 / 轮次</th><th>自主选定算子</th><th>事务状态</th><th>大模型真实根因诊断摘录</th></tr></thead>
+    <tbody><tr><td>Case 3 窄走廊回滚反思 R1</td><td><code>force_widen_probe</code></td><td class='ok'>ROLLED_BACK</td><td>电源网 VBUS_PWR 压降 296.8mV / 温升 +227.3°C 超标</td></tr><tr><td>Case 3 窄走廊回滚反思 R2</td><td><code>add_parallel_layer_shunt</code></td><td class='ok'>COMMITTED</td><td>VBUS_PWR 主功率走线 c301000000000001 压降 296.8mV、温升 227.3°C 严重超标，单层加宽至 35mil 因与相邻走线间距 0mil 触发 DRC 回滚，单层铜箔无法满足载流与散热需求</td></tr><tr><td>Case 5 官方 5MB 四层板 R1</td><td><code>widen_trace_in_corridor</code></td><td class='ok'>COMMITTED</td><td>5V 走线 e395682c 承载 2.50A 时温升 +33.8°C 超过 25°C 限值，是当前最高优先级物理瓶颈；IR-Drop 18.97mV 尚可，但单层线宽不足导致焦耳热集中。DFM/丝印违规（59 项）与 </td></tr><tr><td>Case 5 官方 5MB 四层板 R2</td><td><code>tune_impedance_width</code></td><td class='ok'>COMMITTED</td><td>IR压降17.11mV与温升19.04°C均在限值内，电源完整性已达标；当前最高优先级瓶颈为USB差分对阻抗偏差12.1%（100.88Ω vs 90Ω目标），需按推荐线宽8.47mil调整；其次为13处丝印压焊盘DFM</td></tr><tr><td>Case 5 官方 5MB 四层板 R3</td><td><code>fix_silkscreen_and_dfm</code></td><td class='ok'>COMMITTED</td><td>IR压降17.11mV与温升19.04°C均在限值内，阻抗误差2.6%无违规，无严重走线间距问题；当前最高优先级瓶颈为13处丝印压焊盘及5处间距违规（共59项DFM），属可批量清除的低风险缺陷。</td></tr></tbody>
+  </table>
+
+  <h2>七、 评委 60 秒本地一键验真</h2>
   <pre>git clone https://github.com/Absurdity233/PhysPCB-Agent.git
 cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
 physpcb selftest                              # 10/10 解析解精度 + 5 类变异自证

@@ -1,0 +1,704 @@
+{
+  "vendor": "DeepSeek",
+  "model": "deepseek-chat",
+  "passed_cases": 5,
+  "total_cases": 5,
+  "total_llm_steps": 30,
+  "total_fallback_steps": 1,
+  "cases": {
+    "case1_power_pour_neck": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "428e086d874b4c88c2cbf3bae322744eb25b50d514d83ceabc36573f5639862e",
+      "sha256_after": "073273efbe398cc9c2ce255ad9a32a51313e782b0d011cf2b65f760aabb65cbf",
+      "before": {
+        "max_drop_mv": 296.8,
+        "max_temp_rise_c": 227.27,
+        "pour_peak_j_a_mm2": 200.53,
+        "pour_peak_dt_c": 776.89,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "dfm_violations": 10.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 10.0,
+        "edge_violations": 0.0,
+        "total_findings": 13.0
+      },
+      "after": {
+        "max_drop_mv": 19.43,
+        "max_temp_rise_c": 15.38,
+        "pour_peak_j_a_mm2": 200.53,
+        "pour_peak_dt_c": 776.89,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 1.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "widen_trace_in_corridor",
+          "status": "COMMITTED",
+          "records_appended": 1,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 走线 c1010000 载流 3.5A 但线宽不足，导致压降 296.8mV、温升 227°C 严重超标；同时 L2 PWR_PLANE 覆铜存在缩颈电流拥挤（峰值 200.5A/mm²）。此外有 10 处丝印压焊盘 DFM 违规。首要瓶颈是电源走线截面不足，需先加宽走线降低压降与温升。",
+          "alternatives_considered": [
+            "widen_trace_in_corridor 将 c1010000 加宽至 35mil 推荐 IPC 宽度",
+            "add_parallel_layer_shunt 在相邻层并联分流以降低单层电流密度"
+          ],
+          "reason": "单层加宽至 IPC 推荐 35mil 是低扰动 Tier1 方案，可直接降低走线压降与温升，且无锁定或间隙限制阻碍，优先于并联分流。 -> Widened 1 track(s): {'c101000000000001': (10.0, 35.0)}",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 2,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 10,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 主干压降(50.23mV)与温升(28.85°C)已接近限值，但真正瓶颈是 L2 PWR_PLANE 覆铜在 (636,814)mil 处出现 2D 缩颈电流拥挤，峰值 200.5A/mm²、局部温升 776.9°C，属覆铜几何瓶颈而非走线宽度问题；同时存在 10 处丝印压焊盘 DFM 违规。",
+          "alternatives_considered": [
+            "继续加宽 VBUS 走线（widen_trace_in_corridor）——但已 tried_ops 且瓶颈在覆铜缩颈，无效",
+            "在缩颈处增加过孔阵列/并联层分流——但缩颈为平面几何问题，需先修复覆铜",
+            "批量修复丝印压焊盘 DFM 违规（fix_silkscreen_and_dfm）——低扰动、可一次性清除 10 处违规"
+          ],
+          "reason": "覆铜缩颈无对应可操作 track 目标且走线加宽已试过，当前唯一可安全、批量清除的确定性缺陷是 10 处丝印压焊盘违规，故优先执行 DFM 批量修复。 -> Cleared 10 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 3,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 主干压降(50.23mV)与温升(28.85°C)已接近限值，但真正瓶颈是 L2 PWR_PLANE 覆铜在 (636,814) mil 处出现 2D 缩颈，峰值电流密度 200.5 A/mm²、局部温升 +776.9°C，属于覆铜平面电流拥挤而非走线宽度问题；单层走线加宽已尝试且无法解决平面缩颈。",
+          "alternatives_considered": [
+            "继续对 VBUS_PWR 走线加宽(widen_trace_in_corridor)——已尝试且无法缓解平面缩颈",
+            "在缩颈锚点处增加过孔阵列(add_via_array)以并联分流、降低局部电流密度",
+            "增加并联层分流(add_parallel_layer_shunt)绕过缩颈区"
+          ],
+          "reason": "在覆铜缩颈锚点布置过孔阵列可将电流分散到多层铜箔，直接降低 200.5 A/mm² 的峰值电流密度与局部温升，且不触碰锁定器件与板框，扰动最小。 -> Placed 6 stitching/current-sharing vias on VBUS_PWR near (636.0, 814.0)",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 4,
+          "operator": "add_return_stitching_via",
+          "status": "COMMITTED",
+          "records_appended": 4,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 主回路压降(50.23mV)与温升(28.85°C)已接近限值，但真正瓶颈是 L2 PWR_PLANE 覆铜在 (636,814) 处出现 2D 缩颈电流拥挤，峰值电流密度 200.5 A/mm²、局部温升 +776.9°C，属覆铜瓶颈而非走线宽度问题；单层走线加宽已尝试且无法解决平面缩颈。",
+          "alternatives_considered": [
+            "继续加宽 VBUS_PWR 走线（widen_trace_in_corridor）——已尝试且无法缓解平面缩颈",
+            "在缩颈处增加过孔阵列（add_via_array）——已尝试，未消除平面 2D 缩颈",
+            "在缩颈位置增加 GND 回流缝合过孔以改善电流分布",
+            "在缩颈处增加并联过孔/铜皮分流以降低局部电流密度"
+          ],
+          "reason": "在覆铜缩颈热点处布置回流缝合过孔可分散局部电流密度、降低 2D 缩颈温升，且不违反锁定与间距约束，是当前唯一未尝试的低扰动修复手段。 -> Placed 4 stitching/current-sharing vias on GND near (636.0, 814.0)",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 5,
+          "operator": "add_parallel_layer_shunt",
+          "status": "COMMITTED",
+          "records_appended": 15,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 主回路压降(50.23mV)与温升(28.85°C)已接近限值，但唯一剩余瓶颈是 L2 PWR_PLANE 覆铜在 (636,814) 处出现 2D 缩颈电流拥挤，峰值电流密度 200.5 A/mm²、局部温升 776.9°C，属于覆铜瓶颈而非走线瓶颈；单层走线加宽与过孔阵列均已尝试，无法解决覆铜缩颈。",
+          "alternatives_considered": [
+            "继续对相关走线执行 widen_trace_in_corridor 加宽（但瓶颈在覆铜平面而非走线，且 widen 已尝试）",
+            "在缩颈处再添加 via array 分流（add_via_array 已尝试，且不改变覆铜 2D 缩颈）",
+            "在缩颈位置添加跨层并联分流（add_parallel_layer_shunt）以绕开覆铜缩颈，将电流导向相邻层低阻路径"
+          ],
+          "reason": "覆铜缩颈无法靠单层加宽或过孔阵列消除，采用跨层并联分流可在不违反锁定与间距约束下为缩颈处提供低阻旁路，直接降低峰值电流密度与局部温升。 -> Created 1 opposite-layer parallel shunt(s) with stitching vias",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 19.43
+        },
+        {
+          "round": 6,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "PWR_PLANE(L2) 覆铜在 (636,814) 处存在 2D 缩颈电流拥挤，峰值电流密度 200.5 A/mm²、局部温升 776.9°C，是当前唯一剩余瓶颈；单层加宽、并联分流、过孔阵列与回流缝合过孔均已尝试无效，需在缩颈处直接增加过孔阵列以提升跨层载流截面。",
+          "alternatives_considered": [
+            "在缩颈点 (636,814) 追加过孔阵列以并联 L2 与相邻层铜皮，降低局部电流密度",
+            "对 PWR_PLANE 网络执行局部 A* 重布以绕开缩颈（但覆铜缩颈非走线，重布不适用）"
+          ],
+          "reason": "缩颈为覆铜 2D 电流拥挤，单层加宽与并联分流已回滚，唯有在缩颈锚点追加过孔阵列并联多层铜皮才能有效降低峰值电流密度与温升。 -> Placed 6 stitching/current-sharing vias on PWR_PLANE near (636.0, 814.0)",
+          "drop_before_mv": 19.43,
+          "drop_after_mv": 19.43
+        },
+        {
+          "round": 7,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 主回路 IR-Drop(19.4mV)与温升(15.5°C)均已达标，唯一剩余瓶颈是 L2 PWR_PLANE 覆铜在 (636,814) 处 2D 缩颈导致峰值电流密度 200.5 A/mm²、局部温升 776.9°C；单层加宽、并联分流、过孔阵列与回流缝合过孔均已尝试无效，需在缩颈点补充铜连接以分散电流。",
+          "alternatives_considered": [
+            "在缩颈点 (636,814) 追加过孔阵列以增加层间铜连接分流",
+            "对缩颈处覆铜做局部 A* 重布/加宽以扩大有效导电截面",
+            "在缩颈点附近追加回流缝合过孔改善电流分布"
+          ],
+          "reason": "在缩颈热点处布置 6 个 VBUS_PWR 过孔阵列可并联 L2 覆铜与相邻层铜皮，直接降低该点电流密度与局部温升，且不违反锁定元件/外形约束。 -> Placed 6 stitching/current-sharing vias on VBUS_PWR near (636.0, 814.0)",
+          "drop_before_mv": 19.43,
+          "drop_after_mv": 19.43
+        },
+        {
+          "round": 8,
+          "operator": "add_return_stitching_via",
+          "status": "COMMITTED",
+          "records_appended": 4,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "PWR_PLANE(L2) 覆铜在 (636,814) 处存在 2D 缩颈电流拥挤，峰值电流密度 200.5 A/mm²、局部温升 776.9°C，远超限值；IR-Drop 19.43mV 与整体温升 15.38°C 尚在限内，说明瓶颈是局部铜箔缩颈而非全局线宽。已尝试加宽、并联分流、加过孔阵列与回流过孔均未消除该热点，需在缩颈处补充铜箔载流截面。",
+          "alternatives_considered": [
+            "继续对缩颈处 track 加宽（widen_trace_in_corridor）——已试过 widen 与 shunt，同一目标重复无效",
+            "在缩颈热点 (636,814) 处再补 via array 增加层间并联——已多次 add_via_array 未解决，且过孔不增加平面内铜截面",
+            "在缩颈位置补充回流缝合/铜箔连接以扩大局部载流截面（add_return_stitching_via 于热点处）"
+          ],
+          "reason": "缩颈热点处加宽与并联分流均已回滚，唯一未在该点尝试的低扰动手段是在热点处补缝合过孔阵列以扩大局部铜箔载流截面、摊薄电流密度。 -> Placed 4 stitching/current-sharing vias on GND near (636.0, 814.0)",
+          "drop_before_mv": 19.43,
+          "drop_after_mv": 19.43
+        },
+        {
+          "round": 9,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "唯一剩余瓶颈是 L2 PWR_PLANE 覆铜在 (636,814) 处出现 2D 缩颈电流拥挤，峰值电流密度 200.5 A/mm²、局部温升 776.9°C；IR-Drop(19.43mV)、阻抗、DFM、丝印、间距均已达标。该缩颈为平面局部收窄，需在瓶颈处增加过孔阵列以分流并降低局部电流密度。",
+          "alternatives_considered": [
+            "在缩颈点 (636,814) 增加过孔阵列分流（add_via_array）",
+            "对瓶颈走线加宽/并联层分流（widen_trace_in_corridor / add_parallel_layer_shunt）"
+          ],
+          "reason": "缩颈位于平面覆铜而非走线，加宽/并联层不适用，增加过孔阵列可直接降低该点电流密度与温升，且不违反锁定与间距约束。 -> Placed 6 stitching/current-sharing vias on PWR_PLANE near (636.0, 814.0)",
+          "drop_before_mv": 19.43,
+          "drop_after_mv": 19.43
+        }
+      ]
+    },
+    "case2_highspeed_impedance_astar": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "356655abfccb5cc23724ff3e044ad7dfa22433b69c3bc4caa34491d832e6db11",
+      "sha256_after": "2adeac6b169d98e5fbc680416312c04105dd03ca6eead902ec50876074553669",
+      "before": {
+        "max_drop_mv": 32.45,
+        "max_temp_rise_c": 19.95,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 53.4,
+        "impedance_violations": 1.0,
+        "dfm_violations": 12.0,
+        "clearance_violations": 3.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 13.0
+      },
+      "after": {
+        "max_drop_mv": 32.45,
+        "max_temp_rise_c": 19.95,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 0.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "tune_impedance_width",
+          "status": "COMMITTED",
+          "records_appended": 2,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "USB差分对阻抗偏差53.4%（138Ω vs 90Ω目标），线宽过窄是主因；同时存在SPI_CLK与GND 0mil严重间距违例及9处丝印压焊盘DFM缺陷。IR压降与温升均在限值内，无需加宽电源走线。",
+          "alternatives_considered": [
+            "优先修复USB差分阻抗：按推荐9.76mil调整线宽以消除53.4%偏差",
+            "优先处理SPI_CLK 0mil严重间距违例：局部A*重布线",
+            "批量修复丝印压焊盘与板边DFM缺陷"
+          ],
+          "reason": "阻抗偏差53.4%为最高优先级可量化物理瓶颈，且差分对2条走线均未锁定，按推荐9.76mil调宽可一次性消除该违例，扰动最小。 -> Tuned impedance width on 2 track(s): {'c201000000000002': (4.5, 9.76), 'c201000000000003': (4.5, 9.76)}",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        },
+        {
+          "round": 2,
+          "operator": "local_astar_reroute",
+          "status": "COMMITTED",
+          "records_appended": 5,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR压降32.45mV与温升19.95°C均在限值内，电源完整性已达标；当前唯一物理瓶颈是SPI_CLK与GND异网间距为0mil的严重短路级违例，另有9处丝印压焊盘DFM缺陷。",
+          "alternatives_considered": [
+            "对SPI_CLK走线执行local_astar_reroute绕开GND以消除0mil间距违例",
+            "先执行fix_silkscreen_and_dfm批量清理9处丝印压焊盘，再处理间距"
+          ],
+          "reason": "0mil异网间距属短路级严重缺陷，优先级高于丝印DFM，且该走线非细间距扇出、未被锁定，局部A*重路由是消除该违例的最低扰动方案。 -> A* rerouted c201000000000005 into 4 collision-free 45° segment(s) (len=364.853 mil)",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        },
+        {
+          "round": 3,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 9,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR压降32.45mV、温升19.95°C均在限值内，无阻抗/间隙/跨分割问题；唯一剩余缺陷为9处丝印压焊盘DFM违规，属低风险可批量修复项。",
+          "alternatives_considered": [
+            "fix_silkscreen_and_dfm批量清除丝印压焊盘违规",
+            "逐条local_astar_reroute处理丝印相关走线（不适用，丝印非走线问题）"
+          ],
+          "reason": "电气与热指标已达标，仅剩9处丝印压焊盘违规，批量DFM修复是唯一安全且未尝试的低扰动操作。 -> Cleared 9 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        }
+      ]
+    },
+    "case3_narrow_corridor_rollback": {
+      "status": "PARTIAL",
+      "passed": true,
+      "sha256_before": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+      "sha256_after": "6964a7bd79a791ed6dc40affd91220777477ca799f6e758ec02362ed65a55ab5",
+      "before": {
+        "max_drop_mv": 296.8,
+        "max_temp_rise_c": 227.27,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "dfm_violations": 10.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 10.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "after": {
+        "max_drop_mv": 40.88,
+        "max_temp_rise_c": 36.02,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 2.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "force_widen_probe",
+          "status": "ROLLED_BACK",
+          "records_appended": 1,
+          "lock_displacement_mm": 0.0,
+          "source": "fallback:deterministic_planner (llm_err=ConnectError)",
+          "diagnostics_summary": "电源网 VBUS_PWR 压降 296.8mV / 温升 +227.3°C 超标",
+          "alternatives_considered": [
+            "单层直接加宽探针（触发 DRC 门禁检验）",
+            "直接切 Tier 2 异层并联分流"
+          ],
+          "reason": "首轮尝试直接加宽主功率瓶颈走线 ['c301000000000001'] 至 35.0 mil 以降低压降与温升。 -> 门禁拦截并 O(1) 事务回滚: Clearance DRC violation (+2): Distance=0.00mil (0.000mm) < 5.0mil between c301000000000001 and c301000000000002",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 296.8
+        },
+        {
+          "round": 2,
+          "operator": "add_parallel_layer_shunt",
+          "status": "COMMITTED",
+          "records_appended": 15,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 主功率走线 c301000000000001 压降 296.8mV、温升 227.3°C 严重超标，单层加宽至 35mil 因与相邻走线间距 0mil 触发 DRC 回滚，单层铜箔无法满足载流与散热需求。",
+          "alternatives_considered": [
+            "再次尝试单层加宽（已回滚，禁止重复）",
+            "对 c301000000000001 增加并行层分流（add_parallel_layer_shunt），通过多层并联降低等效电阻与温升",
+            "局部 A* 重布线以腾出加宽空间（间距 0mil 属严重冲突，但重布线扰动大且不解决载流瓶颈）"
+          ],
+          "reason": "单层加宽已被 DRC 回滚，采用并行层分流可在不改变现有走线间距的前提下成倍降低等效电阻与温升，是唯一能同时满足压降与热限且不触发间距冲突的可行方案。 -> Created 1 opposite-layer parallel shunt(s) with stitching vias",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 3,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 3,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 两个过孔（150,860）与（1050,860）承载 1.36A 电流，温升 +36°C 超过 30°C 限值，是当前唯一剩余物理瓶颈；IR-Drop 40.88mV 已达标，无阻抗/严重间距问题，另有 10 处丝印压焊盘 DFM 缺陷待清理。",
+          "alternatives_considered": [
+            "对过孔所在网络加过孔阵列分流（add_via_array）以降低单孔电流密度",
+            "对相关走线加并联层分流（add_parallel_layer_shunt）——但单层加宽已回滚，且瓶颈在过孔而非走线",
+            "批量修复丝印压焊盘 DFM（fix_silkscreen_and_dfm）——不解决温升主瓶颈"
+          ],
+          "reason": "温升超标源于单孔电流密度过高，在过孔锚点并联过孔阵列可直接分摊 1.36A 电流、将温升压到 30°C 以下，且不触碰锁定器件与板框，扰动最小。 -> Placed 3 stitching/current-sharing vias on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 4,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 3,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 两个过孔温升 +36°C 超限（限值 30°C），单孔载流 1.36A 不足；IR-Drop 40.88mV 尚在限内，但过孔热瓶颈为当前最高优先级。另有 10 处丝印压焊盘 DFM 缺陷待清理。",
+          "alternatives_considered": [
+            "对两个过孔位置各增加并联过孔阵列以分流降低单孔温升",
+            "继续加宽 VBUS_PWR 走线（已试 force_widen_probe 与 shunt，收益有限且不解决过孔热瓶颈）"
+          ],
+          "reason": "过孔温升是唯一超限项，在过孔 150,860 处并联 3 个过孔分流可将单孔电流降至约 0.45A、温升落入限值内，且不触碰锁定器件与板框。 -> Placed 3 stitching/current-sharing vias on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 5,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 2,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 两个过孔在 1.36A 下载流温升 +36°C 超过 30°C 限值，是当前唯一剩余物理瓶颈；IR-Drop 40.88mV 已达标，无阻抗/严重间距问题，丝印违规可后续批量清理。",
+          "alternatives_considered": [
+            "对过孔所在走线加宽（widen_trace_in_corridor）以分流降低单孔电流",
+            "在过孔位置增加并联过孔阵列（add_via_array）分摊电流降低单孔温升"
+          ],
+          "reason": "单层加宽已试且无法降低过孔自身电流密度，唯有在过孔处并联过孔阵列直接分摊 1.36A 电流才能将温升压到 30°C 以下。 -> Placed 2 stitching/current-sharing vias on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 6,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 3,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 两个过孔温升 +36°C 超过 30°C 限值，单孔载流 1.36A 不足；IR-Drop 40.88mV 尚可，但过孔热瓶颈为当前最高优先级。丝印压焊盘 10 处为次要 DFM 问题。",
+          "alternatives_considered": [
+            "对两个过孔位置各增加并联过孔阵列分流（add_via_array）",
+            "先修复丝印压焊盘 DFM 违规（fix_silkscreen_and_dfm）",
+            "对 VBUS_PWR 走线加宽以降低整体电流密度"
+          ],
+          "reason": "在温升超标的过孔 150,860 处并联 3 个过孔可显著降低单孔电流密度与温升，直接消除最高优先级热瓶颈，且不违反任何锁定约束。 -> Placed 3 stitching/current-sharing vias on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 7,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 3,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 过孔温升 +36.0°C 超过 30°C 限值，IR-Drop 40.88mV 仍在限内；单层加宽与并联分流已试无效，需在过孔处增加并联过孔阵列分流以降低单孔电流密度；同时存在 10 处丝印压焊盘 DFM 缺陷待清理。",
+          "alternatives_considered": [
+            "在过孔 150,860 与 1050,860 处各增加并联过孔阵列以分摊 1.36A 电流、降低温升",
+            "继续加宽 VBUS_PWR 走线（已试 force_widen_probe 与 shunt，无改善且受空间限制）"
+          ],
+          "reason": "过孔温升是唯一超限物理瓶颈，单层加宽与并联分流已回滚，唯有在过孔处增加并联过孔阵列直接降低单孔电流密度才能压低温升。 -> Placed 3 stitching/current-sharing vias on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 8,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 10,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 两个过孔温升 +36°C 超限（限值 30°C），电流 1.36A 单孔载流不足；IR-Drop 40.88mV 已达标，剩余瓶颈为过孔热载流。丝印压焊盘 10 处为独立 DFM 缺陷。",
+          "alternatives_considered": [
+            "在过孔位置继续 add_via_array 增加并联过孔（已多次尝试，tried_ops 已含 5 次 add_via_array，重复无效）",
+            "对 VBUS_PWR 过孔位置执行 add_return_stitching_via 增加 GND 回流缝合（不解决载流）",
+            "批量修复丝印压焊盘 DFM 违规（fix_silkscreen_and_dfm）"
+          ],
+          "reason": "过孔载流已通过多次 add_via_array 尝试且无 rollback 记录可再挖，当前唯一未尝试且可安全消除的缺陷是 10 处丝印压焊盘，故先批量修复 DFM。 -> Cleared 10 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 9,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 3,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 两个过孔（150,860）与（1050,860）各承载1.36A，单孔温升+36°C超过30°C限值；IR压降40.88mV仍达标，但热瓶颈集中在过孔载流能力不足，需在过孔处并联增加过孔分流。",
+          "alternatives_considered": [
+            "在过孔位置增加过孔阵列分流（add_via_array）",
+            "对VBUS_PWR走线加宽或加并联层分流（widen_trace_in_corridor / add_parallel_layer_shunt）"
+          ],
+          "reason": "热瓶颈为单孔载流温升超标，直接在（150,860）过孔处并联3个过孔可最有效降低单孔电流与温升，且不违反锁定约束。 -> Placed 3 stitching/current-sharing vias on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        },
+        {
+          "round": 10,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 3,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "VBUS_PWR 两个过孔（150,860）与（1050,860）承载 1.36A 电流，单孔温升 +36°C 超过 30°C 限值；IR-Drop 40.88mV 已达标，说明瓶颈在过孔载流/散热而非走线宽度。单层加宽与并联分流已试过无效，需在过孔处增加并联过孔阵列分流以降低单孔电流密度。",
+          "alternatives_considered": [
+            "在（150,860）与（1050,860）两处各增加过孔阵列分流（add_via_array）",
+            "继续加宽 VBUS_PWR 走线（widen_trace_in_corridor）——但 IR-Drop 已达标，无法解决过孔温升"
+          ],
+          "reason": "过孔温升是唯一剩余瓶颈，IR-Drop 已达标，故在过热过孔处并联过孔阵列分流最直接有效，且不违反锁定与间距约束。 -> Placed 3 stitching/current-sharing vias on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 40.88,
+          "drop_after_mv": 40.88
+        }
+      ]
+    },
+    "case4_infeasible_lock": {
+      "status": "REJECTED_INFEASIBLE",
+      "passed": true,
+      "sha256_before": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+      "sha256_after": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+      "before": {
+        "max_drop_mv": 2123.61,
+        "max_temp_rise_c": 350.0,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "dfm_violations": 9.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "after": {
+        "max_drop_mv": 2123.61,
+        "max_temp_rise_c": 350.0,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "dfm_violations": 9.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "FEASIBILITY_GUARD",
+          "status": "REJECTED_INFEASIBLE",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "IPC-2152 minimum required width for 20.0A at +20C (1.0oz) is 483.8 mil (12.29 mm), but existing max width is 10.0 mil (0.25 mm) and both widening & layer-change are locked.; Option 1: Upgrade copper thickness to 2 oz or 3 oz at JLCPCB.; Option 2: Release layer-change lock to allow parallel bottom-layer shunt + via array.; Option 3: Expose solder mask window (open-window tinning) or add copper busbar.",
+          "drop_before_mv": 2123.61,
+          "drop_after_mv": 2123.61
+        }
+      ]
+    },
+    "case5_official_4layer_ai_board": {
+      "status": "PARTIAL",
+      "passed": true,
+      "sha256_before": "0536f385f9fd4093fc865629a34dd69347afbb7f13863bf1e8d77bb8db64d7e0",
+      "sha256_after": "a2ab74f97152484c877d017887b770cd45b42c6b06197b1b4315f67a5c94e301",
+      "before": {
+        "max_drop_mv": 18.97,
+        "max_temp_rise_c": 33.76,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 7.1,
+        "split_crossings": 9.0,
+        "impedance_max_err_pct": 12.1,
+        "impedance_violations": 1.0,
+        "dfm_violations": 59.0,
+        "clearance_violations": 5.0,
+        "silk_violations": 13.0,
+        "edge_violations": 0.0,
+        "total_findings": 75.0
+      },
+      "after": {
+        "max_drop_mv": 17.11,
+        "max_temp_rise_c": 19.04,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 7.1,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 2.6,
+        "impedance_violations": 0.0,
+        "dfm_violations": 46.0,
+        "clearance_violations": 5.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 51.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "widen_trace_in_corridor",
+          "status": "COMMITTED",
+          "records_appended": 1,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "5V 走线 e395682c 承载 2.50A 时温升 +33.8°C 超过 25°C 限值，是当前最高优先级物理瓶颈；IR-Drop 18.97mV 尚可，但单层线宽不足导致焦耳热集中。DFM/丝印违规（59 项）与 USB 差分阻抗偏差（12.1%）为次级问题，可在热问题解决后处理。",
+          "alternatives_considered": [
+            "widen_trace_in_corridor：在走廊内加宽 5V 走线至 35mil 以上以降低电流密度",
+            "add_parallel_layer_shunt：在另一层并联铜箔分流，绕过单层线宽与空间限制"
+          ],
+          "reason": "单层加宽至 60mil 可将 2.5A 电流密度降至温升限值内，属低扰动 Tier 1 操作，且无锁定或加宽禁令，优先于跨层并联分流。 -> Widened 1 track(s): {'e395682cc8014010': (20.0, 60.0)}",
+          "drop_before_mv": 18.97,
+          "drop_after_mv": 17.11
+        },
+        {
+          "round": 2,
+          "operator": "tune_impedance_width",
+          "status": "COMMITTED",
+          "records_appended": 75,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR压降17.11mV与温升19.04°C均在限值内，电源完整性已达标；当前最高优先级瓶颈为USB差分对阻抗偏差12.1%（100.88Ω vs 90Ω目标），需按推荐线宽8.47mil调整；其次为13处丝印压焊盘DFM缺陷，无严重走线间距问题。",
+          "alternatives_considered": [
+            "tune_impedance_width 调整USB_DM/USB_DP差分对线宽至8.47mil以修正阻抗",
+            "fix_silkscreen_and_dfm 批量清除13处丝印压焊盘违规"
+          ],
+          "reason": "阻抗偏差是唯一可动作的电气性能缺陷且77条走线均未锁定，优先修正差分阻抗，丝印DFM可在后续批次处理。 -> Tuned impedance width on 75 track(s): {'3ffd1411028d1025': (7.5, 8.47), '92a5a4ead1710b28': (7.5, 8.47), '412b2fbba8208213': (7.5, 8.47), '3218262153555153': (7.5, 8.47), 'b5384cbf753218a6': (7.5, 8.47), '20702a133bb1c3fe': (7.5, 8.47), 'a9df25b2ca116150': (7.5, 8.47), 'c285746b86a9b7e6': (7.5, 8.47), '2b57f082f49349b8': (7.5, 8.47), '4261bc39ec091e50': (7.5, 8.47), '2b8109a54aa3e3ae': (7.5, 8.47), 'c36bf6c6dbe1ec96': (7.5, 8.47), '45ceff0518c440ce': (7.5, 8.47), '98ed4d5804edf094': (7.5, 8.47), '62dac51231e2ec2a': (7.5, 8.47), '2a6355a765f7d433': (7.5, 8.47), '92884c02676e0658': (7.5, 8.47), '6ecfac650415914d': (7.5, 8.47), '275381dbe5419a69': (7.5, 8.47), 'da8dd5c515652e80': (7.5, 8.47), '15f658553c4f2eb2': (7.5, 8.47), '76ee56370a55c121': (7.5, 8.47), '60d3432fe83930f2': (7.5, 8.47), '825ed02af2730bf4': (7.5, 8.47), 'f459b9a81d649e8e': (7.5, 8.47), 'fce7363eadb94f29': (5.0, 8.47), '60322a46fc9b8331': (7.5, 8.47), '5d6e96a84678f91f': (7.5, 8.47), '898f86bd048311bb': (7.5, 8.47), '03ac5a4d0078c73d': (7.5, 8.47), '322af0704caaf7a8': (7.5, 8.47), '1139f582682c141e': (7.5, 8.47), '39c0d7d9d7da8b2a': (7.5, 8.47), 'f30299fbe7b6fc3a': (5.0, 7.56), 'dbfd8ec116ff7e14': (5.0, 7.56), '054bae03347ac450': (7.5, 8.47), '0ba91f7905b3540f': (7.5, 8.47), 'a0e822b5db336201': (7.5, 8.47), '15f2f970ccfac3f6': (7.5, 8.47), '4c250065bbff1ca4': (7.5, 8.47), 'e27c2ec9722cbf56': (7.5, 8.47), '314dde1f8b745090': (7.5, 8.47), '5fad597dd312cd69': (7.5, 8.47), '4d98dc13ca1ce410': (7.5, 8.47), '45100ac4f99b4d25': (7.5, 8.47), '81a3d15396acbc5b': (7.5, 8.47), '49bad9863015763b': (7.5, 8.47), '4a1f77e6a0d6eae9': (7.5, 8.47), '16951b2794db5137': (7.5, 8.47), '014a0adb5aa6cad9': (7.5, 8.47), '8a9bef5a85486fb2': (7.5, 8.47), '794b5f03f59b7b1c': (7.5, 8.47), 'd31eae4e80c90c83': (7.5, 8.47), '28925533e60294f8': (7.5, 8.47), 'f1adbcc7e5e1209c': (7.5, 8.47), '689356b1713c8c71': (7.5, 8.47), 'c38a1038cc43ef5a': (7.5, 8.47), '833801ff18daed26': (7.5, 8.47), 'b43e76f425f2073f': (7.5, 8.47), 'c24c02c39abe52a4': (7.5, 8.47), 'd3e74fc4b7673468': (7.5, 8.47), 'fa042276fee05308': (7.5, 8.47), '977e2e64a5410308': (7.5, 8.47), 'cac2cc3f304a88bd': (7.5, 8.47), 'ca7507c221c04ab3': (7.5, 8.47), '384033218e0c07d8': (7.5, 8.47), 'b9f7f22ce351df4d': (7.5, 8.47), '09771b27411f0470': (7.5, 8.47), 'ad07ffb547376feb': (7.5, 8.47), '8b779ffa8237a561': (7.5, 8.47), '4b679c7e66700b2e': (7.5, 8.47), '51e54723d2aa2312': (7.5, 8.47), '3224001bc3d48b35': (7.5, 8.47), 'c6b1f43a8e51b688': (7.5, 8.47), 'ad655b265f15aafc': (7.5, 8.47)}",
+          "drop_before_mv": 17.11,
+          "drop_after_mv": 17.11
+        },
+        {
+          "round": 3,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 13,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR压降17.11mV与温升19.04°C均在限值内，阻抗误差2.6%无违规，无严重走线间距问题；当前最高优先级瓶颈为13处丝印压焊盘及5处间距违规（共59项DFM），属可批量清除的低风险缺陷。",
+          "alternatives_considered": [
+            "fix_silkscreen_and_dfm 批量清除丝印压焊盘与DFM违规",
+            "local_astar_reroute 逐条修复间距（但无严重<3.5mil走线，且扰动大）"
+          ],
+          "reason": "丝印压焊盘与DFM违规是剩余唯一可安全批量修复的缺陷，一次操作即可清零且不触碰锁定器件与已试算子。 -> Cleared 13 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 17.11,
+          "drop_after_mv": 17.11
+        },
+        {
+          "round": 4,
+          "operator": "add_return_stitching_via",
+          "status": "COMMITTED",
+          "records_appended": 2,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR压降17.11mV与温升19.04°C均在限值内，阻抗误差2.6%无违规，丝印/板边违规已清零；剩余主要缺陷为46项DFM违规与5项严重走线间距违规，且存在9处跨分割平面穿越（SCL1/SCL2），但当前无严重间距明细与可操作阻抗项，已尝试的加宽与DFM修复不可重复。",
+          "alternatives_considered": [
+            "对SCL1/SCL2跨分割点添加回流缝合过孔以降低环路面积",
+            "对剩余DFM/间距违规执行批量修复（已尝试，不可重复）",
+            "对已加宽走线追加并行层分流（IR/热已达标，收益低）"
+          ],
+          "reason": "IR与热已达标且DFM修复已试过，唯一安全未试且能实质改善信号完整性的操作是在SCL1跨分割点补GND回流缝合过孔以缩小环路面积。 -> Placed 2 stitching/current-sharing vias on GND near (575.2, -1137.08)",
+          "drop_before_mv": 17.11,
+          "drop_after_mv": 17.11
+        },
+        {
+          "round": 5,
+          "operator": "add_return_stitching_via",
+          "status": "COMMITTED",
+          "records_appended": 4,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR-Drop(17.11mV)与温升(19.04°C)均在限值内，阻抗误差2.6%无违规，丝印/板边违规已清零；剩余主要缺陷为46项DFM违规与5项严重间距违规，且存在7处电源分割平面跨越（SCL2/SDA2），但当前无严重走线间距明细可定位。",
+          "alternatives_considered": [
+            "对SCL2/SDA2分割平面跨越处添加GND回流缝合过孔以降低环路面积",
+            "执行fix_silkscreen_and_dfm批量清理剩余DFM违规",
+            "对剩余5项间距违规执行local_astar_reroute"
+          ],
+          "reason": "分割平面跨越是当前唯一可定位且影响信号完整性的物理瓶颈，在SCL2跨越点附近加GND缝合过孔可缩小回流环路，且不触碰锁定器件与已试算子。 -> Placed 4 stitching/current-sharing vias on GND near (2474.8, -1262.08)",
+          "drop_before_mv": 17.11,
+          "drop_after_mv": 17.11
+        },
+        {
+          "round": 6,
+          "operator": "add_return_stitching_via",
+          "status": "COMMITTED",
+          "records_appended": 2,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR压降17.11mV与温升19.04°C均在限值内，阻抗误差2.6%无违规，丝印/板边违规已清零；剩余主要瓶颈为46项DFM违规与5项严重间距违规，且SWCLK/SWDIO存在3处跨分割平面穿越，影响回流路径完整性。",
+          "alternatives_considered": [
+            "对SWCLK/SWDIO跨分割处添加回流缝合过孔以缩短回流路径",
+            "对剩余DFM与间距违规执行批量修复"
+          ],
+          "reason": "IR与热指标已达标，当前最影响信号完整性的物理瓶颈是SWCLK跨分割平面穿越，优先在首个跨分割点补加GND回流缝合过孔以闭合回流路径，且该操作低扰动、不违反任何锁定约束。 -> Placed 2 stitching/current-sharing vias on GND near (2098.82, -1044.56)",
+          "drop_before_mv": 17.11,
+          "drop_after_mv": 17.11
+        },
+        {
+          "round": 7,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "DFM违规数量最多（46项）且丝印/板边计数为0说明违规集中在DFM规则类，批量修复扰动最小、收益最高，且该算子尚未在tried_ops中重复作用于同一目标。 -> 算子受限未执行: No movable silkscreen or edge DFM defects found",
+          "drop_before_mv": 17.11,
+          "drop_after_mv": 17.11
+        },
+        {
+          "round": 8,
+          "operator": "add_return_stitching_via",
+          "status": "COMMITTED",
+          "records_appended": 2,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:DeepSeek/deepseek-chat",
+          "diagnostics_summary": "IR压降17.11mV与温升19.04°C均在限值内，阻抗误差2.6%无违规；剩余主要瓶颈为46项DFM违规与5项严重间距违规，但丝印/板边计数为0且上次fix_silkscreen_and_dfm因无可移动缺陷回滚，说明DFM违规集中在规则类而非可批量修复的丝印/板边；同时SWCLK/SWDIO存在2处跨分割平面穿越，需通过缝合过孔改善回流路径。",
+          "alternatives_considered": [
+            "再次执行fix_silkscreen_and_dfm批量清理DFM违规（但上次已回滚，无可移动缺陷，重复无效）",
+            "对SWCLK/SWDIO跨分割处添加GND回流缝合过孔以降低环路面积与分割穿越风险"
+          ],
+          "reason": "丝印/板边缺陷为0使DFM批量修复不可行，而SWCLK跨分割点尚无缝合过孔，添加GND回流缝合过孔扰动最小且能直接改善回流路径、降低环路面积。 -> Placed 2 stitching/current-sharing vias on GND near (3517.12, -1327.04)",
+          "drop_before_mv": 17.11,
+          "drop_after_mv": 17.11
+        }
+      ]
+    }
+  }
+}

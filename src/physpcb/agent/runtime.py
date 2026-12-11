@@ -50,21 +50,24 @@ from physpcb.schematic import SchematicInferenceReport, infer_power_loads_from_p
 from physpcb.tx_engine import HardwareTransactionManager, sha256_file
 
 SYSTEM_PLANNER_PROMPT = """You are PhysPCB-Agent, a senior PCB Power-Integrity, Thermal, Impedance & DFM optimization agent for JLCEDA Pro (.eprj3).
-Given deterministic physics findings, constraint locks, and any prior rollback diagnostics, perform 3-stage reasoning:
-1. Diagnose the highest-priority physical bottleneck and coupled spatial constraints;
-2. Weigh at least two candidate repair strategies against locks and clearance limits;
-3. Choose the SINGLE best next physical repair operator.
-Available operators:
+Given deterministic physics metrics, prioritized findings, constraint locks, and any prior rollback diagnostics, perform 3-stage reasoning:
+1. Diagnose the highest-priority remaining physical bottleneck and spatial constraints;
+2. Weigh at least two candidate repair strategies against locks, clearance limits, and tried_ops;
+3. Choose the SINGLE best next physical repair operator. Never repeat an already tried operator on the same targets.
+
+Available operators (prefer low-perturbation Tier 1 before Tier 2/3):
+- "force_widen_probe": {"track_ids": [...], "target_width_mil": float}  (use ONLY if demonstrate_rollback_probe=true and no rollback yet)
 - "widen_trace_in_corridor": {"track_ids": [...], "target_width_mil": float}
-- "add_parallel_layer_shunt": {"track_ids": [...], "shunt_width_mil": float, "vias_per_end": int}
+- "add_parallel_layer_shunt": {"track_ids": [...], "shunt_width_mil": float, "vias_per_end": int}  (use when single-layer widening rolled back or cannot meet drop/thermal limits)
 - "add_via_array": {"net_name": str, "anchor_xy": [x, y], "count": int}
+- "tune_impedance_width": {"net_name": str, "target_width_mil": float}  (net_name like "USB_DM/USB_DP" auto-selects all unlocked tracks in that pair)
+- "local_astar_reroute": {"track_id": str}  (for severe track-vs-track/via clearance < 3.5 mil, never for fine-pitch pad escape fanout)
+- "fix_silkscreen_and_dfm": {}  (clears silkscreen-on-pad and board-edge violations in one batch)
 - "add_return_stitching_via": {"location_mil": [x, y], "gnd_net": "GND", "count": int}
-- "tune_impedance_width": {"track_ids": [...], "target_width_mil": float}
-- "local_astar_reroute": {"track_id": str}
-- "fix_silkscreen_and_dfm": {}
 - "relocate_decoupling_cap": {"cap_id": str, "target_ic_pwr_xy": [x, y], "target_ic_gnd_xy": [x, y], "power_net": str}
-- "DONE": {}
-Return STRICT JSON:
+- "DONE": {}  (return DONE once IR-Drop, thermal, actionable impedance, severe clearance, and silkscreen/edge defects are resolved or no safe untried operator remains)
+
+Return STRICT JSON ONLY:
 {
   "diagnostics_summary": "<concise root-cause diagnosis in Chinese>",
   "alternatives_considered": ["<strategy A>", "<strategy B>"],
@@ -375,9 +378,14 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
             count=int(params.get("count", 2)),
         )
     if op_name == "tune_impedance_width":
+        tids = list(params.get("track_ids") or [])
+        net_label = str(params.get("net_name") or "").strip()
+        if not tids and net_label:
+            parts = [p.strip() for p in net_label.split("/") if p.strip()]
+            tids = [tr.line_id for tr in tx.project.tracks.values() if tr.net_name in parts and not tr.locked]
         return op_tune_impedance_width(
             tx,
-            track_ids=list(params.get("track_ids", [])),
+            track_ids=tids,
             target_width_mil=float(params.get("target_width_mil", 8.0)),
         )
     if op_name == "local_astar_reroute":
@@ -499,18 +507,75 @@ def run_healing_loop(
 
     for round_idx in range(1, max_rounds + 1):
         decision: Optional[Dict[str, Any]] = None
+        step_source = decision_source
         if use_llm and llm_client is not None:
+            req_w = round(
+                max(35.0, ipc_min_width_mil(current_snap.ir_drop.total_load_a, power_spec.max_temp_rise_c, current_snap.ir_drop.copper_oz)),
+                1,
+            )
+            imp_actionable = [
+                {
+                    "net_name": it.net_name,
+                    "mode": it.mode,
+                    "measured_ohm": it.measured_ohm,
+                    "target_ohm": it.target_ohm,
+                    "error_pct": it.error_pct,
+                    "recommended_width_mil": it.recommended_width_mil,
+                    "unlocked_track_count": sum(1 for tid in it.track_ids if tid in tx.project.tracks and not tx.project.tracks[tid].locked),
+                }
+                for it in current_snap.impedance.items
+                if abs(it.error_pct) > 10.0 and any(tid in tx.project.tracks and not tx.project.tracks[tid].locked for tid in it.track_ids)
+            ]
+            severe_clr = [
+                {
+                    "finding_id": f.finding_id,
+                    "title": f.title,
+                    "measured_mil": f.measured_value,
+                    "unlocked_track_ids": [tid for tid in f.target_ids if tid in tx.project.tracks and not tx.project.tracks[tid].locked],
+                }
+                for f in current_snap.dfm.findings
+                if f.code == "CLEARANCE_VIOLATION" and f.measured_value < 3.5 and not any(":" in tid for tid in f.target_ids)
+            ][:4]
+            ir_summary = [
+                {
+                    "code": f.code,
+                    "title": f.title,
+                    "net_name": f.net_name,
+                    "target_ids": [tid for tid in f.target_ids if tid in tx.project.tracks and not tx.project.tracks[tid].locked][:5],
+                    "location_mil": list(f.location_mil) if f.location_mil else None,
+                }
+                for f in (list(current_snap.ir_drop.findings) + (list(current_snap.pour_fdm.findings) if current_snap.pour_fdm else []))
+            ][:5]
+            split_summary = [
+                {"net_name": f.net_name, "location_mil": list(f.location_mil)}
+                for f in current_snap.loop_return.findings
+                if f.code == "SPLIT_PLANE_CROSSING"
+            ][:3]
             ctx = {
+                "round": round_idx,
+                "power_net": power_spec.net_name,
+                "limits": {"max_drop_mv": power_spec.max_drop_mv, "max_temp_rise_c": power_spec.max_temp_rise_c, "recommended_ipc_width_mil": req_w},
+                "demonstrate_rollback_probe": demonstrate_rollback_probe,
                 "metrics": current_snap.summary_metrics(),
-                "findings": [asdict(f) for f in current_snap.all_findings[:10]],
+                "ir_and_pour_findings": ir_summary,
+                "actionable_impedance_mismatches": imp_actionable,
+                "severe_track_clearances": severe_clr,
+                "silk_and_edge_counts": {"silk_on_pad": current_snap.dfm.silk_on_pad_violations, "board_edge": current_snap.dfm.edge_violations},
+                "split_plane_crossings": split_summary,
                 "lock": asdict(active_lock),
-                "tried_ops": tried_ops,
-                "last_rollback": asdict(last_rollback) if last_rollback else None,
+                "tried_ops": tried_ops[-12:],
+                "last_rollback": (
+                    {"operator": last_rollback.operator, "params": last_rollback.params, "reason": last_rollback.reason}
+                    if last_rollback
+                    else None
+                ),
             }
             try:
                 decision = llm_client.complete_json(SYSTEM_PLANNER_PROMPT, json.dumps(ctx, ensure_ascii=False))
-            except Exception:
+                step_source = f"llm:{llm_client.spec.vendor}/{llm_client.spec.model}"
+            except Exception as exc:
                 decision = None
+                step_source = f"fallback:deterministic_planner (llm_err={type(exc).__name__})"
 
         if decision is None:
             decision = _deterministic_choose_next(
@@ -522,6 +587,8 @@ def run_healing_loop(
                 last_rollback,
                 allow_probe_rollback=demonstrate_rollback_probe,
             )
+            if not step_source.startswith("fallback:"):
+                step_source = "deterministic_planner"
 
         op_name = str(decision.get("operator", "DONE"))
         params = dict(decision.get("params") or {})
@@ -529,7 +596,7 @@ def run_healing_loop(
         reasoning_trace = {
             "diagnostics_summary": str(decision.get("diagnostics_summary") or rationale),
             "alternatives_considered": list(decision.get("alternatives_considered") or []),
-            "source": decision_source,
+            "source": step_source,
         }
 
         if op_name == "DONE":
@@ -543,8 +610,11 @@ def run_healing_loop(
         elif op_name == "local_astar_reroute":
             tried_ops.append(f"astar:{params.get('track_id')}")
         elif op_name == "tune_impedance_width":
+            if params.get("net_name"):
+                tried_ops.append(f"imp:{params.get('net_name')}")
             tids_key = ",".join(sorted(str(x) for x in params.get("track_ids", [])))
-            tried_ops.append(f"imp:{tids_key}")
+            if tids_key:
+                tried_ops.append(f"imp:{tids_key}")
             for it in current_snap.impedance.items:
                 if set(it.track_ids) & set(params.get("track_ids", [])):
                     tried_ops.append(f"imp:{it.net_name}")
