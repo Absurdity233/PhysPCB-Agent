@@ -990,3 +990,305 @@ def op_local_astar_reroute(
         summary=f"A* rerouted {track_id} into {len(new_ids)} collision-free 45° segment(s) (len={route.total_length_mil} mil)",
         details={"replaced_track": track_id, "new_track_ids": new_ids, "nodes_expanded": route.nodes_expanded},
     )
+
+
+def _shove_track_45deg(
+    project: PcbProjectModel,
+    blk: TrackModel,
+    target_line: LineString,
+    target_half_w: float,
+    delta_mil: float,
+    nx: float,
+    ny: float,
+    *,
+    drc_gap_mil: float = 6.0,
+    target_gap_mil: float = 7.0,
+    target_is_widened: bool = False,
+    exclude_track_ids: Optional[set[str]] = None,
+    board_safe: Optional[Polygon] = None,
+    extra_obstacles: Optional[List[Polygon]] = None,
+) -> Optional[List[Tuple[Tuple[float, float], Tuple[float, float]]]]:
+    """Construct a KiCad PNS-style 45-degree 3-segment shoved polyline preserving exact endpoints."""
+    blen = blk.length_mil
+    if blen < 12.0 or delta_mil <= 0.2:
+        return None
+    ux = (blk.end_x - blk.start_x) / blen
+    uy = (blk.end_y - blk.start_y) / blen
+
+    margin = abs(delta_mil) + blk.width + 35.0
+    near_b = (
+        min(blk.start_x, blk.end_x) - margin,
+        min(blk.start_y, blk.end_y) - margin,
+        max(blk.start_x, blk.end_x) + margin,
+        max(blk.start_y, blk.end_y) + margin,
+    )
+    ex = set(exclude_track_ids or set())
+    ex.add(blk.line_id)
+    foreign_obs = _foreign_obstacles(project, blk.net_name, blk.layer_id, near_bounds=near_b, exclude_track_ids=ex)
+    if extra_obstacles:
+        foreign_obs.extend(extra_obstacles)
+    obs_tree = STRtree(foreign_obs) if foreign_obs else None
+
+    target_env_drc = target_line.buffer(target_half_w, cap_style="round")
+    p0 = (round(blk.start_x, 2), round(blk.start_y, 2))
+    p3 = (round(blk.end_x, 2), round(blk.end_y, 2))
+
+    # Try exact delta and slight extra clearance bumps with 45-deg chamfer (and steeper fallback)
+    for extra_d in (0.0, 4.0, 10.0):
+        d = delta_mil + extra_d
+        for ch_scale in (1.0, 0.55):
+            chamfer = min(d * ch_scale, blen * 0.38)
+            if chamfer < 2.0 or blen - 2.0 * chamfer < 4.0:
+                continue
+            p1 = (round(blk.start_x + ux * chamfer + nx * d, 2), round(blk.start_y + uy * chamfer + ny * d, 2))
+            p2 = (round(blk.end_x - ux * chamfer + nx * d, 2), round(blk.end_y - uy * chamfer + ny * d, 2))
+            segs = [(p0, p1), (p1, p2), (p2, p3)]
+
+            ok = True
+            for seg_idx, (a, b) in enumerate(segs):
+                ls = LineString([a, b])
+                spoly = ls.buffer(blk.width * 0.5, cap_style="round")
+                if board_safe is not None and not board_safe.contains(spoly):
+                    ok = False
+                    break
+                # Check against all other foreign obstacles using manufacturing DRC gap
+                if obs_tree is not None:
+                    qpoly = ls.buffer(blk.width * 0.5 + drc_gap_mil - 0.15, cap_style="round")
+                    if len(obs_tree.query(qpoly, predicate="intersects")) > 0:
+                        ok = False
+                        break
+                # Check against target trace envelope
+                dist_to_target = spoly.distance(target_env_drc)
+                if target_is_widened:
+                    # Widened power corridor requires every shoved segment to clear the widened target
+                    if dist_to_target < max(drc_gap_mil, target_gap_mil) - 0.25:
+                        ok = False
+                        break
+                else:
+                    # Crosstalk/creepage separation: middle parallel trunk must achieve full target_gap_mil,
+                    # while 45-deg entry/exit legs must preserve legal clearance without moving closer.
+                    if seg_idx == 1 and dist_to_target < target_gap_mil - 0.25:
+                        ok = False
+                        break
+                    if seg_idx in (0, 2) and dist_to_target < 4.2:
+                        ok = False
+                        break
+            if ok:
+                return segs
+    return None
+
+
+def op_push_shove_corridor(
+    tx: HardwareTransactionManager,
+    *,
+    target_track_id: str,
+    required_width_mil: Optional[float] = None,
+    min_edge_gap_mil: float = 7.0,
+    blocker_track_ids: Optional[List[str]] = None,
+    max_shove_mil: float = 120.0,
+) -> OperatorOutput:
+    """Tier 1.5 (KiCad PNS-inspired): Local 45° push-and-shove corridor clearance / crosstalk separation.
+
+    Two modes:
+    - Mode A (`required_width_mil` set): Shoves unlocked foreign neighbor tracks outward along their
+      normal with 45-degree chamfered jog ends so `target_track_id` can be widened on the same layer
+      without breaking endpoint connectivity or triggering DRC.
+    - Mode B (`required_width_mil` is None): Keeps `target_track_id` width intact and shoves unlocked
+      parallel victim/neighbor track(s) outward to achieve `min_edge_gap_mil` (for NEXT crosstalk 3H
+      or IPC-2221B high-voltage clearance).
+    """
+    target = tx.project.tracks.get(target_track_id)
+    if not target:
+        return OperatorOutput(False, "push_shove_corridor", 0, [], f"Target track {target_track_id} not found", {})
+    if required_width_mil is not None and (target.locked or tx.lock.forbid_trace_widening):
+        return OperatorOutput(False, "push_shove_corridor", 0, [], f"Target track {target_track_id} locked or widening forbidden", {})
+
+    target_w = float(required_width_mil) if required_width_mil is not None else target.width
+    target_line = LineString([(target.start_x, target.start_y), (target.end_x, target.end_y)])
+    if target_line.length < 1.0:
+        return OperatorOutput(False, "push_shove_corridor", 0, [], "Target track too short", {})
+
+    board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
+    board_safe = board_poly.buffer(-10.0) if board_poly and board_poly.is_valid else None
+
+    # Identify candidate blocker/victim tracks on the same layer
+    env_poly = target_line.buffer(target_w * 0.5 + min_edge_gap_mil + 0.5, cap_style="round")
+    candidates: List[TrackModel] = []
+    if blocker_track_ids:
+        for bid in blocker_track_ids:
+            tr = tx.project.tracks.get(bid)
+            if tr and tr.line_id != target.line_id and tr.layer_id == target.layer_id and tr.net_name != target.net_name:
+                candidates.append(tr)
+    else:
+        for tr in tx.project.tracks.values():
+            if tr.line_id == target.line_id or tr.layer_id != target.layer_id or tr.net_name == target.net_name:
+                continue
+            if track_polygon(tr).intersects(env_poly):
+                candidates.append(tr)
+
+    if not candidates:
+        return OperatorOutput(False, "push_shove_corridor", 0, [], "No obstructing neighbor tracks to shove", {})
+
+    # Strictly respect locked tracks (never push locked critical traces)
+    locked_blockers = [c.line_id for c in candidates if c.locked]
+    if locked_blockers:
+        return OperatorOutput(
+            False,
+            "push_shove_corridor",
+            0,
+            [],
+            f"Blocked by locked track(s): {locked_blockers}",
+            {"locked_blockers": locked_blockers},
+        )
+
+    # In widening mode, confirm non-track obstacles (pads/vias/holes) allow target_w
+    cand_ids = {c.line_id for c in candidates}
+    if required_width_mil is not None:
+        max_w_after_clear = _corridor_max_width(
+            tx.project, target, min_clearance_mil=min_edge_gap_mil, max_cap_mil=max(120.0, target_w), exclude_track_ids=cand_ids
+        )
+        target_w = round(min(target_w, max_w_after_clear), 2)
+        if target_w <= target.width + 1.5:
+            return OperatorOutput(
+                False,
+                "push_shove_corridor",
+                0,
+                [],
+                f"Even after shoving {sorted(cand_ids)}, non-track obstacles cap width at {max_w_after_clear:.1f} mil",
+                {},
+            )
+
+    records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
+    shoved_info: Dict[str, Any] = {}
+    placed_polys: List[Polygon] = []
+
+    tx_len = target.length_mil
+    tux = (target.end_x - target.start_x) / tx_len
+    tuy = (target.end_y - target.start_y) / tx_len
+
+    for blk in candidates:
+        blen = blk.length_mil
+        if blen < 12.0:
+            return OperatorOutput(False, "push_shove_corridor", 0, [], f"Blocker {blk.line_id} too short to jog", {})
+        bux = (blk.end_x - blk.start_x) / blen
+        buy = (blk.end_y - blk.start_y) / blen
+        # Choose unit normal perpendicular to blocker pointing away from target centerline
+        n1x, n1y = -buy, bux
+        bmx = 0.5 * (blk.start_x + blk.end_x)
+        bmy = 0.5 * (blk.start_y + blk.end_y)
+        # Signed distance of blocker midpoint from target centerline
+        signed = (bmx - target.start_x) * (-tuy) + (bmy - target.start_y) * tux
+        # Vector from nearest point on target to blocker midpoint
+        proj = max(0.0, min(tx_len, (bmx - target.start_x) * tux + (bmy - target.start_y) * tuy))
+        near_x = target.start_x + proj * tux
+        near_y = target.start_y + proj * tuy
+        vx, vy = bmx - near_x, bmy - near_y
+        if vx * n1x + vy * n1y < 0.0 or (abs(vx * n1x + vy * n1y) < 1e-6 and signed < 0.0):
+            nx, ny = -n1x, -n1y
+        else:
+            nx, ny = n1x, n1y
+
+        cur_center_dist = target_line.distance(LineString([(blk.start_x, blk.start_y), (blk.end_x, blk.end_y)]))
+        need_center_dist = 0.5 * (target_w + blk.width) + min_edge_gap_mil + 0.8
+        delta = need_center_dist - cur_center_dist
+        if delta <= 0.25:
+            continue
+        if delta > max_shove_mil:
+            return OperatorOutput(False, "push_shove_corridor", 0, [], f"Required shove {delta:.1f} mil exceeds limit {max_shove_mil}", {})
+
+        segs = _shove_track_45deg(
+            tx.project,
+            blk,
+            target_line=target_line,
+            target_half_w=target_w * 0.5,
+            delta_mil=delta,
+            nx=nx,
+            ny=ny,
+            drc_gap_mil=6.0,
+            target_gap_mil=min_edge_gap_mil,
+            target_is_widened=(required_width_mil is not None),
+            exclude_track_ids=cand_ids | {target.line_id},
+            board_safe=board_safe,
+            extra_obstacles=placed_polys,
+        )
+        if not segs:
+            return OperatorOutput(
+                False,
+                "push_shove_corridor",
+                0,
+                [],
+                f"Cannot shove blocker {blk.line_id} by {delta:.1f} mil without colliding with surrounding obstacles or board edge",
+                {"blocker": blk.line_id, "delta_mil": round(delta, 2)},
+            )
+
+        # Tombstone original blocker track & emit 3 clean 45-deg segments preserving endpoints
+        records.append(("LINE", blk.line_id, None))
+        new_ids: List[str] = []
+        for a, b in segs:
+            nid = new_element_id()
+            new_ids.append(nid)
+            records.append(
+                (
+                    "LINE",
+                    nid,
+                    make_line_payload(
+                        net_name=blk.net_name,
+                        layer_id=blk.layer_id,
+                        start_x=a[0],
+                        start_y=a[1],
+                        end_x=b[0],
+                        end_y=b[1],
+                        width=blk.width,
+                        locked=False,
+                        partition_id=blk.partition_id,
+                        group_id=blk.group_id,
+                        z_index=blk.z_index,
+                    ),
+                )
+            )
+            placed_polys.append(LineString([a, b]).buffer(blk.width * 0.5, cap_style="round"))
+        shoved_info[blk.line_id] = {"delta_mil": round(delta, 2), "new_track_ids": new_ids, "net": blk.net_name}
+
+    if not shoved_info:
+        return OperatorOutput(False, "push_shove_corridor", 0, [], "Tracks already meet target corridor/separation", {})
+
+    if required_width_mil is not None:
+        records.append(
+            (
+                "LINE",
+                target.line_id,
+                make_line_payload(
+                    net_name=target.net_name,
+                    layer_id=target.layer_id,
+                    start_x=target.start_x,
+                    start_y=target.start_y,
+                    end_x=target.end_x,
+                    end_y=target.end_y,
+                    width=target_w,
+                    locked=target.locked,
+                    partition_id=target.partition_id,
+                    group_id=target.group_id,
+                    z_index=target.z_index,
+                ),
+            )
+        )
+
+    lines = tx.append_records(records)
+    mode_desc = (
+        f"widened {target.line_id} ({target.width}->{target_w} mil)"
+        if required_width_mil is not None
+        else f"separated from {target.line_id} to >= {min_edge_gap_mil:.1f} mil gap"
+    )
+    return OperatorOutput(
+        ok=True,
+        operator="push_shove_corridor",
+        records_appended=len(lines),
+        appended_lines=lines,
+        summary=f"PNS shoved {len(shoved_info)} neighbor track(s) with 45° jogs and {mode_desc}",
+        details={
+            "target_track_id": target.line_id,
+            "new_target_width_mil": target_w,
+            "shoved_tracks": shoved_info,
+            "min_edge_gap_mil": min_edge_gap_mil,
+        },
+    )

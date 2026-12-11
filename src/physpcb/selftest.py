@@ -27,6 +27,14 @@ from physpcb.models import (
     PourModel,
     PowerSpec,
 )
+from physpcb.operators import op_push_shove_corridor
+from physpcb.physics.crosstalk_si import (
+    analyze_crosstalk_si,
+    compute_crosstalk_pair,
+    odd_even_mode_impedances,
+    skin_depth_um,
+)
+from physpcb.physics.dfm_geom import analyze_dfm_geometry
 from physpcb.physics.impedance import (
     JLCPCB_STACKUPS,
     diff_microstrip_zdiff_ohm,
@@ -41,6 +49,7 @@ from physpcb.physics.ir_drop import (
     ipc_temp_rise_c,
     track_resistance_ohm,
 )
+from physpcb.physics.pdn_peec import grover_trace_inductance_nh, solve_pdn_rlc_sweep
 from physpcb.physics.pour_fdm import solve_pour_fdm_2d
 from physpcb.tx_engine import HardwareTransactionManager, make_line_payload, make_via_payload, sha256_file
 
@@ -176,6 +185,48 @@ def run_analytical_checks() -> List[SelfTestCheck]:
             measured=f"{zs50:.2f} Ω (W={ws50:.2f} mil, b={s6l.stripline_b_mm}mm)",
             expected="50.00 ± 0.25 Ω",
             residual=f"{zs50 - 50.0:+.2f} Ω",
+        )
+    )
+
+    # 7. PEEC Grover rectangular bar self-inductance + 2-cap PDN parallel anti-resonance analytical peak
+    l_bar_nh = grover_trace_inductance_nh(500.0, 10.0, 1.378)
+    c1, l1, r1 = 10e-6, 2.0e-9, 0.015
+    c2, l2, r2 = 100e-9, 1.0e-9, 0.025
+    c_ser = (c1 * c2) / (c1 + c2)
+    f_anti_exact_mhz = 1.0 / (2.0 * math.pi * math.sqrt((l1 + l2) * c_ser)) * 1e-6
+    freqs_pdn, z_pdn = solve_pdn_rlc_sweep([(c1, r1, l1), (c2, r2, l2)], f_start_hz=1e6, f_stop_hz=4e7, n_points=500)
+    mask_pdn = (freqs_pdn >= 3e6) & (freqs_pdn <= 2.5e7)
+    f_peak_mhz = float(freqs_pdn[mask_pdn][int(z_pdn[mask_pdn].argmax())]) * 1e-6
+    anti_err_pct = abs(f_peak_mhz - f_anti_exact_mhz) / f_anti_exact_mhz * 100.0
+    checks.append(
+        SelfTestCheck(
+            check_id="ANA_07",
+            category="ANALYTICAL",
+            name="PEEC 矩形走线电感与双电容 PDN 反谐振峰值解析校核",
+            passed=(12.0 <= l_bar_nh <= 13.5) and (anti_err_pct < 3.0),
+            measured=f"L={l_bar_nh:.2f} nH, f_anti={f_peak_mhz:.2f} MHz",
+            expected=f"L∈[12.0,13.5] nH, f_anti={f_anti_exact_mhz:.2f} MHz (±3%)",
+            residual=f"{anti_err_pct:.2f}%",
+        )
+    )
+
+    # 8. Copper skin depth @ 100MHz & odd/even-mode coupled microstrip reciprocity + 3H crosstalk suppression
+    delta_100m = skin_depth_um(1e8)
+    delta_exact = math.sqrt(RHO_CU_20C / (math.pi * 1e8 * 4.0 * math.pi * 1e-7)) * 1e6
+    z0_ms = microstrip_z0_ohm(8.0, s7628.h_mil, s7628.er, s7628.t_mil)
+    z_odd, z_even = odd_even_mode_impedances(8.0, 6.0, s7628)
+    recip_err_pct = abs(math.sqrt(z_odd * z_even) - z0_ms) / z0_ms * 100.0
+    _, next_tight_db, _, _ = compute_crosstalk_pair(8.0, 5.0, 400.0, s7628)
+    _, next_3h_db, _, _ = compute_crosstalk_pair(8.0, 25.0, 400.0, s7628)
+    checks.append(
+        SelfTestCheck(
+            check_id="ANA_08",
+            category="ANALYTICAL",
+            name="100MHz 趋肤深度、奇偶模互易与 3H 串扰抑制解析校核",
+            passed=(abs(delta_100m - delta_exact) < 0.05) and (recip_err_pct < 0.5) and (next_tight_db > -24.0) and (next_3h_db < -35.0) and (next_tight_db - next_3h_db > 15.0),
+            measured=f"δ={delta_100m:.3f}μm, NEXT(5mil)={next_tight_db:.1f}dB → NEXT(25mil)={next_3h_db:.1f}dB",
+            expected=f"δ={delta_exact:.3f}μm, √(Ze·Zo)=Z0, 3H 串扰抑制 > 15dB",
+            residual=f"recip_err={recip_err_pct:.3f}%, Δ={next_3h_db - next_tight_db:.1f}dB",
         )
     )
     return checks
@@ -347,6 +398,81 @@ def run_mutation_self_proof(official_fixture_dir: str | Path) -> List[SelfTestCh
                     residual=f"-{drop_j_pct:.1f}%",
                 )
             )
+
+        # Mutation 7: Parallel high-speed crosstalk -> PNS 45-deg push-and-shove separation clears NEXT < -24 dB & 0 DRC
+        m7_dir = tmp / "mut7_xtalk"
+        tx7 = HardwareTransactionManager.create_sandbox(src_base, m7_dir)
+        tx7.append_records(
+            [
+                ("LINE", "m700000000000001", make_line_payload(net_name="SPI_CLK", layer_id=LAYER_TOP, start_x=700, start_y=850, end_x=1120, end_y=850, width=8.0)),
+                ("LINE", "m700000000000002", make_line_payload(net_name="SPI_MISO", layer_id=LAYER_TOP, start_x=700, start_y=863, end_x=1120, end_y=863, width=8.0)),
+            ]
+        )
+        xt_before = analyze_crosstalk_si(tx7.project, stackup_code="JLC04161H-7628")
+        shove_xt = op_push_shove_corridor(
+            tx7,
+            target_track_id="m700000000000001",
+            required_width_mil=None,
+            min_edge_gap_mil=22.0,
+            blocker_track_ids=["m700000000000002"],
+        )
+        xt_after = analyze_crosstalk_si(tx7.project, stackup_code="JLC04161H-7628")
+        dfm7 = analyze_dfm_geometry(tx7.project)
+        ok7 = (
+            len(xt_before.findings) >= 1
+            and shove_xt.ok
+            and len(xt_after.findings) == 0
+            and xt_after.worst_next_db < -24.0
+            and dfm7.clearance_violations == 0
+        )
+        checks.append(
+            SelfTestCheck(
+                check_id="MUT_07",
+                category="MUTATION_PROOF",
+                name="变异注入 7：平行高速串扰检出与 PNS 45° 局部推挤降噪闭环",
+                passed=ok7,
+                measured=f"NEXT {xt_before.worst_next_db:.1f} → {xt_after.worst_next_db:.1f} dB, clr={dfm7.clearance_violations}",
+                expected="检出 CROSSTALK_EXCEEDED 并推挤至 NEXT < -24 dB 且 0 碰撞",
+                residual=f"{xt_after.worst_next_db - xt_before.worst_next_db:+.1f} dB",
+            )
+        )
+
+        # Mutation 8: Single-layer power widening blocked by unlocked neighbor -> PNS shove frees corridor without layer change
+        m8_dir = tmp / "mut8_pns_widen"
+        tx8 = HardwareTransactionManager.create_sandbox(src_base, m8_dir)
+        tx8.append_records(
+            [
+                ("LINE", "m800000000000001", make_line_payload(net_name="PNS_PWR", layer_id=LAYER_TOP, start_x=240, start_y=850, end_x=760, end_y=850, width=10.0)),
+                ("LINE", "m800000000000002", make_line_payload(net_name="PNS_SIG", layer_id=LAYER_TOP, start_x=160, start_y=870, end_x=840, end_y=870, width=8.0)),
+            ]
+        )
+        spec8 = PowerSpec(net_name="PNS_PWR", source_xy=(240, 850), loads=[{"xy": (760, 850), "current_a": 3.2}], max_drop_mv=60.0, max_temp_rise_c=30.0)
+        res8 = run_healing_loop(
+            m8_dir,
+            tmp / "mut8_out",
+            spec8,
+            lock=ConstraintLock(forbid_layer_change=True),
+            validate_v3_format=False,
+        )
+        drop8_b = res8.before.ir_drop.max_drop_mv
+        drop8_a = res8.after.ir_drop.max_drop_mv
+        drop8_pct = (drop8_b - drop8_a) / max(drop8_b, 1e-6) * 100.0
+        ok8 = (
+            drop8_pct >= 60.0
+            and res8.after.dfm.clearance_violations == 0
+            and any(s.operator == "push_shove_corridor" and s.status == "COMMITTED" for s in res8.timeline)
+        )
+        checks.append(
+            SelfTestCheck(
+                check_id="MUT_08",
+                category="MUTATION_PROOF",
+                name="变异注入 8：单层约束下 PNS 45° 推挤未锁定邻线并加宽功率干路",
+                passed=ok8,
+                measured=f"压降 {drop8_b:.1f} → {drop8_a:.1f} mV, clr={res8.after.dfm.clearance_violations}",
+                expected="触发 push_shove_corridor、压降降幅 ≥ 60% 且 0 碰撞",
+                residual=f"-{drop8_pct:.1f}%",
+            )
+        )
 
     return checks
 

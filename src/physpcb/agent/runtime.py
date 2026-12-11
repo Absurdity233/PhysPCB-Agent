@@ -38,14 +38,17 @@ from physpcb.operators import (
     op_fix_silkscreen_and_dfm,
     op_force_widen_probe,
     op_local_astar_reroute,
+    op_push_shove_corridor,
     op_relocate_decoupling_cap,
     op_tune_impedance_width,
     op_widen_trace_in_corridor,
 )
+from physpcb.physics.crosstalk_si import CrosstalkSiReport, analyze_crosstalk_si
 from physpcb.physics.dfm_geom import DfmReport, analyze_dfm_geometry
 from physpcb.physics.impedance import ImpedanceReport, analyze_controlled_impedance
 from physpcb.physics.ir_drop import IrDropReport, ipc_min_width_mil, solve_ir_drop
 from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_return
+from physpcb.physics.pdn_peec import PdnImpedanceReport, analyze_pdn_peec
 from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d
 from physpcb.schematic import SchematicInferenceReport, infer_power_loads_from_project
 from physpcb.tx_engine import HardwareTransactionManager, sha256_file
@@ -59,7 +62,8 @@ Given deterministic physics metrics, prioritized findings, constraint locks, and
 Available operators (prefer low-perturbation Tier 1 before Tier 2/3):
 - "force_widen_probe": {"track_ids": [...], "target_width_mil": float}  (use ONLY if demonstrate_rollback_probe=true and no rollback yet)
 - "widen_trace_in_corridor": {"track_ids": [...], "target_width_mil": float}
-- "add_parallel_layer_shunt": {"track_ids": [...], "shunt_width_mil": float, "vias_per_end": int}  (use when single-layer widening rolled back or cannot meet drop/thermal limits)
+- "push_shove_corridor": {"target_track_id": str, "required_width_mil": float|null, "min_edge_gap_mil": float, "blocker_track_ids": [...]}  (Tier 1.5 KiCad PNS-style 45° local shove: shoves unlocked neighbor trace(s) to clear single-layer power widening corridor, or separates parallel crosstalk/HV traces to >= 3H / IPC-2221B gap)
+- "add_parallel_layer_shunt": {"track_ids": [...], "shunt_width_mil": float, "vias_per_end": int}  (use when single-layer widening/shove rolled back or neighbors are locked)
 - "add_via_array": {"net_name": str, "anchor_xy": [x, y], "count": int}
 - "bridge_pour_neck": {"net_name": str, "hotspot_xy": [x, y], "bridge_width_mil": float, "span_mil": float}  (use for 2D POUR_CURRENT_CROWDING to span an opposite-layer wide copper strap across a pour slot/neck)
 - "tune_impedance_width": {"net_name": str, "target_width_mil": float}  (net_name like "USB_DM/USB_DP" auto-selects all unlocked tracks in that pair)
@@ -87,6 +91,8 @@ class FullAnalysisSnapshot:
     impedance: ImpedanceReport
     pour_fdm: Optional[PourFdmResult] = None
     schematic_info: Optional[SchematicInferenceReport] = None
+    crosstalk: Optional[CrosstalkSiReport] = None
+    pdn: Optional[PdnImpedanceReport] = None
     all_findings: List[PhysicsFinding] = field(default_factory=list)
 
     def summary_metrics(self) -> Dict[str, float]:
@@ -100,6 +106,8 @@ class FullAnalysisSnapshot:
             "split_crossings": float(self.loop_return.split_crossing_count),
             "impedance_max_err_pct": round(max_imp_err, 2),
             "impedance_violations": float(len(self.impedance.findings)),
+            "worst_next_db": self.crosstalk.worst_next_db if self.crosstalk else -99.0,
+            "pdn_max_z_mohm": round(self.pdn.max_z_in_band_ohm * 1000.0, 2) if self.pdn else 0.0,
             "dfm_violations": float(self.dfm.total_violations),
             "clearance_violations": float(self.dfm.clearance_violations),
             "silk_violations": float(self.dfm.silk_on_pad_violations),
@@ -138,6 +146,8 @@ def analyze_project(
     pour_source_xy: Optional[tuple[float, float]] = None,
     pour_loads: Optional[List[Dict[str, Any]]] = None,
     include_schematic: bool = False,
+    include_crosstalk: bool = False,
+    include_pdn: bool = False,
 ) -> FullAnalysisSnapshot:
     ir = solve_ir_drop(project, power_spec, lock=lock)
     lr = analyze_loop_and_return(project)
@@ -168,8 +178,27 @@ def analyze_project(
         )
 
     sch_info = infer_power_loads_from_project(project, nominal_voltage_v=power_spec.nominal_voltage_v) if include_schematic else None
+    xtalk = analyze_crosstalk_si(project, stackup_code=stackup_code) if include_crosstalk else None
+    pdn = (
+        analyze_pdn_peec(
+            project,
+            net_name=power_spec.net_name,
+            nominal_voltage_v=power_spec.nominal_voltage_v,
+            transient_current_a=max(ir.total_load_a * 0.5, 0.5),
+        )
+        if include_pdn
+        else None
+    )
 
-    all_f = list(ir.findings) + (list(p_fdm.findings) if p_fdm else []) + list(lr.findings) + list(imp.findings) + list(dfm.findings)
+    all_f = (
+        list(ir.findings)
+        + (list(p_fdm.findings) if p_fdm else [])
+        + list(lr.findings)
+        + list(imp.findings)
+        + (list(xtalk.findings) if xtalk else [])
+        + (list(pdn.findings) if pdn else [])
+        + list(dfm.findings)
+    )
     return FullAnalysisSnapshot(
         ir_drop=ir,
         loop_return=lr,
@@ -177,6 +206,8 @@ def analyze_project(
         impedance=imp,
         pour_fdm=p_fdm,
         schematic_info=sch_info,
+        crosstalk=xtalk,
+        pdn=pdn,
         all_findings=all_f,
     )
 
@@ -225,6 +256,34 @@ def _deterministic_choose_next(
                     "rationale": f"检测到异网间距冲突（{cf.title}），调用 45° 局部 A* 避障微布线器重布 {tid}。",
                 }
 
+    # 1.5. High-voltage creepage (IPC-2221B) or parallel crosstalk -> KiCad PNS 45-deg push-and-shove separation
+    sep_findings = [
+        f for f in snap.all_findings
+        if f.code in ("HV_CREEPAGE_VIOLATION", "CROSSTALK_EXCEEDED") and len(f.target_ids) >= 2
+    ]
+    for sf in sep_findings:
+        t0_id, t1_id = sf.target_ids[0], sf.target_ids[1]
+        if t0_id in project.tracks and t1_id in project.tracks:
+            # Prefer shoving whichever track is unlocked
+            tr0, tr1 = project.tracks[t0_id], project.tracks[t1_id]
+            target_id, victim_id = (t0_id, t1_id) if not tr1.locked else ((t1_id, t0_id) if not tr0.locked else ("", ""))
+            if victim_id:
+                skey = f"shove_sep:{victim_id}"
+                if skey not in tried_ops:
+                    req_gap = max(20.0, float(sf.limit_value) + 1.0) if sf.code == "HV_CREEPAGE_VIOLATION" else 21.0
+                    return {
+                        "diagnostics_summary": f"检出 {sf.code}：{sf.title}",
+                        "alternatives_considered": ["Tier 1.5 PNS 45° 局部推挤拉大平行间距", "45° A* 绕避重布"],
+                        "operator": "push_shove_corridor",
+                        "params": {
+                            "target_track_id": target_id,
+                            "required_width_mil": None,
+                            "min_edge_gap_mil": req_gap,
+                            "blocker_track_ids": [victim_id],
+                        },
+                        "rationale": f"检测到 {sf.title}，采用 KiCad PNS 风格 45° 局部推挤将 {victim_id} 推离至 {req_gap:.1f} mil 安全间距。",
+                    }
+
     # 2. Address IR-Drop / thermal hotspots (per-track dedup enables multi-segment power bus healing)
     ir_findings = [f for f in snap.ir_drop.findings if f.code in ("IR_DROP_EXCEEDED", "TRACE_THERMAL_HOTSPOT")]
     if ir_findings:
@@ -255,10 +314,20 @@ def _deterministic_choose_next(
         if widen_tids and not lock.forbid_trace_widening:
             return {
                 "diagnostics_summary": f"电源网 {power_spec.net_name} 存在 {len(widen_tids)} 段待加宽瓶颈走线",
-                "alternatives_considered": ["Tier 1 安全走廊加宽", "Tier 2 异层并联分流"],
+                "alternatives_considered": ["Tier 1 安全走廊加宽", "Tier 1.5 PNS 局部推挤", "Tier 2 异层并联分流"],
                 "operator": "widen_trace_in_corridor",
                 "params": {"track_ids": widen_tids, "target_width_mil": min(req_w, 60.0)},
                 "rationale": f"沿无碰撞安全走廊加宽主功率走线 {widen_tids} 至 {min(req_w, 60.0):.1f} mil。",
+            }
+        # Tier 1.5: If single-layer widening could not finish (e.g. single-layer board or unlocked neighbor), try PNS shove
+        shove_tids = [tid for tid in cand_tids if f"shove:{tid}" not in tried_ops]
+        if shove_tids and not lock.forbid_trace_widening and lock.forbid_layer_change:
+            return {
+                "diagnostics_summary": f"禁止换层且单层走廊受限，尝试 PNS 局部推挤让出 {shove_tids[0]} 加宽通道",
+                "alternatives_considered": ["Tier 1.5 PNS 45° 推挤未锁定邻线", "维持原状"],
+                "operator": "push_shove_corridor",
+                "params": {"target_track_id": shove_tids[0], "required_width_mil": min(req_w, 60.0), "min_edge_gap_mil": 7.0},
+                "rationale": f"受单层约束限制，采用 PNS 45° 局部推挤未锁定邻近信号线以在同层加宽 {shove_tids[0]}。",
             }
         shunt_tids = [tid for tid in cand_tids if f"shunt:{tid}" not in tried_ops][:4]
         if shunt_tids and not lock.forbid_layer_change:
@@ -422,6 +491,16 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
         return op_local_astar_reroute(
             tx,
             track_id=str(params.get("track_id", "")),
+        )
+    if op_name == "push_shove_corridor":
+        rw = params.get("required_width_mil")
+        bids = params.get("blocker_track_ids")
+        return op_push_shove_corridor(
+            tx,
+            target_track_id=str(params.get("target_track_id", "")),
+            required_width_mil=float(rw) if rw is not None else None,
+            min_edge_gap_mil=float(params.get("min_edge_gap_mil", 7.0)),
+            blocker_track_ids=list(bids) if bids else None,
         )
     if op_name == "fix_silkscreen_and_dfm":
         return op_fix_silkscreen_and_dfm(tx)
@@ -660,6 +739,12 @@ def run_healing_loop(
             tried_ops.append(f"via_array:{gx},{gy}")
         elif op_name == "bridge_pour_neck":
             tried_ops.append(f"bridge:{params.get('net_name', '')}")
+        elif op_name == "push_shove_corridor":
+            if params.get("required_width_mil") is not None:
+                tried_ops.append(f"shove:{params.get('target_track_id', '')}")
+            else:
+                for bid in params.get("blocker_track_ids") or []:
+                    tried_ops.append(f"shove_sep:{bid}")
         else:
             tried_ops.append(op_name)
 

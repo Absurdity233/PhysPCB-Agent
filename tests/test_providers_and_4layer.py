@@ -89,11 +89,17 @@ def test_3d_mechanical_keepout_interference_volume_and_mcp_9_tools() -> None:
     assert any(i.designator == "J1" for i in rep.interferences)
     assert any(f.code == "MECH_3D_HEIGHT_COLLISION" for f in rep.findings)
 
-    # Verify all 9 MCP tools are exposed and callable
+    # Verify all 11 MCP tools are exposed and callable
     tools_resp = handle_rpc({"jsonrpc": "2.0", "id": 10, "method": "tools/list"})
     names = {t["name"] for t in tools_resp["result"]["tools"]}
-    assert len(names) == 9
-    assert {"check_3d_clearance", "selftest_physics", "verify_certificate"} <= names
+    assert len(names) == 11
+    assert {
+        "check_3d_clearance",
+        "selftest_physics",
+        "verify_certificate",
+        "analyze_pdn_impedance",
+        "analyze_crosstalk_si",
+    } <= names
 
     mcp_3d = handle_rpc(
         {
@@ -314,3 +320,108 @@ def test_local_workbench_ui_api_and_batch_via_non_overlap() -> None:
 
     code_404, _ = dispatch_api("GET", "/api/does_not_exist", workspace_root=ROOT)
     assert code_404 == 404
+
+
+def test_v06_peec_pdn_crosstalk_transient_thermal_hv_creepage_and_pns_shove(tmp_path: Path) -> None:
+    """Verify all 4 v0.6.0 flagship physics & routing kernel upgrades + 2 new MCP tools."""
+    from physpcb.models import TrackModel
+    from physpcb.operators import op_push_shove_corridor
+    from physpcb.physics.crosstalk_si import (
+        analyze_crosstalk_si,
+        compute_crosstalk_pair,
+        insertion_loss_db_per_inch,
+        skin_depth_um,
+    )
+    from physpcb.physics.dfm_geom import analyze_dfm_geometry, ipc2221_min_clearance_mil
+    from physpcb.physics.impedance import JLCPCB_STACKUPS
+    from physpcb.physics.pdn_peec import analyze_pdn_peec, grover_trace_inductance_nh, via_barrel_inductance_nh
+    from physpcb.physics.pour_fdm import solve_pour_transient_thermal
+    from physpcb.tx_engine import HardwareTransactionManager, make_line_payload
+
+    # 1. FastHenry2-inspired PEEC inductance & real 4-layer board PDN Bode sweep
+    assert 12.0 <= grover_trace_inductance_nh(500.0, 10.0, 1.378) <= 13.5
+    assert 0.8 <= via_barrel_inductance_nh(1.6, 12.0) <= 1.5
+    proj_4l = parse_epcb2(BOARD_4L)
+    pdn = analyze_pdn_peec(proj_4l, net_name="5V", nominal_voltage_v=5.0, transient_current_a=2.0, ripple_pct=5.0)
+    assert len(pdn.decap_branches) >= 2
+    assert pdn.plane_cap_pf > 50.0
+    assert len(pdn.freq_hz) == 220 and "<svg" in pdn.bode_svg
+
+    # 2. Odd/Even-mode coupled crosstalk + skin depth (100% IACS Cu: 6.608 um @ 100MHz) + 1GHz FR-4 insertion loss
+    assert abs(skin_depth_um(1e8) - 6.608) < 0.05
+    s7628 = JLCPCB_STACKUPS["JLC04161H-7628"]
+    ac, ad, atot = insertion_loss_db_per_inch(1.0, 8.0, s7628)
+    assert ac > 0 and ad > 0 and abs(atot - (ac + ad)) < 1e-3
+    _, next_5, _, fext_5 = compute_crosstalk_pair(8.0, 5.0, 400.0, s7628)
+    _, next_25, _, _ = compute_crosstalk_pair(8.0, 25.0, 400.0, s7628)
+    assert next_5 > next_25 + 6.0 and fext_5 < 0.0
+
+    # 3. ElmerFEM-inspired 2D Crank-Nicolson implicit transient pulse thermal PDE
+    proj_c1 = parse_epcb2(ROOT / "cases" / "case1_power_pour_neck" / "project")
+    tr_short = solve_pour_transient_thermal(
+        proj_c1,
+        net_name="PWR_PLANE",
+        source_xy=(150.0, 860.0),
+        loads=[{"xy": (1040.0, 860.0), "current_a": 10.0}],
+        pulse_duration_ms=50.0,
+        n_steps=16,
+    )
+    assert tr_short is not None
+    assert 0.0 < tr_short.peak_pulse_dt_c < tr_short.steady_state_dt_c
+    assert tr_short.peak_dt_curve_c[-1] >= tr_short.peak_dt_curve_c[1] > 0.0
+    assert tr_short.thermal_time_constant_ms > 50.0
+
+    # 4. IPC-2221B high-voltage clearance domain spacing (48V -> >=10 mil, 220V -> >=50 mil)
+    req_48, v48 = ipc2221_min_clearance_mil("BUS_48V", "GND")
+    req_220, v220 = ipc2221_min_clearance_mil("AC_220V", "LOGIC_3V3")
+    assert v48 == 48.0 and req_48 == 10.0
+    assert v220 == 220.0 and req_220 == 50.0
+
+    proj_hv = parse_epcb2(ROOT / "tests" / "fixtures" / "official_example")
+    proj_hv.tracks["hv_t1"] = TrackModel(line_id="hv_t1", ticket=1, net_name="BUS_48V", layer_id=1, start_x=200, start_y=850, end_x=600, end_y=850, width=12.0)
+    proj_hv.tracks["hv_t2"] = TrackModel(line_id="hv_t2", ticket=2, net_name="SIGNAL_A", layer_id=1, start_x=200, start_y=868, end_x=600, end_y=868, width=8.0)
+    # Center sep 18 mil, half-widths 6+4=10 => edge gap 8 mil (>=5 mil normal, <10 mil 48V IPC-2221B!)
+    dfm_hv = analyze_dfm_geometry(proj_hv)
+    assert any(f.code == "HV_CREEPAGE_VIOLATION" for f in dfm_hv.findings)
+
+    # 5. KiCad PNS-style 45-deg push-and-shove preserves endpoints & resolves crosstalk cleanly
+    tx = HardwareTransactionManager.create_sandbox(ROOT / "tests" / "fixtures" / "official_example", tmp_path / "pns_test")
+    tx.append_records(
+        [
+            ("LINE", "pns_a", make_line_payload(net_name="CLK_HS", layer_id=1, start_x=700, start_y=850, end_x=1100, end_y=850, width=8.0)),
+            ("LINE", "pns_b", make_line_payload(net_name="DATA_HS", layer_id=1, start_x=700, start_y=863, end_x=1100, end_y=863, width=8.0)),
+        ]
+    )
+    out_shove = op_push_shove_corridor(tx, target_track_id="pns_a", required_width_mil=None, min_edge_gap_mil=22.0, blocker_track_ids=["pns_b"])
+    assert out_shove.ok
+    new_ids = out_shove.details["shoved_tracks"]["pns_b"]["new_track_ids"]
+    assert len(new_ids) == 3
+    # Verify exact start and end coordinates preserved (zero netlist breakage!)
+    first_seg = tx.project.tracks[new_ids[0]]
+    last_seg = tx.project.tracks[new_ids[-1]]
+    assert (first_seg.start_x, first_seg.start_y) == (700.0, 863.0)
+    assert (last_seg.end_x, last_seg.end_y) == (1100.0, 863.0)
+    assert len(analyze_crosstalk_si(tx.project).findings) == 0
+
+    # 6. Verify 2 new MCP tools over JSON-RPC
+    mcp_pdn = handle_rpc(
+        {
+            "jsonrpc": "2.0",
+            "id": 21,
+            "method": "tools/call",
+            "params": {"name": "analyze_pdn_impedance", "arguments": {"project_path": str(BOARD_4L), "net_name": "5V"}},
+        }
+    )
+    pdn_json = json.loads(mcp_pdn["result"]["content"][0]["text"])
+    assert pdn_json["decap_count"] >= 2 and pdn_json["bode_svg_len"] > 500
+
+    mcp_xt = handle_rpc(
+        {
+            "jsonrpc": "2.0",
+            "id": 22,
+            "method": "tools/call",
+            "params": {"name": "analyze_crosstalk_si", "arguments": {"project_path": str(BOARD_4L)}},
+        }
+    )
+    xt_json = json.loads(mcp_xt["result"]["content"][0]["text"])
+    assert xt_json["skin_depth_100mhz_um"] > 6.0 and xt_json["loss_1ghz_db_per_inch"] > 0.0

@@ -29,6 +29,10 @@ from physpcb.physics.ir_drop import OZ_TO_M, RHO_CU_20C, _color_for_ratio, track
 
 K_CU_W_MK = 385.0  # Thermal conductivity of copper [W/(m*K)]
 H_CONV_W_M2K = 14.0  # Natural convection + radiation heat transfer coeff per face [W/(m^2*K)]
+RHO_CU_KG_M3 = 8960.0  # Copper density [kg/m^3]
+CP_CU_J_KGK = 385.0  # Copper specific heat [J/(kg*K)]
+RHO_FR4_KG_M3 = 1850.0
+CP_FR4_J_KGK = 1150.0
 MIL_TO_M = 2.54e-5
 
 
@@ -482,4 +486,160 @@ def solve_pour_fdm_2d(
         hotspot_xy_mil=hotspot_xy,
         findings=findings,
         field_svg=svg,
+    )
+
+
+@dataclass
+class TransientThermalResult:
+    net_name: str
+    pulse_duration_ms: float
+    pulse_current_a: float
+    time_ms: List[float]
+    peak_dt_curve_c: List[float]
+    peak_pulse_dt_c: float
+    steady_state_dt_c: float
+    thermal_time_constant_ms: float
+
+
+def solve_pour_transient_thermal(
+    project: PcbProjectModel,
+    *,
+    net_name: str,
+    source_xy: Tuple[float, float],
+    loads: List[Dict[str, Any]],
+    pulse_duration_ms: float = 200.0,
+    n_steps: int = 20,
+    copper_oz: Optional[float] = None,
+    layer_id: Optional[int] = None,
+    target_grid_cells: int = 900,
+) -> Optional[TransientThermalResult]:
+    """ElmerFEM-inspired 2D Crank-Nicolson implicit transient pulse thermal PDE solver.
+
+    Solves: (C_th / dt + 0.5 * K) * T^{n+1} = (C_th / dt - 0.5 * K) * T^n + Q_pulse
+    for motor-stall / inrush current pulses where steady-state IPC-2152 over/under-estimates peak dT.
+    """
+    from scipy.sparse import diags
+    from scipy.sparse.linalg import splu
+
+    copper_geom, _ = _build_pour_geometry(project, net_name, layer_id=layer_id)
+    if copper_geom is None:
+        return None
+    oz = copper_oz or project.copper_oz or 1.0
+    thick_m = oz * OZ_TO_M
+    r_sheet = RHO_CU_20C / thick_m
+    g_sheet = 1.0 / r_sheet
+
+    minx, miny, maxx, maxy = copper_geom.bounds
+    span_x, span_y = max(maxx - minx, 20.0), max(maxy - miny, 20.0)
+    step = round(max(10.0, min(40.0, math.sqrt((span_x * span_y) / max(target_grid_cells, 200)))), 1)
+    xs = np.arange(minx + step / 2.0, maxx, step)
+    ys = np.arange(miny + step / 2.0, maxy, step)
+    nx, ny = len(xs), len(ys)
+    if nx < 2 or ny < 2:
+        return None
+
+    xx, yy = np.meshgrid(xs, ys)
+    cell_mask = np.asarray(shapely_contains_xy(copper_geom, xx, yy), dtype=bool)
+    cell_id = np.full((ny, nx), -1, dtype=int)
+    active_coords: List[Tuple[int, int, float, float]] = []
+    ys_idx, xs_idx = np.nonzero(cell_mask)
+    for idx, (iy_np, ix_np) in enumerate(zip(ys_idx, xs_idx)):
+        iy, ix = int(iy_np), int(ix_np)
+        cell_id[iy, ix] = idx
+        active_coords.append((iy, ix, float(xs[ix]), float(ys[iy])))
+    n_active = len(active_coords)
+    if n_active < 4:
+        return None
+
+    def cells_within(xy: Tuple[float, float], r_mil: float = 42.0) -> List[int]:
+        px, py = xy
+        r2 = r_mil * r_mil
+        hits = [i for i, (_, _, cx, cy) in enumerate(active_coords) if (cx - px) ** 2 + (cy - py) ** 2 <= r2]
+        if hits:
+            return hits
+        best = min(range(n_active), key=lambda i: (active_coords[i][2] - px) ** 2 + (active_coords[i][3] - py) ** 2)
+        return [best]
+
+    G = lil_matrix((n_active, n_active), dtype=float)
+    I_vec = np.zeros(n_active, dtype=float)
+    for i, (iy, ix, _, _) in enumerate(active_coords):
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            ny_i, nx_i = iy + dy, ix + dx
+            if 0 <= ny_i < ny and 0 <= nx_i < nx:
+                j = int(cell_id[ny_i, nx_i])
+                if j >= 0:
+                    G[i, i] += g_sheet
+                    G[i, j] -= g_sheet
+        G[i, i] += 1e-10
+
+    src_cells = set(cells_within(source_xy))
+    total_i = 0.0
+    for ld in loads:
+        lxy = ld.get("xy")
+        curr = float(ld.get("current_a", 0.0))
+        if lxy is None or curr <= 0:
+            continue
+        total_i += curr
+        lc = [c for c in cells_within((float(lxy[0]), float(lxy[1]))) if c not in src_cells]
+        for li in lc:
+            I_vec[li] -= curr / max(len(lc), 1)
+    for s_idx in src_cells:
+        G[s_idx, :] = 0.0
+        G[s_idx, s_idx] = 1.0
+        I_vec[s_idx] = 0.0
+    V = spsolve(G.tocsr(), I_vec)
+
+    # Assemble per-cell Joule heat Q [W] and spatial thermal conductance matrix K [W/K]
+    dx_m = step * MIL_TO_M
+    cell_area_m2 = dx_m * dx_m
+    q_vec = np.zeros(n_active, dtype=float)
+    K_mat = lil_matrix((n_active, n_active), dtype=float)
+    k_cond = K_CU_W_MK * thick_m
+    h_loss = 2.0 * H_CONV_W_M2K * cell_area_m2
+    for i, (iy, ix, _, _) in enumerate(active_coords):
+        vi = float(V[i])
+        K_mat[i, i] += h_loss
+        p_cell = 0.0
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            ny_i, nx_i = iy + dy, ix + dx
+            if 0 <= ny_i < ny and 0 <= nx_i < nx:
+                nb = int(cell_id[ny_i, nx_i])
+                if nb >= 0:
+                    dv = float(V[nb]) - vi
+                    p_cell += 0.5 * g_sheet * (dv * dv)
+                    K_mat[i, i] += k_cond
+                    K_mat[i, nb] -= k_cond
+        q_vec[i] = p_cell
+
+    K_csc = K_mat.tocsc()
+    dt_steady = float(np.max(spsolve(K_csc, q_vec)))
+
+    # Thermal capacitance per cell: copper layer + effective 0.15mm adjacent FR-4 boundary layer
+    c_cell_j_k = cell_area_m2 * (RHO_CU_KG_M3 * CP_CU_J_KGK * thick_m + RHO_FR4_KG_M3 * CP_FR4_J_KGK * 0.15e-3)
+    dt_s = max(pulse_duration_ms, 1.0) * 1e-3 / max(n_steps, 4)
+    c_over_dt = diags([c_cell_j_k / dt_s] * n_active, format="csc")
+    lhs = (c_over_dt + 0.5 * K_csc).tocsc()
+    rhs_mat = (c_over_dt - 0.5 * K_csc).tocsc()
+    solver = splu(lhs)
+
+    T = np.zeros(n_active, dtype=float)
+    times_ms: List[float] = [0.0]
+    curve_c: List[float] = [0.0]
+    for step_i in range(1, n_steps + 1):
+        rhs = rhs_mat.dot(T) + q_vec
+        T = solver.solve(rhs)
+        times_ms.append(round(step_i * dt_s * 1e3, 2))
+        curve_c.append(round(max(0.0, float(np.max(T))), 3))
+
+    # Effective lumped thermal time constant tau ~ C_cell / h_loss [ms]
+    tau_ms = round((c_cell_j_k / max(h_loss, 1e-9)) * 1e3, 1)
+    return TransientThermalResult(
+        net_name=net_name,
+        pulse_duration_ms=pulse_duration_ms,
+        pulse_current_a=round(total_i, 2),
+        time_ms=times_ms,
+        peak_dt_curve_c=curve_c,
+        peak_pulse_dt_c=round(max(curve_c), 3),
+        steady_state_dt_c=round(dt_steady, 3),
+        thermal_time_constant_ms=tau_ms,
     )

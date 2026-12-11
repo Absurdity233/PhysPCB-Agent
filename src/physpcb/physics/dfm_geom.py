@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Tuple
 
@@ -45,6 +46,36 @@ def silk_bbox(silk: SilkTextModel) -> Polygon:
 
 def track_polygon(tr: TrackModel) -> Polygon:
     return LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)]).buffer(tr.width / 2.0, cap_style=1)
+
+
+_HV_NET_RE = re.compile(r"(?:^|[_+-])(24|36|48|60|110|220|230|380|400)V\b|(?:^|_)(HV|AC_L|AC_N|MAINS|BUS_HV)", re.IGNORECASE)
+
+
+def ipc2221_min_clearance_mil(net_a: str, net_b: str, base_clearance_mil: float = 5.0) -> Tuple[float, float]:
+    """IPC-2221B Table 6-1 external coated electrical spacing [mil] by peak voltage domain."""
+    peak_v = 0.0
+    for net in (net_a, net_b):
+        if not net:
+            continue
+        m = _HV_NET_RE.search(net)
+        if m:
+            if m.group(1):
+                peak_v = max(peak_v, float(m.group(1)))
+            else:
+                peak_v = max(peak_v, 250.0)
+    if peak_v <= 15.0:
+        return base_clearance_mil, peak_v
+    if peak_v <= 30.0:
+        return max(base_clearance_mil, 6.0), peak_v
+    if peak_v <= 50.0:
+        return max(base_clearance_mil, 10.0), peak_v
+    if peak_v <= 100.0:
+        return max(base_clearance_mil, 16.0), peak_v
+    if peak_v <= 170.0:
+        return max(base_clearance_mil, 32.0), peak_v
+    if peak_v <= 250.0:
+        return max(base_clearance_mil, 50.0), peak_v
+    return max(base_clearance_mil, 100.0), peak_v
 
 
 def pad_polygon(x: float, y: float, w: float, h: float, angle_deg: float = 0.0) -> Polygon:
@@ -120,7 +151,8 @@ def analyze_dfm_geometry(
         seen_pairs = set()
         for i, (id_a, net_a, layer_a, geom_a, loc_a) in enumerate(copper_items):
             minx, miny, maxx, maxy = geom_a.bounds
-            query_box = box(minx - min_clearance_mil, miny - min_clearance_mil, maxx + min_clearance_mil, maxy + min_clearance_mil)
+            req_search = ipc2221_min_clearance_mil(net_a, "", min_clearance_mil)[0]
+            query_box = box(minx - req_search, miny - req_search, maxx + req_search, maxy + req_search)
             candidates = tree.query(query_box)
             for j in candidates:
                 j = int(j)
@@ -135,28 +167,34 @@ def analyze_dfm_geometry(
                 # Must share at least one copper layer
                 if layer_a != LAYER_MULTI and layer_b != LAYER_MULTI and layer_a != layer_b:
                     continue
+                req_clr_mil, hv_v = ipc2221_min_clearance_mil(net_a, net_b, min_clearance_mil)
                 dist_mil = geom_a.distance(geom_b)
-                if dist_mil < min_clearance_mil - 1e-3:
+                if dist_mil < req_clr_mil - 1e-3:
                     pair_key = tuple(sorted((id_a, id_b)))
                     if pair_key in seen_pairs:
                         continue
                     seen_pairs.add(pair_key)
                     clearance_cnt += 1
+                    is_hv = req_clr_mil > min_clearance_mil + 0.1
                     findings.append(
                         PhysicsFinding(
-                            finding_id=f"DFM_CLR_{clearance_cnt:03d}",
+                            finding_id=f"DFM_{'HV' if is_hv else 'CLR'}_{clearance_cnt:03d}",
                             engine="DFM_GEOM",
-                            severity="CRITICAL" if dist_mil < 0.5 else "HIGH",
-                            code="CLEARANCE_VIOLATION",
-                            title=f"异网间距违例：{net_a or id_a[:6]} 与 {net_b or id_b[:6]} 仅 {dist_mil:.1f}mil",
+                            severity="CRITICAL" if (dist_mil < 0.5 or is_hv) else "HIGH",
+                            code="HV_CREEPAGE_VIOLATION" if is_hv else "CLEARANCE_VIOLATION",
+                            title=(
+                                f"IPC-2221B 高压安规间距违例({hv_v:.0f}V)：{net_a or id_a[:6]} 与 {net_b or id_b[:6]} 仅 {dist_mil:.1f}mil < {req_clr_mil:.0f}mil"
+                                if is_hv
+                                else f"异网间距违例：{net_a or id_a[:6]} 与 {net_b or id_b[:6]} 仅 {dist_mil:.1f}mil"
+                            ),
                             net_name=net_a or net_b,
                             target_ids=[id_a, id_b],
                             location_mil=loc_a,
                             measured_value=round(dist_mil, 2),
-                            limit_value=min_clearance_mil,
+                            limit_value=req_clr_mil,
                             unit="mil",
-                            evidence=f"Distance={dist_mil:.2f}mil ({dist_mil*MIL_TO_MM:.3f}mm) < {min_clearance_mil:.1f}mil between {id_a} and {id_b}",
-                            recommended_ops=["local_astar_reroute"],
+                            evidence=f"Distance={dist_mil:.2f}mil ({dist_mil*MIL_TO_MM:.3f}mm) < {req_clr_mil:.1f}mil ({'IPC-2221B ' + str(int(hv_v)) + 'V' if is_hv else 'JLCPCB'}) between {id_a} and {id_b}",
+                            recommended_ops=["push_shove_corridor", "local_astar_reroute"],
                         )
                     )
 

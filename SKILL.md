@@ -20,14 +20,14 @@ or connectors.
 
 ## Capabilities
 
-1. **Deterministic 5-Engine Physics Audit**:
+1. **Deterministic 8-Engine Physics, EM & Thermal Audit**:
    - `physpcb inspect <project_dir>`: Parse V3 `.eprj3` (`.epcb2` + `.esch2`), stackup thickness, copper weight, and auditable schematic load current derivations.
-   - `physpcb analyze <project_dir> --net <NET> --load-a <AMPS> --stackup JLC04161H-7628`: Solve 2D IR-Drop, IPC-2152 temperature rise, 2D irregular pour FDM crowding, JLCPCB controlled impedance, decoupling loops, split-plane crossings, and Shapely DFM geometry.
+   - `physpcb analyze <project_dir> --net <NET> --load-a <AMPS> --stackup JLC04161H-7628`: Solve 2D/4-layer IR-Drop, IPC-2152 steady & Crank-Nicolson 2D transient pulse thermal PDE, 2.5D irregular pour FDM crowding, PEEC frequency-domain PDN anti-resonance impedance (10 kHz–500 MHz), odd/even-mode crosstalk (NEXT/FEXT) + skin/FR-4 loss, JLCPCB microstrip/stripline impedance, decoupling loops, IPC-2221B HV clearance, 3D keepout interference, and Shapely DFM geometry.
 2. **Transactional Closed-Loop Healing (`O(1)` Rollback)**:
    - `physpcb heal <project_dir> --out <out_dir> --net <NET> --load-a <AMPS> [--verify-cli]`:
-     Applies Tier 1–3 collision-free repair operators (corridor widening, via arrays, opposite-layer parallel shunt, 45° A* obstacle reroute, impedance width retuning, silkscreen/edge cleanup, decoupling cap relocation), validates via official `lceda-pro format validate` and `PCB_Drc.checkDetailed`, and emits an offline multi-view curtain HTML report.
-3. **MCP Server Mode (9 Tools)**:
-   - Run `physpcb mcp` to expose 9 JSON-RPC 2.0 tools (`inspect_project`, `analyze_physics`, `check_3d_clearance`, `heal_pcb`, `validate_format`, `selftest_physics`, `verify_certificate`, `provider_status`, `doctor_cli`) downstream of any schematic/PCB generator agent.
+     Applies Tier 1–3 collision-free repair operators (corridor widening, KiCad PNS-style 45° push-and-shove corridor/crosstalk separation, via arrays, opposite-layer parallel shunt, 2.5D pour neck bridging, 45° A* obstacle reroute, impedance width retuning, silkscreen/edge cleanup, decoupling cap relocation), validates via official `lceda-pro format validate` and `PCB_Drc.checkDetailed`, and emits an offline multi-view curtain HTML report.
+3. **MCP Server Mode (11 Tools)**:
+   - Run `physpcb mcp` to expose 11 JSON-RPC 2.0 tools (`inspect_project`, `analyze_physics`, `analyze_pdn_impedance`, `analyze_crosstalk_si`, `check_3d_clearance`, `heal_pcb`, `validate_format`, `selftest_physics`, `verify_certificate`, `provider_status`, `doctor_cli`) downstream of any schematic/PCB generator agent.
 4. **Cross-Vendor Benchmark**:
    - `physpcb eval --cases cases --providers <vendor1,vendor2>`: Reproduce `evals/MODEL_MATRIX.md` across 14 built-in global, domestic, and local Ollama vendors using environment-only API keys.
 

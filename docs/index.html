@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PhysPCB-Agent（铜场智修）v0.5.0 · 多物理场 PCB 自愈交互展台</title>
+<title>PhysPCB-Agent（铜场智修）v0.6.0 · 多物理场 PCB 自愈交互展台</title>
 <style>
   :root {
     --bg:#050a14; --surface:#0c1425; --surface2:#111c33; --border:#1f2e4d;
@@ -74,12 +74,12 @@
 <body>
 <div class="topbar">
   <div class="topbar-in">
-    <div class="brand">⚡ PhysPCB-Agent（铜场智修）<code>v0.5.0</code></div>
+    <div class="brand">⚡ PhysPCB-Agent（铜场智修）<code>v0.6.0</code></div>
     <div class="nav">
-      <a href="#visual">三合一实拍卷帘</a>
+      <a href="#visual">四视图物理展柜</a>
       <a href="#calc">实时物理试算</a>
       <a href="#deepseek">DeepSeek 推理链</a>
-      <a href="#selftest">12/12 自证</a>
+      <a href="#selftest">16/16 自证</a>
       <a href="#bench">5 案基准</a>
       <a href="#community">3 块社区实板</a>
       <a href="#verify">60 秒验真</a>
@@ -90,39 +90,40 @@
 <div class="wrap">
   <div class="hero">
     <h1>PhysPCB-Agent（铜场智修）· 物理场感知 PCB 原地自愈引擎</h1>
-    <p>面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的 <strong>2.5D 多物理场真源求解 + V3 增量内存折叠 Append-Only 事务回滚 + 官方重铺铜与 DRC 闭环签核 Agent</strong>。五位一体交付：CLI · 9 工具 MCP · <code>SKILL.md</code> · 本地中文工作台 (<code>physpcb ui</code>) · 在线交互展台。</p>
+    <p>面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的 <strong>八大纯 Python 物理/电磁/热/推挤内核 + V3 增量内存折叠 Append-Only 事务回滚 + 官方重铺铜与 DRC 闭环签核 Agent</strong>。五位一体交付：CLI · 11 工具 MCP · <code>SKILL.md</code> · 本地中文工作台 (<code>physpcb ui</code>) · 在线交互展台。</p>
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
       <span class="pill green">真实开源四口 USB Hub 实机 8 大类 DRC = 0</span>
       <span class="pill green">DeepSeek (deepseek-chat) 云端 5 / 5 全通</span>
-      <span class="pill">12 / 12 解析解与变异自证</span>
-      <span class="pill">9 工具 MCP + physpcb ui 工作台</span>
+      <span class="pill">16 / 16 解析解与变异自证</span>
+      <span class="pill">11 工具 MCP + PNS 45° 推挤 + PEEC PDN</span>
       <span class="pill"><a href="https://github.com/Absurdity233/PhysPCB-Agent" target="_blank">GitHub 开源仓库 ↗</a></span>
     </div>
   </div>
 
   <div class="kpi-grid">
-    <div class="kpi"><div class="k">解析解 + 6 类变异自证</div><div class="v">12 / 12 PASS</div><div class="s">含 6 层内层带状线 + 2.5D FDM 跨桥</div></div>
+    <div class="kpi"><div class="k">解析解 + 8 类变异自证</div><div class="v">16 / 16 PASS</div><div class="s">PEEC PDN · 串扰 · 带状线 · PNS 推挤</div></div>
     <div class="kpi"><div class="k">开源 USB Hub 实机温升</div><div class="v">+86.8 → +14.1°C</div><div class="s">降幅 -83.8% · 官方 8 类 DRC = 0</div></div>
     <div class="kpi"><div class="k">2.5D 覆铜缩颈跨桥自愈</div><div class="v">200.5 → 84.2</div><div class="s">峰值电流密度 A/mm² (-58.0%)</div></div>
     <div class="kpi"><div class="k">DeepSeek 真实云端跑分</div><div class="v">5 / 5 PASS</div><div class="s">30 步中文推理链 · case1 19.4mV</div></div>
-    <div class="kpi"><div class="k">PhysPCB-Bench 5 案回归</div><div class="v">5 / 5 (24.175s)</div><div class="s">含官方 5MB / 295 器件 4 层实板</div></div>
-    <div class="kpi"><div class="k">源码 / 测试 / 社区板</div><div class="v">8569 LOC / 19 Tests</div><div class="s">3 块第三方真实开源板全闭环</div></div>
+    <div class="kpi"><div class="k">PhysPCB-Bench 5 案回归</div><div class="v">5 / 5 (22.254s)</div><div class="s">含官方 5MB / 295 器件 4 层实板</div></div>
+    <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">10042 LOC / 11 MCP</div><div class="s">20 项测试 · 3 块真实社区开源板</div></div>
   </div>
 
   <div class="flow">
     <div class="flow-step"><b>① V3 增量解析 &amp; 锁区</b>读取 <code>.eprj3</code>/<code>.epcb2</code>/<code>.esch2</code>，锁定定位孔与关键接插件（0.00 mm）</div>
-    <div class="flow-step"><b>② 六大确定性物理引擎</b>节点导纳 IR-Drop · 2.5D FDM · 微带/带状线阻抗 · 多层参考地 · 3D 干涉</div>
-    <div class="flow-step"><b>③ LLM 三阶段规划与算子</b>根因诊断 → 权衡方案 → 走廊加宽/异层分流/覆铜跨桥/45° A*/阻抗调宽</div>
-    <div class="flow-step"><b>④ $O(1)$ 回滚与官方 CLI 闭环</b>违例毫秒级字节截断反思换策 → 本机重铺铜 + <code>checkDetailed</code> DRC 归零</div>
+    <div class="flow-step"><b>② 八大确定性物理内核</b>IR-Drop · 2.5D 稳/瞬态热 FDM · PEEC PDN · 奇偶模串扰 · 微带/带状线 · 3D 干涉 · HV DFM</div>
+    <div class="flow-step"><b>③ LLM 三阶段规划与算子</b>根因诊断 → 权衡方案 → 走廊加宽 / PNS 45° 推挤 / 异层分流 / 覆铜跨桥 / 45° A*</div>
+    <div class="flow-step"><b>④ <i>O</i>(1) 回滚与官方 CLI 闭环</b>违例毫秒级字节截断反思换策 → 本机重铺铜 + <code>checkDetailed</code> DRC 归零</div>
     <div class="flow-step"><b>⑤ 防篡改签核证书</b>输出 <code>signoff-certificate.json</code> + 三视图卷帘报告 + <code>verify-cert</code> 独立验真</div>
   </div>
 
-  <h2 id="visual">一、 三合一高清前后交互卷帘展柜（点击切换场景 · 拖动滑块对比）</h2>
+  <h2 id="visual">一、 四视图多物理场实拍与频域展柜（点击切换场景 · 拖动滑块对比）</h2>
   <div class="tabs">
-    <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 实拍 1：第三方开源 SL2.1A 四口 USB Hub（官方 4.1.128 重铺铜 0 DRC）</button>
-    <button class="tab-btn" id="tabBtnJlc" onclick="switchCurtainTab('jlc')">🛡️ 实拍 2：窄走廊碰撞回滚自愈（官方 4.1.128 DRC 1→0）</button>
-    <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 物理场 3：2.5D Hybrid Nodal-FDM 覆铜缩颈跨桥 PDE（-58.0%）</button>
+    <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 实拍 1：第三方开源四口 USB Hub（官方 4.1.128 0 DRC）</button>
+    <button class="tab-btn" id="tabBtnJlc" onclick="switchCurtainTab('jlc')">🛡️ 实拍 2：窄走廊碰撞回滚自愈（DRC 1→0）</button>
+    <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 物理场 3：2.5D 覆铜跨桥 FDM（-58.0%）</button>
+    <button class="tab-btn" id="tabBtnPdn" onclick="switchCurtainTab('pdn')">⚡ 频域 EM 4：官方 4 层板 PEEC PDN Bode 谱</button>
   </div>
 
   <div class="panel" id="tabPanelHub">
@@ -180,6 +181,17 @@
     </div>
   </div>
 
+  <div class="panel" id="tabPanelPdn" style="display:none;">
+    <div style="border-radius:12px;overflow:hidden;border:1px solid #334155;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" style="width:100%;height:auto;background:#0f172a;border-radius:10px;font-family:system-ui,sans-serif;"><text x="18" y="24" fill="#f8fafc" font-size="13.5" font-weight="600">PDN PEEC Frequency-Domain Impedance Z(f) (5V) | Target Z = 125.0 mΩ</text><line x1="58.0" y1="38" x2="58.0" y2="278" stroke="#1e293b" stroke-width="1"/><text x="48.0" y="294" fill="#94a3b8" font-size="10">10kHz</text><line x1="193.8" y1="38" x2="193.8" y2="278" stroke="#1e293b" stroke-width="1"/><text x="183.8" y="294" fill="#94a3b8" font-size="10">100kHz</text><line x1="329.5" y1="38" x2="329.5" y2="278" stroke="#1e293b" stroke-width="1"/><text x="319.5" y="294" fill="#94a3b8" font-size="10">1MHz</text><line x1="465.3" y1="38" x2="465.3" y2="278" stroke="#1e293b" stroke-width="1"/><text x="455.3" y="294" fill="#94a3b8" font-size="10">10MHz</text><line x1="601.1" y1="38" x2="601.1" y2="278" stroke="#1e293b" stroke-width="1"/><text x="591.1" y="294" fill="#94a3b8" font-size="10">100MHz</text><line x1="58" y1="278.0" x2="696" y2="278.0" stroke="#1e293b" stroke-width="1"/><text x="8" y="281.0" fill="#94a3b8" font-size="10">1mΩ</text><line x1="58" y1="230.0" x2="696" y2="230.0" stroke="#1e293b" stroke-width="1"/><text x="8" y="233.0" fill="#94a3b8" font-size="10">10mΩ</text><line x1="58" y1="182.0" x2="696" y2="182.0" stroke="#1e293b" stroke-width="1"/><text x="8" y="185.0" fill="#94a3b8" font-size="10">100mΩ</text><line x1="58" y1="134.0" x2="696" y2="134.0" stroke="#1e293b" stroke-width="1"/><text x="8" y="137.0" fill="#94a3b8" font-size="10">1Ω</text><line x1="58" y1="86.0" x2="696" y2="86.0" stroke="#1e293b" stroke-width="1"/><text x="8" y="89.0" fill="#94a3b8" font-size="10">10Ω</text><line x1="58" y1="38.0" x2="696" y2="38.0" stroke="#1e293b" stroke-width="1"/><text x="8" y="41.0" fill="#94a3b8" font-size="10">100Ω</text><line x1="58" y1="177.3" x2="696" y2="177.3" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6,4"/><text x="578" y="172.3" fill="#fbbf24" font-size="10.5">Z_target = 125 mΩ</text><polyline points="58.0,212.5 60.9,211.8 63.8,211.1 66.7,210.3 69.7,209.5 72.6,208.6 75.5,207.7 78.4,206.7 81.3,205.7 84.2,204.6 87.1,203.4 90.0,202.2 93.0,200.9 95.9,199.6 98.8,198.1 101.7,196.6 104.6,194.9 107.5,193.1 110.4,191.2 113.4,189.1 116.3,186.8 119.2,184.3 122.1,181.6 125.0,178.6 127.9,175.3 130.8,172.1 133.7,169.2 136.7,167.6 139.6,168.0 142.5,170.2 145.4,173.5 148.3,177.0 151.2,180.4 154.1,183.5 157.1,186.5 160.0,189.2 162.9,191.7 165.8,194.0 168.7,196.2 171.6,198.3 174.5,200.2 177.4,202.1 180.4,204.0 183.3,205.8 186.2,207.5 189.1,209.2 192.0,211.0 194.9,212.6 197.8,214.3 200.7,216.1 203.7,217.8 206.6,219.5 209.5,221.3 212.4,223.2 215.3,225.1 218.2,227.1 221.1,229.2 224.1,231.3 227.0,233.6 229.9,236.0 232.8,238.4 235.7,240.7 238.6,242.6 241.5,244.0 244.4,244.5 247.4,244.1 250.3,243.1 253.2,241.9 256.1,240.8 259.0,240.0 261.9,239.3 264.8,238.5 267.8,237.5 270.7,236.2 273.6,234.6 276.5,232.9 279.4,231.1 282.3,229.4 285.2,227.6 288.1,225.9 291.1,224.3 294.0,222.7 296.9,221.1 299.8,219.6 302.7,218.1 305.6,216.6 308.5,215.2 311.5,213.8 314.4,212.5 317.3,211.1 320.2,209.8 323.1,208.4 326.0,207.1 328.9,205.8 331.8,204.5 334.8,203.1 337.7,201.8 340.6,200.5 343.5,199.1 346.4,197.7 349.3,196.3 352.2,194.8 355.2,193.3 358.1,191.8 361.0,190.1 363.9,188.4 366.8,186.6 369.7,184.6 372.6,182.5 375.5,180.1 378.5,177.4 381.4,174.3 384.3,170.4 387.2,165.4 390.1,158.7 393.0,149.4 395.9,147.5 398.8,161.2 401.8,174.7 404.7,187.6 407.6,201.1 410.5,202.2 413.4,188.7 416.3,175.8 419.2,172.2 422.2,183.2 425.1,196.2 428.0,205.3 430.9,201.6 433.8,192.6 436.7,184.7 439.6,183.2 442.5,191.2 445.5,201.4 448.4,206.6 451.3,204.8 454.2,200.7 457.1,196.9 460.0,193.6 462.9,190.8 465.9,188.4 468.8,186.2 471.7,184.2 474.6,182.3 477.5,180.6 480.4,179.0 483.3,177.5 486.2,176.0 489.2,174.6 492.1,173.2 495.0,171.8 497.9,170.5 500.8,169.2 503.7,168.0 506.6,166.7 509.6,165.5 512.5,164.2 515.4,163.0 518.3,161.8 521.2,160.6 524.1,159.4 527.0,158.2 529.9,156.9 532.9,155.7 535.8,154.5 538.7,153.2 541.6,152.0 544.5,150.7 547.4,149.4 550.3,148.1 553.3,146.8 556.2,145.4 559.1,144.0 562.0,142.6 564.9,141.1 567.8,139.5 570.7,137.9 573.6,136.2 576.6,134.4 579.5,132.5 582.4,130.5 585.3,128.4 588.2,126.0 591.1,123.4 594.0,120.5 596.9,117.2 599.9,113.3 602.8,108.6 605.7,102.6 608.6,94.3 611.5,80.5 614.4,50.9 617.3,79.6 620.3,93.8 623.2,102.3 626.1,108.4 629.0,113.1 631.9,117.0 634.8,120.3 637.7,123.2 640.6,125.8 643.6,128.2 646.5,130.3 649.4,132.4 652.3,134.2 655.2,136.0 658.1,137.7 661.0,139.3 664.0,140.8 666.9,142.3 669.8,143.7 672.7,145.1 675.6,146.4 678.5,147.7 681.4,149.0 684.3,150.3 687.3,151.5 690.2,152.7 693.1,153.9 696.0,155.1" fill="none" stroke="#38bdf8" stroke-width="2.2"/><circle cx="395.9" cy="147.5" r="4.5" fill="#ef4444" stroke="#fff" stroke-width="1.2"/><text x="402.9" y="141.5" fill="#ef4444" font-size="10" font-weight="600">Peak 522mΩ @ 3.1MHz</text><circle cx="419.3" cy="172.2" r="4.5" fill="#ef4444" stroke="#fff" stroke-width="1.2"/><text x="426.3" y="166.2" fill="#ef4444" font-size="10" font-weight="600">Peak 160mΩ @ 4.6MHz</text><circle cx="439.6" cy="183.2" r="4.5" fill="#34d399" stroke="#fff" stroke-width="1.2"/><text x="446.6" y="177.2" fill="#34d399" font-size="10" font-weight="600">Peak 95mΩ @ 6.5MHz</text></svg></div>
+    <div class="caption-bar">
+      <span class="caption-chip">内核：<strong>FastHenry2 风格 PEEC 矩形走线自感 + 过孔柱电感 + 10kHz–500MHz RLC 扫频</strong></span>
+      <span class="caption-chip">测试实板：<strong>官方 5MB 4 层 295 器件实板 (`5V`)</strong></span>
+      <span class="caption-chip">识别去耦电容：<strong>6 颗</strong></span>
+      <span class="caption-chip">层间平面电容：<strong>933.6 pF</strong></span>
+      <span class="caption-chip">带内峰值阻抗：<strong>2697.3 mΩ @ 97.93 MHz</strong>（目标 125.0 mΩ）</span>
+    </div>
+  </div>
+
   <h2 id="calc">二、 在线零后端物理试算器（IPC-2152 载流 &amp; 嘉立创叠层受控阻抗）</h2>
   <div class="panel calc-grid">
     <div class="calc-inputs">
@@ -202,10 +214,10 @@
   <div class="tabs" id="traceTabs"></div>
   <div class="panel" id="traceView"></div>
 
-  <h2 id="selftest">四、 <code>physpcb selftest</code> 解析解精度自检 &amp; 6 类致命变异自证（12 / 12）</h2>
+  <h2 id="selftest">四、 <code>physpcb selftest</code> 解析解精度自检 &amp; 8 类致命变异自证（16 / 16）</h2>
   <table>
     <thead><tr><th>ID</th><th>类别</th><th>检验项目</th><th>实测结果</th><th>结论 / 残差</th></tr></thead>
-    <tbody><tr><td><code>ANA_01</code></td><td><span class='tag'>ANALYTICAL</span></td><td>1oz 铜箔方块电阻解析解校核 (L/W=100)</td><td>0.049257 Ω</td><td class='ok'>✅ PASS (0.0000%)</td></tr><tr><td><code>ANA_02</code></td><td><span class='tag'>ANALYTICAL</span></td><td>IPC-2152 载流温升正反解闭环 (4.0A / +25°C)</td><td>+25.000 °C (W=45.90 mil)</td><td class='ok'>✅ PASS (0.0000 °C)</td></tr><tr><td><code>ANA_03</code></td><td><span class='tag'>ANALYTICAL</span></td><td>2D 覆铜 FDM 拉普拉斯电势场量级自证 (800×200mil, 10A)</td><td>14.78 mV (1600 cells)</td><td class='ok'>✅ PASS (J_peak=90.5 A/mm²)</td></tr><tr><td><code>ANA_04</code></td><td><span class='tag'>ANALYTICAL</span></td><td>嘉立创 JLC04161H-3313 50Ω 单端阻抗正反解</td><td>49.99 Ω (W=6.46 mil)</td><td class='ok'>✅ PASS (-0.01 Ω)</td></tr><tr><td><code>ANA_05</code></td><td><span class='tag'>ANALYTICAL</span></td><td>嘉立创 JLC04161H-7628 固定中心距 USB 90Ω 差分自洽解</td><td>90.00 Ω (W=9.76, S=6.24 mil)</td><td class='ok'>✅ PASS (+0.00 Ω)</td></tr><tr><td><code>ANA_06</code></td><td><span class='tag'>ANALYTICAL</span></td><td>嘉立创 6 层板 JLC06161H-3313 内层带状线 50Ω 正反解</td><td>50.00 Ω (W=6.48 mil, b=0.42mm)</td><td class='ok'>✅ PASS (+0.00 Ω)</td></tr><tr><td><code>MUT_01</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 1：8mil 细电源干路（3.0A 压降/过热）检出与自愈</td><td>检出=True, 320.6→41.8 mV</td><td class='ok'>✅ PASS (-87.0%)</td></tr><tr><td><code>MUT_02</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 2：USB 4mil 严重失配差分对检出与自洽调宽</td><td>偏差 60.4% → 0.0%</td><td class='ok'>✅ PASS (clearance=0)</td></tr><tr><td><code>MUT_03</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 3：走线直穿异网过孔短路检出与 45° A* 绕避清零</td><td>碰撞 1 → 0</td><td class='ok'>✅ PASS (0 collisions)</td></tr><tr><td><code>MUT_04</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 4：丝印压覆焊盘检出与自动避让清零</td><td>压焊盘 10 → 0</td><td class='ok'>✅ PASS (0 silk overlaps)</td></tr><tr><td><code>MUT_05</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 5：25A 硬锁 8mil 无解需求红牌拒止与零字节保护</td><td>status=REJECTED_INFEASIBLE, sha_equal=True</td><td class='ok'>✅ PASS (0 bytes mutated)</td></tr><tr><td><code>MUT_06</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 6：2D 挖空覆铜缩颈拥挤检出与异层跨桥自愈闭环</td><td>峰值 J 200.5 → 84.2 A/mm²</td><td class='ok'>✅ PASS (-58.0%)</td></tr></tbody>
+    <tbody><tr><td><code>ANA_01</code></td><td><span class='tag'>ANALYTICAL</span></td><td>1oz 铜箔方块电阻解析解校核 (L/W=100)</td><td>0.049257 Ω</td><td class='ok'>✅ PASS (0.0000%)</td></tr><tr><td><code>ANA_02</code></td><td><span class='tag'>ANALYTICAL</span></td><td>IPC-2152 载流温升正反解闭环 (4.0A / +25°C)</td><td>+25.000 °C (W=45.90 mil)</td><td class='ok'>✅ PASS (0.0000 °C)</td></tr><tr><td><code>ANA_03</code></td><td><span class='tag'>ANALYTICAL</span></td><td>2D 覆铜 FDM 拉普拉斯电势场量级自证 (800×200mil, 10A)</td><td>14.78 mV (1600 cells)</td><td class='ok'>✅ PASS (J_peak=90.5 A/mm²)</td></tr><tr><td><code>ANA_04</code></td><td><span class='tag'>ANALYTICAL</span></td><td>嘉立创 JLC04161H-3313 50Ω 单端阻抗正反解</td><td>49.99 Ω (W=6.46 mil)</td><td class='ok'>✅ PASS (-0.01 Ω)</td></tr><tr><td><code>ANA_05</code></td><td><span class='tag'>ANALYTICAL</span></td><td>嘉立创 JLC04161H-7628 固定中心距 USB 90Ω 差分自洽解</td><td>90.00 Ω (W=9.76, S=6.24 mil)</td><td class='ok'>✅ PASS (+0.00 Ω)</td></tr><tr><td><code>ANA_06</code></td><td><span class='tag'>ANALYTICAL</span></td><td>嘉立创 6 层板 JLC06161H-3313 内层带状线 50Ω 正反解</td><td>50.00 Ω (W=6.48 mil, b=0.42mm)</td><td class='ok'>✅ PASS (+0.00 Ω)</td></tr><tr><td><code>ANA_07</code></td><td><span class='tag'>ANALYTICAL</span></td><td>PEEC 矩形走线电感与双电容 PDN 反谐振峰值解析校核</td><td>L=12.65 nH, f_anti=9.12 MHz</td><td class='ok'>✅ PASS (1.25%)</td></tr><tr><td><code>ANA_08</code></td><td><span class='tag'>ANALYTICAL</span></td><td>100MHz 趋肤深度、奇偶模互易与 3H 串扰抑制解析校核</td><td>δ=6.608μm, NEXT(5mil)=-22.6dB → NEXT(25mil)=-43.6dB</td><td class='ok'>✅ PASS (recip_err=0.001%, Δ=-21.1dB)</td></tr><tr><td><code>MUT_01</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 1：8mil 细电源干路（3.0A 压降/过热）检出与自愈</td><td>检出=True, 320.6→41.8 mV</td><td class='ok'>✅ PASS (-87.0%)</td></tr><tr><td><code>MUT_02</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 2：USB 4mil 严重失配差分对检出与自洽调宽</td><td>偏差 60.4% → 0.0%</td><td class='ok'>✅ PASS (clearance=0)</td></tr><tr><td><code>MUT_03</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 3：走线直穿异网过孔短路检出与 45° A* 绕避清零</td><td>碰撞 1 → 0</td><td class='ok'>✅ PASS (0 collisions)</td></tr><tr><td><code>MUT_04</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 4：丝印压覆焊盘检出与自动避让清零</td><td>压焊盘 10 → 0</td><td class='ok'>✅ PASS (0 silk overlaps)</td></tr><tr><td><code>MUT_05</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 5：25A 硬锁 8mil 无解需求红牌拒止与零字节保护</td><td>status=REJECTED_INFEASIBLE, sha_equal=True</td><td class='ok'>✅ PASS (0 bytes mutated)</td></tr><tr><td><code>MUT_06</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 6：2D 挖空覆铜缩颈拥挤检出与异层跨桥自愈闭环</td><td>峰值 J 200.5 → 84.2 A/mm²</td><td class='ok'>✅ PASS (-58.0%)</td></tr><tr><td><code>MUT_07</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 7：平行高速串扰检出与 PNS 45° 局部推挤降噪闭环</td><td>NEXT -22.1 → -99.0 dB, clr=0</td><td class='ok'>✅ PASS (-76.9 dB)</td></tr><tr><td><code>MUT_08</code></td><td><span class='tag'>MUTATION_PROOF</span></td><td>变异注入 8：单层约束下 PNS 45° 推挤未锁定邻线并加宽功率干路</td><td>压降 143.3 → 26.0 mV, clr=0</td><td class='ok'>✅ PASS (-81.8%)</td></tr></tbody>
   </table>
 
   <h2 id="bench">五、 <code>PhysPCB-Bench</code> 5 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
@@ -223,7 +235,7 @@
   <h2 id="verify">七、 评委 60 秒本地一键验真（支持 CLI 与零依赖中文工作台 <code>physpcb ui</code>）</h2>
   <pre><button class="copy-btn" onclick="copyCmd(this)">复制命令</button><code id="quickCmd">git clone https://github.com/Absurdity233/PhysPCB-Agent.git
 cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
-physpcb selftest                              # 12/12 解析解精度 + 6 类变异自证（3 秒）
+physpcb selftest                              # 16/16 解析解精度 + 8 类变异自证（3 秒）
 physpcb ui --port 8765                        # 打开本地中文可视化工作台（一键选板/自愈/验真）
 pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
 physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程一键复现
@@ -245,7 +257,7 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
   bindCurtain('curtainPour', 'beforePour', 'linePour');
 
   function switchCurtainTab(key) {
-    for (const [k, pid, bid] of [['hub','tabPanelHub','tabBtnHub'],['jlc','tabPanelJlc','tabBtnJlc'],['fdm','tabPanelFdm','tabBtnFdm']]) {
+    for (const [k, pid, bid] of [['hub','tabPanelHub','tabBtnHub'],['jlc','tabPanelJlc','tabBtnJlc'],['fdm','tabPanelFdm','tabBtnFdm'],['pdn','tabPanelPdn','tabBtnPdn']]) {
       document.getElementById(pid).style.display = (k === key) ? 'block' : 'none';
       document.getElementById(bid).classList.toggle('active', k === key);
     }

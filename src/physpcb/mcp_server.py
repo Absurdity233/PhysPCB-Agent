@@ -1,4 +1,4 @@
-"""Standard stdio JSON-RPC 2.0 MCP Server exposing 9 PhysPCB-Agent tools."""
+"""Standard stdio JSON-RPC 2.0 MCP Server exposing 11 PhysPCB-Agent tools."""
 
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ from physpcb.certificate import verify_signoff_certificate, write_signoff_certif
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.parser import parse_epcb2
+from physpcb.physics.crosstalk_si import analyze_crosstalk_si
 from physpcb.physics.mech_3d import HeightKeepoutZone, analyze_3d_mechanical_clearance
+from physpcb.physics.pdn_peec import analyze_pdn_peec
 from physpcb.report import generate_html_report
 from physpcb.selftest import run_full_selftest
 
@@ -122,6 +124,35 @@ TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
+        "name": "analyze_pdn_impedance",
+        "description": "Run FastHenry2-inspired PEEC mounting inductance and 10kHz-500MHz multi-capacitor PDN anti-resonance impedance sweep with Bode SVG.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string"},
+                "net_name": {"type": "string"},
+                "nominal_voltage_v": {"type": "number"},
+                "transient_current_a": {"type": "number"},
+                "ripple_pct": {"type": "number"},
+            },
+            "required": ["project_path", "net_name"],
+        },
+    },
+    {
+        "name": "analyze_crosstalk_si",
+        "description": "Run odd/even-mode coupled crosstalk (NEXT/FEXT), 100MHz copper skin depth, and 1GHz FR-4 insertion loss analysis on parallel signal tracks.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string"},
+                "stackup_code": {"type": "string"},
+                "rise_time_ns": {"type": "number"},
+                "max_next_db": {"type": "number"},
+            },
+            "required": ["project_path"],
+        },
+    },
+    {
         "name": "doctor_cli",
         "description": "Probe the local JLCEDA Pro desktop client CLI bridge health.",
         "inputSchema": {"type": "object", "properties": {}},
@@ -215,6 +246,48 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
 
     if name == "provider_status":
         return {"content": [{"type": "text", "text": json.dumps(list_builtin_providers(), ensure_ascii=False)}]}
+
+    if name == "analyze_pdn_impedance":
+        proj = parse_epcb2(arguments["project_path"])
+        rep = analyze_pdn_peec(
+            proj,
+            net_name=arguments["net_name"],
+            nominal_voltage_v=float(arguments.get("nominal_voltage_v", 5.0)),
+            transient_current_a=float(arguments.get("transient_current_a", 1.5)),
+            ripple_pct=float(arguments.get("ripple_pct", 5.0)),
+        )
+        payload = {
+            "net_name": rep.net_name,
+            "target_z_ohm": rep.target_z_ohm,
+            "plane_cap_pf": rep.plane_cap_pf,
+            "decap_count": len(rep.decap_branches),
+            "max_z_in_band_ohm": rep.max_z_in_band_ohm,
+            "max_z_freq_mhz": rep.max_z_freq_mhz,
+            "anti_resonances": [asdict(pk) for pk in rep.anti_resonances],
+            "findings": [asdict(f) for f in rep.findings],
+            "bode_svg_len": len(rep.bode_svg),
+        }
+        return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
+
+    if name == "analyze_crosstalk_si":
+        proj = parse_epcb2(arguments["project_path"])
+        rep = analyze_crosstalk_si(
+            proj,
+            stackup_code=str(arguments.get("stackup_code", "JLC04161H-7628")),
+            rise_time_ns=float(arguments.get("rise_time_ns", 0.5)),
+            max_next_db=float(arguments.get("max_next_db", -24.0)),
+        )
+        payload = {
+            "stackup_code": rep.stackup_code,
+            "pairs_checked": rep.pairs_checked,
+            "worst_next_db": rep.worst_next_db,
+            "worst_next_pct": rep.worst_next_pct,
+            "skin_depth_100mhz_um": rep.skin_depth_100mhz_um,
+            "loss_1ghz_db_per_inch": rep.loss_1ghz_db_per_inch,
+            "top_pairs": [asdict(p) for p in rep.pairs[:8]],
+            "findings": [asdict(f) for f in rep.findings],
+        }
+        return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
 
     if name == "doctor_cli":
         br = LcedaBridge()
