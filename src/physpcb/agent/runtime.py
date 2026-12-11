@@ -19,6 +19,7 @@ Orchestrates:
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -435,23 +436,55 @@ def _deterministic_choose_next(
     return {"operator": "DONE", "params": {}, "rationale": "所有物理指标、受控阻抗与 DFM 违例均已收敛达标。"}
 
 
+def _resolve_track_id(project: PcbProjectModel, raw_id: Any) -> str:
+    """Resolve an exact track ID, or unambiguously recover from LLM long-zero-run / prefix slips."""
+    tid = str(raw_id or "").strip()
+    if not tid or tid in project.tracks:
+        return tid
+    # 1. Unique prefix match (e.g. 8-char truncated hex ID from summary text)
+    if len(tid) >= 6:
+        pref = [k for k in project.tracks if k.startswith(tid)]
+        if len(pref) == 1:
+            return pref[0]
+    # 2. Unique zero-run-collapsed match (e.g. c201000000005 -> c201000000000005)
+    norm = re.sub(r"0{2,}", "0", tid)
+    if norm != tid:
+        zmatch = [k for k in project.tracks if re.sub(r"0{2,}", "0", k) == norm]
+        if len(zmatch) == 1:
+            return zmatch[0]
+    return tid
+
+
+def _resolve_track_ids(project: PcbProjectModel, raw_ids: Any) -> List[str]:
+    if not raw_ids:
+        return []
+    if isinstance(raw_ids, str):
+        raw_ids = [raw_ids]
+    out: List[str] = []
+    for item in raw_ids:
+        r = _resolve_track_id(project, item)
+        if r and r not in out:
+            out.append(r)
+    return out
+
+
 def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dict[str, Any]) -> OperatorOutput:
     if op_name == "widen_trace_in_corridor":
         return op_widen_trace_in_corridor(
             tx,
-            track_ids=list(params.get("track_ids", [])),
+            track_ids=_resolve_track_ids(tx.project, params.get("track_ids") or params.get("track_id")),
             target_width_mil=float(params.get("target_width_mil", 40.0)),
         )
     if op_name == "force_widen_probe":
         return op_force_widen_probe(
             tx,
-            track_ids=list(params.get("track_ids", [])),
+            track_ids=_resolve_track_ids(tx.project, params.get("track_ids") or params.get("track_id")),
             target_width_mil=float(params.get("target_width_mil", 50.0)),
         )
     if op_name == "add_parallel_layer_shunt":
         return op_add_parallel_layer_shunt(
             tx,
-            track_ids=list(params.get("track_ids", [])),
+            track_ids=_resolve_track_ids(tx.project, params.get("track_ids") or params.get("track_id")),
             shunt_width_mil=float(params.get("shunt_width_mil", 40.0)),
             vias_per_end=int(params.get("vias_per_end", 3)),
         )
@@ -482,7 +515,7 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
             count=int(params.get("count", 2)),
         )
     if op_name == "tune_impedance_width":
-        tids = list(params.get("track_ids") or [])
+        tids = _resolve_track_ids(tx.project, params.get("track_ids"))
         net_label = str(params.get("net_name") or "").strip()
         if not tids and net_label:
             parts = [p.strip() for p in net_label.split("/") if p.strip()]
@@ -493,19 +526,22 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
             target_width_mil=float(params.get("target_width_mil", 8.0)),
         )
     if op_name == "local_astar_reroute":
+        raw_tid = params.get("track_id")
+        if not raw_tid and params.get("track_ids"):
+            raw_tid = list(params["track_ids"])[0]
         return op_local_astar_reroute(
             tx,
-            track_id=str(params.get("track_id", "")),
+            track_id=_resolve_track_id(tx.project, raw_tid),
         )
     if op_name == "push_shove_corridor":
         rw = params.get("required_width_mil")
         bids = params.get("blocker_track_ids")
         return op_push_shove_corridor(
             tx,
-            target_track_id=str(params.get("target_track_id", "")),
+            target_track_id=_resolve_track_id(tx.project, params.get("target_track_id") or params.get("track_id")),
             required_width_mil=float(rw) if rw is not None else None,
             min_edge_gap_mil=float(params.get("min_edge_gap_mil", 7.0)),
-            blocker_track_ids=list(bids) if bids else None,
+            blocker_track_ids=_resolve_track_ids(tx.project, bids) if bids else None,
         )
     if op_name == "fix_silkscreen_and_dfm":
         return op_fix_silkscreen_and_dfm(tx)

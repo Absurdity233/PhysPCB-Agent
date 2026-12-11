@@ -40,7 +40,7 @@ BUILTIN_PROVIDERS: Dict[str, ProviderSpec] = {
     "qwen": ProviderSpec("Alibaba Qwen", "openai_compatible", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY"),
     "glm": ProviderSpec("Zhipu GLM", "openai_compatible", "https://open.bigmodel.cn/api/paas/v4", "glm-4.7", "ZHIPU_API_KEY"),
     "kimi": ProviderSpec("Moonshot Kimi", "openai_compatible", "https://api.moonshot.cn/v1", "kimi-k3", "MOONSHOT_API_KEY"),
-    "minimax": ProviderSpec("MiniMax", "openai_compatible", "https://api.minimax.chat/v1", "MiniMax-Text-01", "MINIMAX_API_KEY"),
+    "minimax": ProviderSpec("MiniMax", "openai_compatible", "https://api.minimaxi.com/v1", "MiniMax-M4-Highspeed", "MINIMAX_API_KEY"),
     "doubao": ProviderSpec("Volcengine Doubao", "openai_compatible", "https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-pro-32k", "ARK_API_KEY"),
     "xai": ProviderSpec("xAI Grok", "openai_compatible", "https://api.x.ai/v1", "grok-3-mini", "XAI_API_KEY"),
     "mistral": ProviderSpec("Mistral", "openai_compatible", "https://api.mistral.ai/v1", "mistral-large-latest", "MISTRAL_API_KEY"),
