@@ -21,6 +21,7 @@ from physpcb.models import (
     PcbProjectModel,
     TrackModel,
 )
+from physpcb.physics.astar_router import astar_route_45deg
 from physpcb.physics.dfm_geom import pad_polygon, silk_bbox, track_polygon
 from physpcb.tx_engine import (
     HardwareTransactionManager,
@@ -514,43 +515,168 @@ def op_relocate_decoupling_cap(
     raw_comp["x"] = best_xy[0]
     raw_comp["y"] = best_xy[1]
     records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = [("COMPONENT", cap_id, raw_comp)]
-    # Add short low-inductance connection traces to IC power/GND pads
-    records.append(
-        (
-            "LINE",
-            new_element_id(),
-            make_line_payload(
-                net_name=power_net,
-                layer_id=comp.layer_id,
-                start_x=best_xy[0],
-                start_y=best_xy[1],
-                end_x=target_ic_pwr_xy[0],
-                end_y=target_ic_pwr_xy[1],
-                width=12.0,
-            ),
+
+    # Route low-inductance power & GND ties via 45-deg A* obstacle-aware router (graceful direct fallback)
+    for tgt_xy, net_n in ((target_ic_pwr_xy, power_net), (target_ic_gnd_xy, gnd_net)):
+        route = astar_route_45deg(
+            tx.project,
+            net_name=net_n,
+            layer_id=comp.layer_id,
+            start_xy=best_xy,
+            end_xy=tgt_xy,
+            trace_width_mil=12.0,
+            min_clearance_mil=6.0,
         )
-    )
-    records.append(
-        (
-            "LINE",
-            new_element_id(),
-            make_line_payload(
-                net_name=gnd_net,
-                layer_id=comp.layer_id,
-                start_x=best_xy[0],
-                start_y=best_xy[1],
-                end_x=target_ic_gnd_xy[0],
-                end_y=target_ic_gnd_xy[1],
-                width=12.0,
-            ),
-        )
-    )
+        segs = route.segments if route.ok else [(best_xy, tgt_xy)]
+        for p0, p1 in segs:
+            records.append(
+                (
+                    "LINE",
+                    new_element_id(),
+                    make_line_payload(
+                        net_name=net_n,
+                        layer_id=comp.layer_id,
+                        start_x=p0[0],
+                        start_y=p0[1],
+                        end_x=p1[0],
+                        end_y=p1[1],
+                        width=12.0,
+                    ),
+                )
+            )
     lines = tx.append_records(records)
     return OperatorOutput(
         ok=True,
         operator="relocate_decoupling_cap",
         records_appended=len(lines),
         appended_lines=lines,
-        summary=f"Relocated {comp.designator} from ({comp.x:.1f},{comp.y:.1f}) to {best_xy}",
+        summary=f"Relocated {comp.designator} from ({comp.x:.1f},{comp.y:.1f}) to {best_xy} with A* ties",
         details={"cap_designator": comp.designator, "old_xy": (comp.x, comp.y), "new_xy": best_xy},
+    )
+
+
+def op_tune_impedance_width(
+    tx: HardwareTransactionManager,
+    *,
+    track_ids: List[str],
+    target_width_mil: float,
+    min_clearance_mil: float = 5.0,
+) -> OperatorOutput:
+    """Tier 1: Precisely retune controlled-impedance trace width (widen or narrow) to match JLCPCB stackup."""
+    records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
+    tuned: Dict[str, Tuple[float, float]] = {}
+
+    # For co-tuned differential pairs, ensure symmetric widening preserves >= min_clearance_mil between pair mates
+    pair_tracks = [tx.project.tracks[tid] for tid in track_ids if tid in tx.project.tracks and not tx.project.tracks[tid].locked]
+    pair_pitch_cap = 120.0
+    if len(pair_tracks) >= 2:
+        for i in range(len(pair_tracks)):
+            for j in range(i + 1, len(pair_tracks)):
+                ta, tb = pair_tracks[i], pair_tracks[j]
+                if ta.net_name != tb.net_name and ta.layer_id == tb.layer_id:
+                    sa = LineString([(ta.start_x, ta.start_y), (ta.end_x, ta.end_y)])
+                    sb = LineString([(tb.start_x, tb.start_y), (tb.end_x, tb.end_y)])
+                    center_d = sa.distance(sb)
+                    if center_d > 1.0:
+                        pair_pitch_cap = min(pair_pitch_cap, max(4.0, center_d - min_clearance_mil - 0.2))
+
+    for tr in pair_tracks:
+        tid = tr.line_id
+        max_safe = min(_corridor_max_width(tx.project, tr, min_clearance_mil=min_clearance_mil), pair_pitch_cap)
+        new_w = round(max(4.0, min(target_width_mil, max_safe)), 2)
+        if abs(new_w - tr.width) < 0.25:
+            continue
+        records.append(
+            (
+                "LINE",
+                tr.line_id,
+                make_line_payload(
+                    net_name=tr.net_name,
+                    layer_id=tr.layer_id,
+                    start_x=tr.start_x,
+                    start_y=tr.start_y,
+                    end_x=tr.end_x,
+                    end_y=tr.end_y,
+                    width=new_w,
+                    locked=tr.locked,
+                    partition_id=tr.partition_id,
+                    group_id=tr.group_id,
+                    z_index=tr.z_index,
+                ),
+            )
+        )
+        tuned[tid] = (tr.width, new_w)
+
+    if not records:
+        return OperatorOutput(False, "tune_impedance_width", 0, [], "No impedance tracks eligible or corridor blocked", {})
+    lines = tx.append_records(records)
+    return OperatorOutput(
+        ok=True,
+        operator="tune_impedance_width",
+        records_appended=len(lines),
+        appended_lines=lines,
+        summary=f"Tuned impedance width on {len(tuned)} track(s): {tuned}",
+        details={"tuned": tuned, "target_width_mil": target_width_mil},
+    )
+
+
+def op_local_astar_reroute(
+    tx: HardwareTransactionManager,
+    *,
+    track_id: str,
+    min_clearance_mil: float = 6.5,
+    grid_step_mil: float = 10.0,
+) -> OperatorOutput:
+    """Tier 2: Replace a clearance-violating trace with a collision-free 45-degree A* routed polyline."""
+    tr = tx.project.tracks.get(track_id)
+    if not tr or tr.locked:
+        return OperatorOutput(False, "local_astar_reroute", 0, [], f"Track {track_id} missing or locked", {})
+
+    route = astar_route_45deg(
+        tx.project,
+        net_name=tr.net_name,
+        layer_id=tr.layer_id,
+        start_xy=(tr.start_x, tr.start_y),
+        end_xy=(tr.end_x, tr.end_y),
+        trace_width_mil=tr.width,
+        min_clearance_mil=min_clearance_mil,
+        grid_step_mil=grid_step_mil,
+        ignore_track_ids=[tr.line_id],
+    )
+    if not route.ok or not route.segments:
+        return OperatorOutput(False, "local_astar_reroute", 0, [], f"A* reroute failed: {route.reason}", {})
+
+    # Delete original violating segment via V3 tombstone (inner=None) & append clean 45-deg segments
+    records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = [("LINE", tr.line_id, None)]
+    new_ids: List[str] = []
+    for p0, p1 in route.segments:
+        nid = new_element_id()
+        new_ids.append(nid)
+        records.append(
+            (
+                "LINE",
+                nid,
+                make_line_payload(
+                    net_name=tr.net_name,
+                    layer_id=tr.layer_id,
+                    start_x=p0[0],
+                    start_y=p0[1],
+                    end_x=p1[0],
+                    end_y=p1[1],
+                    width=tr.width,
+                    locked=False,
+                    partition_id=tr.partition_id,
+                    group_id=tr.group_id,
+                    z_index=tr.z_index,
+                ),
+            )
+        )
+    lines = tx.append_records(records)
+    return OperatorOutput(
+        ok=True,
+        operator="local_astar_reroute",
+        records_appended=len(lines),
+        appended_lines=lines,
+        summary=f"A* rerouted {track_id} into {len(new_ids)} collision-free 45° segment(s) (len={route.total_length_mil} mil)",
+        details={"replaced_track": track_id, "new_track_ids": new_ids, "nodes_expanded": route.nodes_expanded},
     )

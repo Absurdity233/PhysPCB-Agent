@@ -1,12 +1,34 @@
-"""Pure-Python deterministic PCB physics & DFM engines."""
+"""Pure-Python deterministic PCB physics, impedance, routing & DFM engines."""
 
-from physpcb.physics.dfm_geom import analyze_dfm_geometry
+from physpcb.physics.astar_router import AStarRouteResult, astar_route_45deg
+from physpcb.physics.dfm_geom import DfmReport, analyze_dfm_geometry
+from physpcb.physics.impedance import (
+    JLCPCB_STACKUPS,
+    ImpedanceReport,
+    analyze_controlled_impedance,
+    diff_microstrip_zdiff_ohm,
+    microstrip_z0_ohm,
+    solve_target_width_mil,
+)
 from physpcb.physics.ir_drop import IrDropReport, solve_ir_drop
-from physpcb.physics.loop_return import analyze_loop_and_return
+from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_return
+from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d
 
 __all__ = [
+    "AStarRouteResult",
+    "astar_route_45deg",
+    "DfmReport",
+    "analyze_dfm_geometry",
+    "JLCPCB_STACKUPS",
+    "ImpedanceReport",
+    "analyze_controlled_impedance",
+    "diff_microstrip_zdiff_ohm",
+    "microstrip_z0_ohm",
+    "solve_target_width_mil",
     "IrDropReport",
     "solve_ir_drop",
+    "LoopReturnReport",
     "analyze_loop_and_return",
-    "analyze_dfm_geometry",
+    "PourFdmResult",
+    "solve_pour_fdm_2d",
 ]
