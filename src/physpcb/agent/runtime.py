@@ -1,10 +1,15 @@
-"""Multi-Agent Closed-Loop PCB Physics Healing Runtime.
+"""Multi-Agent Closed-Loop PCB Physics Healing Runtime (v0.2).
 
 Orchestrates:
-1. Full 3-engine physics analysis (IR-Drop/Thermal + Loop/Return + DFM Geometry)
+1. Full 5-engine physics analysis:
+   - 1D Track/Via Nodal IR-Drop & IPC-2152 Thermal Solver
+   - 2D Irregular Copper Pour Continuous FDM Electro-Thermal PDE Solver
+   - Decoupling Loop Area & Split-Plane Return Analyzer
+   - JLCPCB Real Stackup Controlled Impedance Analyzer (Hammerstad-Jensen)
+   - Shapely STRtree JLCPCB DFM Geometry Kernel + .esch2 Load Inference
 2. Feasibility Guard (rejects physically impossible constraints with 0-byte mutation)
-3. Iterative Plan -> Checkpoint -> Mutate -> Multi-Gate Verify -> Commit / Rollback+Reflect
-4. Evidence bundle assembly (SHA-256 hashes, before/after SVGs, auditable timeline)
+3. Iterative Plan -> Checkpoint -> Mutate -> Multi-Gate Verify -> Commit / O(1) Rollback+Reflect
+4. Evidence bundle assembly (SHA-256 hashes, before/after SVGs & official 2D PNGs, timeline)
 """
 
 from __future__ import annotations
@@ -31,21 +36,28 @@ from physpcb.operators import (
     op_add_via_array,
     op_fix_silkscreen_and_dfm,
     op_force_widen_probe,
+    op_local_astar_reroute,
     op_relocate_decoupling_cap,
+    op_tune_impedance_width,
     op_widen_trace_in_corridor,
 )
 from physpcb.physics.dfm_geom import DfmReport, analyze_dfm_geometry
+from physpcb.physics.impedance import ImpedanceReport, analyze_controlled_impedance
 from physpcb.physics.ir_drop import IrDropReport, ipc_min_width_mil, solve_ir_drop
 from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_return
+from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d
+from physpcb.schematic import SchematicInferenceReport, infer_power_loads_from_project
 from physpcb.tx_engine import HardwareTransactionManager, sha256_file
 
-SYSTEM_PLANNER_PROMPT = """You are PhysPCB-Agent, a senior PCB Power-Integrity, Thermal & DFM optimization agent for JLCEDA Pro (.eprj3).
+SYSTEM_PLANNER_PROMPT = """You are PhysPCB-Agent, a senior PCB Power-Integrity, Thermal, Impedance & DFM optimization agent for JLCEDA Pro (.eprj3).
 Given deterministic physics findings, constraint locks, and any prior rollback diagnostics, choose the SINGLE best next physical repair operator.
 Available operators:
 - "widen_trace_in_corridor": {"track_ids": [...], "target_width_mil": float}
 - "add_parallel_layer_shunt": {"track_ids": [...], "shunt_width_mil": float, "vias_per_end": int}
 - "add_via_array": {"net_name": str, "anchor_xy": [x, y], "count": int}
 - "add_return_stitching_via": {"location_mil": [x, y], "gnd_net": "GND", "count": int}
+- "tune_impedance_width": {"track_ids": [...], "target_width_mil": float}
+- "local_astar_reroute": {"track_id": str}
 - "fix_silkscreen_and_dfm": {}
 - "relocate_decoupling_cap": {"cap_id": str, "target_ic_pwr_xy": [x, y], "target_ic_gnd_xy": [x, y], "power_net": str}
 - "DONE": {}
@@ -57,14 +69,22 @@ class FullAnalysisSnapshot:
     ir_drop: IrDropReport
     loop_return: LoopReturnReport
     dfm: DfmReport
+    impedance: ImpedanceReport
+    pour_fdm: Optional[PourFdmResult] = None
+    schematic_info: Optional[SchematicInferenceReport] = None
     all_findings: List[PhysicsFinding] = field(default_factory=list)
 
     def summary_metrics(self) -> Dict[str, float]:
+        max_imp_err = max((abs(i.error_pct) for i in self.impedance.items), default=0.0)
         return {
             "max_drop_mv": self.ir_drop.max_drop_mv,
             "max_temp_rise_c": self.ir_drop.max_temp_rise_c,
+            "pour_peak_j_a_mm2": self.pour_fdm.peak_current_density_a_mm2 if self.pour_fdm else 0.0,
+            "pour_peak_dt_c": self.pour_fdm.peak_temp_rise_c if self.pour_fdm else 0.0,
             "avg_loop_area_mm2": self.loop_return.avg_loop_area_mm2,
             "split_crossings": float(self.loop_return.split_crossing_count),
+            "impedance_max_err_pct": round(max_imp_err, 2),
+            "impedance_violations": float(len(self.impedance.findings)),
             "dfm_violations": float(self.dfm.total_violations),
             "clearance_violations": float(self.dfm.clearance_violations),
             "silk_violations": float(self.dfm.silk_on_pad_violations),
@@ -97,16 +117,48 @@ def analyze_project(
     project: PcbProjectModel,
     power_spec: PowerSpec,
     lock: Optional[ConstraintLock] = None,
+    *,
+    stackup_code: str = "JLC04161H-7628",
+    pour_net: Optional[str] = None,
+    pour_source_xy: Optional[tuple[float, float]] = None,
+    pour_loads: Optional[List[Dict[str, Any]]] = None,
+    include_schematic: bool = False,
 ) -> FullAnalysisSnapshot:
     ir = solve_ir_drop(project, power_spec, lock=lock)
     lr = analyze_loop_and_return(project)
     dfm = analyze_dfm_geometry(project)
-    all_f = list(ir.findings) + list(lr.findings) + list(dfm.findings)
-    return FullAnalysisSnapshot(ir_drop=ir, loop_return=lr, dfm=dfm, all_findings=all_f)
+    imp = analyze_controlled_impedance(project, stackup_code=stackup_code)
+
+    p_fdm: Optional[PourFdmResult] = None
+    target_pour_net = pour_net or (power_spec.net_name if any(p.net_name == power_spec.net_name for p in project.pours.values()) else None)
+    if target_pour_net:
+        src_xy = pour_source_xy or power_spec.source_xy or (100.0, 100.0)
+        p_loads = pour_loads or power_spec.loads
+        p_fdm = solve_pour_fdm_2d(
+            project,
+            net_name=target_pour_net,
+            source_xy=src_xy,
+            loads=p_loads,
+            copper_oz=power_spec.copper_oz or project.copper_oz,
+        )
+
+    sch_info = infer_power_loads_from_project(project, nominal_voltage_v=power_spec.nominal_voltage_v) if include_schematic else None
+
+    all_f = list(ir.findings) + (list(p_fdm.findings) if p_fdm else []) + list(lr.findings) + list(imp.findings) + list(dfm.findings)
+    return FullAnalysisSnapshot(
+        ir_drop=ir,
+        loop_return=lr,
+        dfm=dfm,
+        impedance=imp,
+        pour_fdm=p_fdm,
+        schematic_info=sch_info,
+        all_findings=all_f,
+    )
 
 
 def _deterministic_choose_next(
     snap: FullAnalysisSnapshot,
+    project: PcbProjectModel,
     power_spec: PowerSpec,
     lock: ConstraintLock,
     tried_ops: List[str],
@@ -116,7 +168,7 @@ def _deterministic_choose_next(
     """Deterministic multi-objective policy (also serves as offline CI & reflection baseline)."""
     req_w = max(
         35.0,
-        round(ipc_min_width_mil(power_spec.total_load_a if hasattr(power_spec, "total_load_a") else snap.ir_drop.total_load_a, power_spec.max_temp_rise_c, snap.ir_drop.copper_oz), 1),
+        round(ipc_min_width_mil(snap.ir_drop.total_load_a, power_spec.max_temp_rise_c, snap.ir_drop.copper_oz), 1),
     )
 
     # Reflection branch: if single-layer widening just rolled back due to narrow corridor / clearance DRC, switch to Tier 2 opposite-layer shunt!
@@ -129,7 +181,19 @@ def _deterministic_choose_next(
                 "rationale": "单层安全走廊不足触发 DRC 回滚，切换 Tier 2 异层并联分流铜带 + 过孔阵列以绕开同层死锁信号线。",
             }
 
-    # 1. Address IR-Drop / thermal hotspots
+    # 1. Existing clearance collisions -> 45-degree A* obstacle-aware reroute
+    clr_findings = [f for f in snap.dfm.findings if f.code == "CLEARANCE_VIOLATION"]
+    for cf in clr_findings:
+        for tid in cf.target_ids:
+            key = f"astar:{tid}"
+            if ":" not in tid and key not in tried_ops:
+                return {
+                    "operator": "local_astar_reroute",
+                    "params": {"track_id": tid},
+                    "rationale": f"检测到异网间距冲突（{cf.title}），调用 45° 局部 A* 避障微布线器重布 {tid}。",
+                }
+
+    # 2. Address IR-Drop / thermal hotspots
     ir_findings = [f for f in snap.ir_drop.findings if f.code in ("IR_DROP_EXCEEDED", "TRACE_THERMAL_HOTSPOT")]
     if ir_findings:
         tids = ir_findings[0].target_ids
@@ -148,21 +212,32 @@ def _deterministic_choose_next(
         if "add_parallel_layer_shunt" not in tried_ops and not lock.forbid_layer_change:
             return {
                 "operator": "add_parallel_layer_shunt",
-                "params": {"track_ids": tids, "shunt_width_mil": min(req_w, 50.0), "vias_per_end": 3},
+                "params": {"track_ids": tids, "shunt_width_mil": min(max(req_w * 1.15, 65.0), 100.0), "vias_per_end": 4},
                 "rationale": f"单层宽度仍不足以满足压降/温升上限，对 {tids} 增加异层并联分流与载流过孔阵列。",
             }
 
-    # 2. Via overload
-    via_findings = [f for f in snap.ir_drop.findings if f.code == "VIA_CURRENT_OVERLOAD"]
-    if via_findings and "add_via_array" not in tried_ops:
-        vf = via_findings[0]
+    # 3. Via overload or 2D pour necking current crowding
+    via_or_pour = [f for f in snap.all_findings if f.code in ("VIA_CURRENT_OVERLOAD", "POUR_CURRENT_CROWDING")]
+    if via_or_pour and "add_via_array" not in tried_ops and not lock.forbid_layer_change:
+        vf = via_or_pour[0]
         return {
             "operator": "add_via_array",
             "params": {"net_name": vf.net_name, "anchor_xy": list(vf.location_mil), "count": 4},
-            "rationale": f"单过孔载流超限，在 {vf.location_mil} 周围补打 4 颗并联载流过孔分担电流。",
+            "rationale": f"热点/缩颈电流拥挤（{vf.title}），在 {vf.location_mil} 补打 4 颗并联载流/散热过孔分流。",
         }
 
-    # 3. Decoupling cap relocation
+    # 4. Controlled impedance tuning (JLCPCB real stackup) — skip fully locked pairs
+    for item in snap.impedance.items:
+        key = f"imp:{item.net_name}"
+        unlocked_tids = [tid for tid in item.track_ids if tid in project.tracks and not project.tracks[tid].locked]
+        if abs(item.error_pct) > 10.0 and unlocked_tids and key not in tried_ops:
+            return {
+                "operator": "tune_impedance_width",
+                "params": {"track_ids": unlocked_tids, "target_width_mil": item.recommended_width_mil},
+                "rationale": f"{item.net_name} 阻抗偏差 {item.error_pct:+.1f}%（叠层 {item.stackup_code}），精确调整线宽至 {item.recommended_width_mil} mil。",
+            }
+
+    # 5. Decoupling cap relocation
     loop_findings = [f for f in snap.loop_return.findings if f.code == "DECOUPLING_LOOP_TOO_LARGE"]
     for lf in loop_findings:
         key = f"relocate:{lf.target_ids[0]}"
@@ -178,10 +253,10 @@ def _deterministic_choose_next(
                     "target_ic_gnd_xy": list(metric.ic_gnd_pad_xy),
                     "power_net": metric.power_net,
                 },
-                "rationale": f"将远置去耦电容 {metric.cap_designator} 贴近 {metric.ic_designator} 电源/地焊盘以缩减环路电感。",
+                "rationale": f"将远置去耦电容 {metric.cap_designator} 贴近 {metric.ic_designator} 电源/地焊盘并通过 45° A* 重连以缩减环路电感。",
             }
 
-    # 4. Split-plane return vias
+    # 6. Split-plane return vias
     split_findings = [f for f in snap.loop_return.findings if f.code == "SPLIT_PLANE_CROSSING"]
     for sf in split_findings:
         key = f"return_via:{sf.finding_id}"
@@ -193,7 +268,7 @@ def _deterministic_choose_next(
             "rationale": f"关键信号 {sf.net_name} 跨参考地分割，在 {sf.location_mil} 就近补打 GND 回流过孔。",
         }
 
-    # 5. Silkscreen & board-edge DFM cleanup
+    # 7. Silkscreen & board-edge DFM cleanup
     if (snap.dfm.silk_on_pad_violations > 0 or snap.dfm.edge_violations > 0) and "fix_silkscreen_and_dfm" not in tried_ops:
         return {
             "operator": "fix_silkscreen_and_dfm",
@@ -201,7 +276,7 @@ def _deterministic_choose_next(
             "rationale": "清理丝印压焊盘并内移越界板边走线以满足嘉立创量产 DFM 规范。",
         }
 
-    return {"operator": "DONE", "params": {}, "rationale": "所有物理指标与 DFM 违例均已收敛达标。"}
+    return {"operator": "DONE", "params": {}, "rationale": "所有物理指标、受控阻抗与 DFM 违例均已收敛达标。"}
 
 
 def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dict[str, Any]) -> OperatorOutput:
@@ -240,6 +315,17 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
             gnd_net=str(params.get("gnd_net", "GND")),
             count=int(params.get("count", 2)),
         )
+    if op_name == "tune_impedance_width":
+        return op_tune_impedance_width(
+            tx,
+            track_ids=list(params.get("track_ids", [])),
+            target_width_mil=float(params.get("target_width_mil", 8.0)),
+        )
+    if op_name == "local_astar_reroute":
+        return op_local_astar_reroute(
+            tx,
+            track_id=str(params.get("track_id", "")),
+        )
     if op_name == "fix_silkscreen_and_dfm":
         return op_fix_silkscreen_and_dfm(tx)
     if op_name == "relocate_decoupling_cap":
@@ -263,9 +349,13 @@ def run_healing_loop(
     *,
     llm_client: Optional[UnifiedLLMClient] = None,
     bridge: Optional[LcedaBridge] = None,
+    stackup_code: str = "JLC04161H-7628",
+    pour_net: Optional[str] = None,
+    pour_source_xy: Optional[tuple[float, float]] = None,
+    pour_loads: Optional[List[Dict[str, Any]]] = None,
     verify_with_cli_drc: bool = False,
     validate_v3_format: bool = True,
-    max_rounds: int = 8,
+    max_rounds: int = 10,
     demonstrate_rollback_probe: bool = False,
 ) -> HealingRunResult:
     """Execute full closed-loop Diagnose -> Plan -> Mutate -> Verify -> Rollback/Reflect cycle."""
@@ -275,9 +365,17 @@ def run_healing_loop(
     eda_bridge = bridge or LcedaBridge()
 
     sha_before = sha256_file(tx.epcb2_path)
-    before_snap = analyze_project(tx.project, power_spec, lock=active_lock)
+    before_snap = analyze_project(
+        tx.project,
+        power_spec,
+        lock=active_lock,
+        stackup_code=stackup_code,
+        pour_net=pour_net,
+        pour_source_xy=pour_source_xy,
+        pour_loads=pour_loads,
+        include_schematic=True,
+    )
 
-    # Optional live JLCEDA Pro CLI baseline DRC & 2D canvas capture before mutations
     cli_before_info: Optional[Dict[str, Any]] = None
     cli_after_info: Optional[Dict[str, Any]] = None
     artifacts_dir = Path(sandbox_dir).resolve().parent
@@ -295,7 +393,6 @@ def run_healing_loop(
         f"llm:{llm_client.spec.vendor}/{llm_client.spec.model}" if use_llm and llm_client else "deterministic_planner"
     )
 
-    # Hard Feasibility Gate (Case 5: refuse impossible physical constraints with 0-byte mutation)
     if not before_snap.ir_drop.feasible:
         elapsed = round(time.perf_counter() - t0, 3)
         timeline = [
@@ -329,6 +426,8 @@ def run_healing_loop(
             after=before_snap,
             timeline=timeline,
             feasibility_notes=before_snap.ir_drop.feasibility_notes,
+            cli_before=cli_before_info,
+            cli_after=None,
         )
 
     current_snap = before_snap
@@ -340,12 +439,11 @@ def run_healing_loop(
     cli_drc_errors: Optional[int] = None
 
     for round_idx in range(1, max_rounds + 1):
-        # Choose next repair action (LLM if configured, else deterministic policy)
         decision: Optional[Dict[str, Any]] = None
         if use_llm and llm_client is not None:
             ctx = {
                 "metrics": current_snap.summary_metrics(),
-                "findings": [asdict(f) for f in current_snap.all_findings[:8]],
+                "findings": [asdict(f) for f in current_snap.all_findings[:10]],
                 "lock": asdict(active_lock),
                 "tried_ops": tried_ops,
                 "last_rollback": asdict(last_rollback) if last_rollback else None,
@@ -358,6 +456,7 @@ def run_healing_loop(
         if decision is None:
             decision = _deterministic_choose_next(
                 current_snap,
+                tx.project,
                 power_spec,
                 active_lock,
                 tried_ops,
@@ -372,11 +471,18 @@ def run_healing_loop(
         if op_name == "DONE":
             break
 
-        # Track op key so we don't spin infinitely
         if op_name == "relocate_decoupling_cap":
             tried_ops.append(f"relocate:{params.get('cap_id')}")
         elif op_name == "add_return_stitching_via":
             tried_ops.append(f"return_via:{round_idx}")
+        elif op_name == "local_astar_reroute":
+            tried_ops.append(f"astar:{params.get('track_id')}")
+        elif op_name == "tune_impedance_width":
+            tids_key = ",".join(sorted(str(x) for x in params.get("track_ids", [])))
+            tried_ops.append(f"imp:{tids_key}")
+            for it in current_snap.impedance.items:
+                if set(it.track_ids) & set(params.get("track_ids", [])):
+                    tried_ops.append(f"imp:{it.net_name}")
         else:
             tried_ops.append(op_name)
 
@@ -404,7 +510,6 @@ def run_healing_loop(
             last_rollback = rb
             continue
 
-        # Gate 1: Official lceda-pro format validate (when available)
         fmt_ok = True
         fmt_msg = ""
         if validate_v3_format and eda_bridge.available:
@@ -413,12 +518,18 @@ def run_healing_loop(
             if not fmt_ok:
                 fmt_msg = f"format validate failed: {str(val_res.data)[:200]}"
 
-        # Gate 2: Mechanical Constraint Lock check (0.00 mm displacement)
         lock_ok, disp_mm, lock_viols = tx.verify_lock_integrity(cp)
         max_lock_disp_mm = max(max_lock_disp_mm, disp_mm)
 
-        # Gate 3: Physics & Geometric Clearance check (+ optional official CLI DRC)
-        after_snap = analyze_project(tx.project, power_spec, lock=active_lock)
+        after_snap = analyze_project(
+            tx.project,
+            power_spec,
+            lock=active_lock,
+            stackup_code=stackup_code,
+            pour_net=pour_net,
+            pour_source_xy=pour_source_xy,
+            pour_loads=pour_loads,
+        )
         new_clearance_viols = after_snap.dfm.clearance_violations - current_snap.dfm.clearance_violations
 
         drc_ok = new_clearance_viols <= 0
@@ -427,22 +538,6 @@ def run_healing_loop(
         if not drc_ok:
             clr_f = [f for f in after_snap.dfm.findings if f.code == "CLEARANCE_VIOLATION"]
             drc_detail = f"Clearance DRC violation (+{new_clearance_viols}): " + (clr_f[0].evidence if clr_f else "spacing breach")
-
-        if drc_ok and verify_with_cli_drc and eda_bridge.available:
-            cli_res = eda_bridge.verify_and_render_with_cli(
-                tx.project_dir,
-                rebuild_pour=True,
-                save_after_rebuild=True,
-                render_png_path=None,
-                headless=True,
-            )
-            if cli_res.get("cli_connected"):
-                cli_drc_verified = True
-                round_drc_errs = cli_res.get("physical_drc_errors")
-                cli_drc_errors = round_drc_errs
-                if not cli_res.get("passed_physical"):
-                    drc_ok = False
-                    drc_detail = f"Official JLCEDA CLI physical DRC reported {round_drc_errs} error(s)"
 
         if not (fmt_ok and lock_ok and drc_ok):
             tx.rollback(cp)
@@ -466,7 +561,6 @@ def run_healing_loop(
             last_rollback = rb
             continue
 
-        # Commit!
         current_snap = after_snap
         last_rollback = None
         timeline.append(
@@ -487,7 +581,6 @@ def run_healing_loop(
             )
         )
 
-    # Final live JLCEDA Pro CLI copper-pour rebuild, save, checkDetailed DRC & After PNG capture
     if verify_with_cli_drc and eda_bridge.available:
         cli_after_info = eda_bridge.verify_and_render_with_cli(
             tx.project_dir,
@@ -500,10 +593,15 @@ def run_healing_loop(
             cli_drc_verified = True
             cli_drc_errors = cli_after_info.get("physical_drc_errors")
 
+    actionable_imp_viols = [
+        f for f in current_snap.impedance.findings
+        if any(tid in tx.project.tracks and not tx.project.tracks[tid].locked for tid in f.target_ids)
+    ]
     final_status = "HEALED" if (
         current_snap.ir_drop.max_drop_mv <= power_spec.max_drop_mv
         and current_snap.ir_drop.max_temp_rise_c <= power_spec.max_temp_rise_c
         and current_snap.dfm.total_violations == 0
+        and len(actionable_imp_viols) == 0
         and (not cli_drc_verified or cli_drc_errors == 0)
     ) else "PARTIAL"
 

@@ -1,0 +1,39 @@
+{
+  "case_id": "case3_narrow_corridor_rollback",
+  "title": "异常 A：窄走廊强加宽触发 DRC 碰撞 → O(1) 回滚 → Tier 2 异层并联分流自愈",
+  "category": "anomaly_rollback",
+  "project_subdir": "project",
+  "stackup_code": "JLC04161H-7628",
+  "demonstrate_rollback_probe": true,
+  "power_spec": {
+    "net_name": "VBUS_PWR",
+    "source_xy": [
+      150.0,
+      860.0
+    ],
+    "loads": [
+      {
+        "xy": [
+          1050.0,
+          860.0
+        ],
+        "current_a": 3.5
+      }
+    ],
+    "max_drop_mv": 60.0,
+    "max_temp_rise_c": 30.0,
+    "nominal_voltage_v": 12.0
+  },
+  "lock": {
+    "locked_designators": [
+      "C1",
+      "R1"
+    ]
+  },
+  "contract": {
+    "expect_rollback": true,
+    "min_drop_reduction_pct": 80.0,
+    "max_clearance_after": 0,
+    "max_dfm_after": 0
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "case_id": "case1_power_pour_neck",
+  "title": "大电流功率主干 + 异形挖空铜皮缩颈 2D FDM + 丝印 DFM 自愈",
+  "category": "normal",
+  "project_subdir": "project",
+  "stackup_code": "JLC04161H-7628",
+  "power_spec": {
+    "net_name": "VBUS_PWR",
+    "source_xy": [
+      150.0,
+      860.0
+    ],
+    "loads": [
+      {
+        "xy": [
+          1050.0,
+          860.0
+        ],
+        "current_a": 3.5
+      }
+    ],
+    "max_drop_mv": 60.0,
+    "max_temp_rise_c": 30.0,
+    "nominal_voltage_v": 12.0
+  },
+  "pour_net": "PWR_PLANE",
+  "pour_source_xy": [
+    150.0,
+    860.0
+  ],
+  "pour_loads": [
+    {
+      "xy": [
+        1040.0,
+        860.0
+      ],
+      "current_a": 5.0,
+      "heat_w": 0.8
+    }
+  ],
+  "lock": {
+    "locked_designators": [
+      "C1",
+      "R1"
+    ]
+  },
+  "contract": {
+    "min_drop_reduction_pct": 60.0,
+    "max_dfm_after": 0,
+    "max_clearance_after": 0
+  }
+}

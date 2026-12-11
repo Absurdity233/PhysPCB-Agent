@@ -1,0 +1,37 @@
+{
+  "case_id": "case2_highspeed_impedance_astar",
+  "title": "高速 USB 90Ω 叠层阻抗自动调宽 + 45° A* 绕障重布线 + 跨分割回流修复",
+  "category": "normal",
+  "project_subdir": "project",
+  "stackup_code": "JLC04161H-7628",
+  "power_spec": {
+    "net_name": "VDD_3V3",
+    "source_xy": [
+      150.0,
+      900.0
+    ],
+    "loads": [
+      {
+        "xy": [
+          650.0,
+          900.0
+        ],
+        "current_a": 1.2
+      }
+    ],
+    "max_drop_mv": 50.0,
+    "max_temp_rise_c": 25.0,
+    "nominal_voltage_v": 3.3
+  },
+  "lock": {
+    "locked_designators": [
+      "L1",
+      "L2"
+    ]
+  },
+  "contract": {
+    "max_impedance_violations_after": 0,
+    "max_clearance_after": 0,
+    "max_dfm_after": 0
+  }
+}

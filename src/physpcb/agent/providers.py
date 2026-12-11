@@ -14,8 +14,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -104,7 +106,15 @@ class UnifiedLLMClient:
 
     def _get_api_key(self) -> Optional[str]:
         if self.provider_key == "ollama":
-            return os.environ.get(self.spec.api_key_env, "ollama-local")
+            # Only report configured if local Ollama daemon port is actually listening
+            parsed = urlparse(self.spec.base_url)
+            host = parsed.hostname or "127.0.0.1"
+            port = parsed.port or 11434
+            try:
+                with socket.create_connection((host, port), timeout=0.4):
+                    return os.environ.get(self.spec.api_key_env, "ollama-local")
+            except OSError:
+                return None
         return os.environ.get(self.spec.api_key_env) or os.environ.get("PHYSPCB_LLM_KEY")
 
     @property
