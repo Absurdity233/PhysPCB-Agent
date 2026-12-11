@@ -41,10 +41,10 @@ BUILTIN_PROVIDERS: Dict[str, ProviderSpec] = {
     "glm": ProviderSpec("Zhipu GLM", "openai_compatible", "https://open.bigmodel.cn/api/paas/v4", "glm-4.7", "ZHIPU_API_KEY"),
     "kimi": ProviderSpec("Moonshot Kimi", "openai_compatible", "https://api.moonshot.cn/v1", "kimi-k3", "MOONSHOT_API_KEY"),
     "minimax": ProviderSpec("MiniMax", "openai_compatible", "https://api.minimaxi.com/v1", "MiniMax-M4-Highspeed", "MINIMAX_API_KEY"),
-    "doubao": ProviderSpec("Volcengine Doubao", "openai_compatible", "https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-pro-32k", "ARK_API_KEY"),
+    "doubao": ProviderSpec("Volcengine Doubao", "openai_compatible", "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-pro-260628", "ARK_API_KEY"),
     "xai": ProviderSpec("xAI Grok", "openai_compatible", "https://api.x.ai/v1", "grok-3-mini", "XAI_API_KEY"),
     "mistral": ProviderSpec("Mistral", "openai_compatible", "https://api.mistral.ai/v1", "mistral-large-latest", "MISTRAL_API_KEY"),
-    "qianfan": ProviderSpec("Baidu Qianfan", "openai_compatible", "https://qianfan.baidubce.com/v2", "ernie-4.5-turbo-32k", "QIANFAN_API_KEY"),
+    "qianfan": ProviderSpec("Baidu Qianfan", "openai_compatible", "https://qianfan.baidubce.com/v2", "ernie-5.1", "QIANFAN_API_KEY"),
     "spark": ProviderSpec("iFlytek Spark", "openai_compatible", "https://spark-api-open.xf-yun.com/v1", "generalv3.5", "SPARK_API_KEY"),
     "ollama": ProviderSpec("Ollama Local", "openai_compatible", "http://127.0.0.1:11434/v1", "qwen2.5-coder:7b", "OLLAMA_API_KEY"),
 }
@@ -194,7 +194,7 @@ class UnifiedLLMClient:
                 payload["temperature"] = 0.6
                 payload["thinking"] = {"type": "disabled"}
                 payload["response_format"] = {"type": "json_object"}
-            elif model_lower.startswith(("glm-4.5", "glm-4.6", "glm-4.7")):
+            elif model_lower.startswith(("glm-4.5", "glm-4.6", "glm-4.7", "doubao-seed-")):
                 payload["thinking"] = {"type": "disabled"}
                 payload["response_format"] = {"type": "json_object"}
             resp = None

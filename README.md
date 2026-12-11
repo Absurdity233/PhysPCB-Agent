@@ -11,6 +11,7 @@
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/GLM--4.7_Live-5%2F5_PASSED-10B981.svg" alt="GLM-4.7 Live" /></a>
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/Kimi_K3_Live-5%2F5_PASSED-0EA5E9.svg" alt="Kimi K3 Live" /></a>
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/MiniMax_M4_Live-5%2F5_PASSED-EC4899.svg" alt="MiniMax M4 Live" /></a>
+  <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/Doubao_2.1_Live-5%2F5_PASSED-8B5CF6.svg" alt="Doubao 2.1 Live" /></a>
   <a href="src/physpcb/mcp_server.py"><img src="https://img.shields.io/badge/MCP-13_Tools-0F766E.svg" alt="MCP Server" /></a>
   <a href="src/physpcb/web_ui.py"><img src="https://img.shields.io/badge/Web_UI-physpcb_ui-2563EB.svg" alt="Local Workbench" /></a>
 </p>
@@ -55,7 +56,7 @@
 ```mermaid
 flowchart LR
     A[".eprj3 / .epcb2 / .esch2<br/>增量内存折叠 + 机械锁 0.00mm"] --> B["九大确定性物理 & 3D 引擎<br/>IR-Drop · 2.5D 稳/瞬态热 FDM · 2D 静电场<br/>PEEC PDN · 奇偶模串扰 · 3D 回流孤岛 · 干涉 · HV DFM"]
-    B --> C["LLM 三阶段规划<br/>根因诊断 → 权衡方案 → 选定算子<br/>(DeepSeek·Qwen·GLM·Kimi·MiniMax 五家全 5/5)"]
+    B --> C["LLM 三阶段规划<br/>根因诊断 → 权衡方案 → 选定算子<br/>(DeepSeek·Qwen·GLM·Kimi·MiniMax·Doubao 六家 30/30)"]
     C --> D["分级物理修复算子<br/>走廊加宽 · PNS 45° 推挤 · 异层分流<br/>覆铜跨桥 · 45° A* · 阻抗调宽 · 丝印避让"]
     D --> E{"安全门禁<br/>格式校验 · 锁区 0 位移<br/>碰撞 DRC"}
     E -->|违例| F["O(1) 字节截断回滚<br/>返回诊断供 LLM 反思换策"]
@@ -89,13 +90,14 @@ flowchart LR
    - `physpcb selftest`：**11 项解析/2D场解/3D回流校验 + 9 类致命变异与洋葱皮最小扰动自证 = `20/20` 全通**；
    - `physpcb install-skill --target claude|codex|antigravity|cursor`：一键挂载为任何画板 Agent 下游的物理精修终审技能；
    - `physpcb mcp`（13 工具）+ `physpcb ui`（中文工作台支持 2D 场解、PDN/串扰体检、**一键下载完整交付 ZIP** 与**一键在嘉立创 EDA 中打开**）。
-4. **Multi-Agent 三阶段显式推理链 + 五家真实云端大模型（DeepSeek · Alibaba Qwen · Zhipu GLM-4.7 · Moonshot Kimi K3 · MiniMax M4）全线 5/5 实测全通（25/25）**：
+4. **Multi-Agent 三阶段显式推理链 + 六家真实云端大模型（DeepSeek · Qwen · GLM-4.7 · Kimi K3 · MiniMax M4 · Doubao Seed 2.1 Pro）全线 5/5 大满贯（30/30）**：
    - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思），内置 `HTTP 429` 限流退避、推理模型非思考/温度自适应与长十六进制走线 ID 唯一模糊纠偏；
    - **真实云端 `DeepSeek (deepseek-chat)` `5 / 5` 全通**（30 步真实推理链，`case1` 压降 **`19.4 mV / -93.5%`** 创压降最优）；
-   - **真实云端 `Alibaba Qwen (qwen-plus)` `5 / 5` 全通**（**32 / 32 步零降级**，`case1` 压降 `20.1 mV` + 覆铜 `62.2 A/mm²` 双优 `HEALED`，`case3` 压降 **`33.5 mV`** 创五云端模型最优）；
+   - **真实云端 `Alibaba Qwen (qwen-plus)` `5 / 5` 全通**（**32 / 32 步零降级**，`case1` 压降 `20.1 mV` + 覆铜 `62.2 A/mm²` 双优 `HEALED`，`case3` 压降 **`33.5 mV`** 创六云端模型最优）；
    - **真实云端 `Zhipu GLM (glm-4.7)` `5 / 5` 全通**（**23 / 23 步零降级**，`case1` 2D 覆铜拥挤 **`200.5 → 50.7 A/mm² (-74.7%)`** 创全场最优且 0 DFM 收敛 `HEALED`，`case3` `HEALED`）；
    - **真实云端 `Moonshot Kimi (kimi-k3)` `5 / 5` 全通**（**21 / 21 步零降级**，`case1` 覆铜 `57.5 A/mm² (-71.4%)`，`case3` `HEALED`，5MB 四层实板 3 轮 0 回滚）；
-   - **真实云端 `MiniMax (MiniMax-M4-Highspeed)` `5 / 5` 全通**（**23 / 23 步零降级**，`case1` 0 回滚压降 `44.9 mV` + 覆铜 `75.3 A/mm²`，`case2` 3 轮 0 回滚，`case3` `HEALED`，5MB 四层实板 3 轮 0 回滚）；五家完整 **129 步**脱敏轨迹均存档于 [`evals/traces/`](evals/traces/) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)，同时支持 OpenAI / Anthropic / Gemini / Ollama 等 14 家厂商三协议适配（API Key 仅读环境变量，零落盘泄露）。
+   - **真实云端 `MiniMax (MiniMax-M4-Highspeed)` `5 / 5` 全通**（**23 / 23 步零降级**，`case1` 0 回滚压降 `44.9 mV` + 覆铜 `75.3 A/mm²`，`case2`/`case5` 均 3 轮 0 回滚，`case3` `HEALED`）；
+   - **真实云端 `Volcengine Doubao (doubao-seed-2-1-pro-260628)` `5 / 5` 全通**（**24 / 24 步零降级**，`case1` 2D 覆铜拥挤 `200.5 → 61.9 A/mm² (-69.1%)` 且 0 DFM `HEALED`，`case2` 3 轮 0 回滚，`case3` `HEALED`，5MB 四层实板 4 轮归零阻抗与丝印）；六家完整 **153 步**脱敏轨迹均存档于 [`evals/traces/`](evals/traces/) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)，同时支持 OpenAI / Anthropic / Gemini / Baidu ERNIE 5.1 / Ollama 等 14 家厂商三协议适配（API Key 仅读环境变量，零落盘泄露）。
 
 ---
 
