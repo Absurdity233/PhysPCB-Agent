@@ -26,7 +26,7 @@
 | | `physics/dfm_geom.py`、`physics/mech_3d.py` | Shapely `STRtree` 全板间距/丝印/板边/IPC-2221B 高压域 + 3D 机械限高干涉体积 (`mm³`) |
 | | `physics/astar_router.py` | 45° 障碍感知微布线 A* 求解器 |
 | **分级物理修复算子** | `operators.py` | Tier 1 走廊加宽/阻抗调宽/丝印避让/回流过孔；Tier 1.5 KiCad PNS 45° 局部推挤；Tier 2 异层并联分流/覆铜跨桥/过孔阵列/45° A*；Tier 3 去耦电容 4 角度试摆 |
-| **Agent 与评测自证** | `agent/runtime.py`、`agent/providers.py`、`agent/evaluator.py`、`selftest.py`、`report.py` | 三阶段显式推理闭环、14 厂商三协议适配、`runs_registry.json` 增量评测、`18/18` 解析+场解+变异自证、多视图离线 HTML 报告 |
+| **Agent 与评测自证** | `agent/runtime.py`、`agent/providers.py`、`agent/evaluator.py`、`selftest.py`、`report.py` | 三阶段显式推理闭环、14 厂商三协议适配、`runs_registry.json` 增量评测、`20/20` 解析+2D场解+3D回流+9类变异自证、多视图离线 HTML 报告 |
 
 ---
 
@@ -42,7 +42,7 @@
 | `analyze_etch_tolerance` | 评估嘉立创 16 套标准叠层 `±0.02mm` 蚀刻公差引起的阻抗漂移与允许公差 |
 | `check_3d_clearance` | 计算器件 3D 包络与外壳 Keepout 精确干涉体积（`mm³`） |
 | `heal_pcb` | 在安全沙盒内运行多物理场闭环自愈并签发 HTML 报告与防篡改签核证书 |
-| `selftest_physics` | 运行 `18/18` 解析解、2D 静电场交叉验证与 8 类变异自证 |
+| `selftest_physics` | 运行 `20/20` 解析解、2D 静电场交叉验证、3D 测地回流与 9 类变异自证 |
 | `verify_certificate` | 独立离线验真 `signoff-certificate.json` 与 `.epcb2` SHA-256 指纹 |
 | `validate_format` | 调用本机 `lceda-pro format validate` 做官方字节级格式校验 |
 | `provider_status` | 列出 14 家内置模型厂商配置状态（绝不输出任何 API Key） |

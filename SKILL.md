@@ -20,9 +20,10 @@ or connectors.
 
 ## Capabilities
 
-1. **Deterministic 8-Engine Physics, EM & Thermal Audit**:
+1. **Deterministic 9-Engine Physics, EM & Thermal Audit**:
    - `physpcb inspect <project_dir>`: Parse V3 `.eprj3` (`.epcb2` + `.esch2`), stackup thickness, copper weight, and auditable schematic load current derivations.
-   - `physpcb analyze <project_dir> --net <NET> --load-a <AMPS> --stackup JLC04161H-7628`: Solve 2D/4-layer IR-Drop, IPC-2152 steady & Crank-Nicolson 2D transient pulse thermal PDE, 2.5D irregular pour FDM crowding, PEEC frequency-domain PDN anti-resonance impedance (10 kHz–500 MHz), odd/even-mode crosstalk (NEXT/FEXT) + skin/FR-4 loss, JLCPCB microstrip/stripline impedance, decoupling loops, IPC-2221B HV clearance, 3D keepout interference, and Shapely DFM geometry.
+   - `physpcb analyze <project_dir> --net <NET> --load-a <AMPS> --stackup JLC04161H-7628`: Solve 2D/4-layer IR-Drop, IPC-2152 steady & Crank-Nicolson 2D transient pulse thermal PDE, 2.5D irregular pour FDM crowding, first-principles 2D cross-section Laplace FVM electrostatic impedance, PEEC frequency-domain PDN anti-resonance impedance (10 kHz–500 MHz), odd/even-mode crosstalk (NEXT/FEXT) + skin/FR-4 loss, 16-preset JLCPCB microstrip/stripline/CPWG impedance & ±0.02mm etch tolerance, 3D via-stitched GND floating islands & geodesic return path, IPC-2221B HV clearance, 3D keepout interference, and Shapely DFM/FILL geometry.
+   - `physpcb selftest`: Run `20/20` closed-form analytical, 2D EM field, 3D return path & 9-fault mutation self-proof in seconds.
 2. **Transactional Closed-Loop Healing (`O(1)` Rollback)**:
    - `physpcb heal <project_dir> --out <out_dir> --net <NET> --load-a <AMPS> [--verify-cli]`:
      Applies Tier 1–3 collision-free repair operators (corridor widening, KiCad PNS-style 45° push-and-shove corridor/crosstalk separation, via arrays, opposite-layer parallel shunt, 2.5D pour neck bridging, 45° A* obstacle reroute, impedance width retuning, silkscreen/edge cleanup, decoupling cap relocation), validates via official `lceda-pro format validate` and `PCB_Drc.checkDetailed`, and emits an offline multi-view curtain HTML report.

@@ -374,30 +374,49 @@ def op_add_via_array(
             for lid in (LAYER_TOP, LAYER_BOTTOM)
             if _foreign_obstacles(tx.project, net_name, lid, near_bounds=near_b)
         }
-        # Detect layers that already carry a large foreign GND pour near anchor (avoid fencing off SMD GND pads)
+        # Collect nearby SMD GND pads on active foreign GND pour layers so we only skip
+        # specific tie-stubs whose corridor actually chokes a nearby SMD GND pad's pour throat
+        # (instead of blanket-skipping all Top tie-stubs when a GND pad happens to sit >100mil away).
         gnd_pour_layers = {
             p.layer_id for p in tx.project.pours.values()
             if p.net_name.upper() in ("GND", "AGND", "DGND", "PGND") and p.net_name != net_name
         }
-        has_nearby_gnd_smd = any(
-            pad.net_name.upper() in ("GND", "AGND", "DGND", "PGND")
-            and pad.hole_diameter < 0.5
-            and math.hypot(pad.x - ax, pad.y - ay) <= 130.0
-            for pad in tx.project.all_pads()
-        )
+        gnd_smd_pads_by_layer: Dict[int, List[Any]] = {}
+        for pad in tx.project.all_pads():
+            if (
+                pad.net_name.upper() in ("GND", "AGND", "DGND", "PGND")
+                and pad.hole_diameter < 0.5
+                and pad.layer_id in gnd_pour_layers
+                and math.hypot(pad.x - ax, pad.y - ay) <= 220.0
+            ):
+                gnd_smd_pads_by_layer.setdefault(pad.layer_id, []).append(pad)
+
+        board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
+        edge_ring = board_poly.exterior if (board_poly and board_poly.is_valid) else None
+
         for vx, vy in coords:
             if math.hypot(vx - ax, vy - ay) < 2.5:
                 continue
             seg = LineString([(ax, ay), (vx, vy)])
+            if edge_ring is not None and board_poly is not None and not board_poly.contains(seg):
+                continue
             for lid in (LAYER_TOP, LAYER_BOTTOM):
-                # If this layer has an active GND pour feeding nearby SMD GND pads, tie on the opposite layer instead
-                if has_nearby_gnd_smd and lid == LAYER_TOP and (LAYER_TOP in gnd_pour_layers):
+                # Skip only if THIS stub passes inside the pour-breathing throat of a same-layer SMD GND pad
+                layer_gnd_pads = gnd_smd_pads_by_layer.get(lid, ())
+                if any(
+                    seg.distance(Point(gp.x, gp.y)) <= max(gp.width, gp.height) * 0.5 + 42.0
+                    for gp in layer_gnd_pads
+                ):
                     continue
                 stub_w = 18.0
+                if edge_ring is not None:
+                    stub_w = min(stub_w, max(0.0, (seg.distance(edge_ring) - 13.5) * 2.0))
+                    if stub_w < 8.0:
+                        continue
                 tree = obs_by_layer.get(lid)
                 if tree is not None:
                     if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                        stub_w = 12.0
+                        stub_w = min(stub_w, 12.0)
                         if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
                             continue
                 records.append(
@@ -411,7 +430,7 @@ def op_add_via_array(
                             start_y=ay,
                             end_x=vx,
                             end_y=vy,
-                            width=stub_w,
+                            width=round(stub_w, 2),
                         ),
                     )
                 )
@@ -633,53 +652,61 @@ def op_add_parallel_layer_shunt(
             )
         )
         obs_opp_tree = STRtree(obs_opp) if obs_opp else None
+        obs_src = _foreign_obstacles(tx.project, tr.net_name, tr.layer_id)
+        obs_src_tree = STRtree(obs_src) if obs_src else None
         for vx, vy in start_vias + end_vias:
             records.append(("VIA", new_element_id(), make_via_payload(net_name=tr.net_name, center_x=vx, center_y=vy)))
-            # Short collision-checked & board-edge-checked tie stub on opposite layer if via offset from endpoint
+            # Short collision-checked & board-edge-checked tie stubs on opposite AND source layers if via offset from endpoint
             ref_pt = (tr.start_x, tr.start_y) if (vx, vy) in start_vias else (tr.end_x, tr.end_y)
             if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) >= 2.0:
                 tseg = LineString([ref_pt, (vx, vy)])
-                tw = min(20.0, max_opp_w)
-                if edge_ring is not None and board_poly is not None:
-                    if not board_poly.contains(tseg):
-                        continue
-                    tw = min(tw, max(0.0, (tseg.distance(edge_ring) - 13.5) * 2.0))
-                if tw < 8.0:
+                if edge_ring is not None and board_poly is not None and not board_poly.contains(tseg):
                     continue
-                if obs_opp_tree is not None and len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                    tw = 10.0
-                    if len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                        continue
-                records.append(
-                    (
-                        "LINE",
-                        new_element_id(),
-                        make_line_payload(
-                            net_name=tr.net_name,
-                            layer_id=opp_layer,
-                            start_x=ref_pt[0],
-                            start_y=ref_pt[1],
-                            end_x=vx,
-                            end_y=vy,
-                            width=round(tw, 2),
-                        ),
-                    )
-                )
-                records.append(
-                    (
-                        "LINE",
-                        new_element_id(),
-                        make_line_payload(
-                            net_name=tr.net_name,
-                            layer_id=tr.layer_id,
-                            start_x=ref_pt[0],
-                            start_y=ref_pt[1],
-                            end_x=vx,
-                            end_y=vy,
-                            width=min(24.0, tr.width),
-                        ),
-                    )
-                )
+                edge_max_w = (tseg.distance(edge_ring) - 13.5) * 2.0 if edge_ring is not None else 999.0
+                tw = min(20.0, max_opp_w, max(0.0, edge_max_w))
+                if tw >= 8.0:
+                    if obs_opp_tree is not None and len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                        tw = min(tw, 10.0)
+                        if len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                            tw = 0.0
+                    if tw >= 8.0:
+                        records.append(
+                            (
+                                "LINE",
+                                new_element_id(),
+                                make_line_payload(
+                                    net_name=tr.net_name,
+                                    layer_id=opp_layer,
+                                    start_x=ref_pt[0],
+                                    start_y=ref_pt[1],
+                                    end_x=vx,
+                                    end_y=vy,
+                                    width=round(tw, 2),
+                                ),
+                            )
+                        )
+                src_w = min(24.0, tr.width, max(0.0, edge_max_w))
+                if src_w >= 8.0:
+                    if obs_src_tree is not None and len(obs_src_tree.query(tseg.buffer(src_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                        src_w = min(src_w, 10.0)
+                        if len(obs_src_tree.query(tseg.buffer(src_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                            src_w = 0.0
+                    if src_w >= 8.0:
+                        records.append(
+                            (
+                                "LINE",
+                                new_element_id(),
+                                make_line_payload(
+                                    net_name=tr.net_name,
+                                    layer_id=tr.layer_id,
+                                    start_x=ref_pt[0],
+                                    start_y=ref_pt[1],
+                                    end_x=vx,
+                                    end_y=vy,
+                                    width=round(src_w, 2),
+                                ),
+                            )
+                        )
         created_shunts.append(
             {
                 "source_track": tid,

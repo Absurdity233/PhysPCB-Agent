@@ -99,7 +99,7 @@ def _render_transient_thermal_svg(tr: TransientThermalResult) -> str:
 
 
 def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
-    """Build v0.7 PEEC PDN Bode (Before/After overlay), Odd/Even Crosstalk & Transient Thermal section."""
+    """Build v0.8 PEEC PDN Bode (Before/After overlay), Odd/Even Crosstalk & Transient Thermal section."""
     pdn: PdnImpedanceReport | None = result.after.pdn or result.before.pdn
     xtalk: CrosstalkSiReport | None = result.after.crosstalk or result.before.crosstalk
     tr_res: TransientThermalResult | None = None

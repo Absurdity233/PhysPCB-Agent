@@ -4,7 +4,7 @@ Provides an out-of-the-box browser GUI for hardware engineers and contest judges
 who prefer interactive visual controls over typing CLI commands:
 - Browse/run built-in PhysPCB-Bench cases or any local `.eprj3` project folder
 - Configure engineering derating profiles, 16 JLCPCB stackups, and live `--verify-cli`
-- Run 18/18 analytical + 2D EM field cross-check + 8-fault mutation self-proof (`physpcb selftest`)
+- Run 20/20 analytical + 2D EM field + 3D return + 9-fault mutation self-proof (`physpcb selftest`)
 - Run deep EM audit (PEEC PDN Bode Before/After overlay + Odd/Even-mode NEXT/FEXT crosstalk)
 - Interactive IPC-2152, JLCPCB microstrip/stripline/CPWG impedance, etch tolerance & 2D Laplace field solver
 - Inspect generated multi-view curtain HTML reports and verify sign-off certificates
@@ -439,7 +439,7 @@ WORKBENCH_HTML = """<!DOCTYPE html>
   </div>
 
   <div id="reportWrap" style="display:none;" class="card" style="margin-top:18px;">
-    <h2>四、 自愈交互三视图卷帘报告预览（<a id="reportLink" href="#" target="_blank" style="color:#38bdf8;">新窗口全屏打开 ↗</a>）</h2>
+    <h2>四、 自愈交互多视图卷帘报告预览（<a id="reportLink" href="#" target="_blank" style="color:#38bdf8;">新窗口全屏打开 ↗</a>）</h2>
     <iframe id="reportFrame"></iframe>
   </div>
 </div>
@@ -519,7 +519,7 @@ async function runEmAudit() {
 }
 async function runSelftest() {
   const btn = document.getElementById('btnSelf');
-  btn.disabled = true; btn.textContent = '18 项自检执行中...';
+  btn.disabled = true; btn.textContent = '20 项自检执行中...';
   const r = await fetch('/api/selftest', { method:'POST' });
   const d = await r.json();
   btn.disabled = false; btn.textContent = '运行 20/20 解析解 + 2D场解 + 变异自证';

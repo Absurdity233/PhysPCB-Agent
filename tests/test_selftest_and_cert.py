@@ -1,4 +1,4 @@
-"""Tests for analytical self-test, 5-fault mutation self-proof, and tamper-evident signoff certificates."""
+"""Tests for 20-check analytical/EM/3D self-test, 9-fault mutation self-proof, and tamper-evident signoff certificates."""
 
 from __future__ import annotations
 

@@ -75,7 +75,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ins = sub.add_parser("inspect", help="Inspect a .eprj3 folder or .epcb2 file (incl. .esch2 load inference)")
     p_ins.add_argument("path")
 
-    p_ana = sub.add_parser("analyze", help="Run 5-engine physics, impedance & DFM analysis")
+    p_ana = sub.add_parser("analyze", help="Run 9-engine physics, EM, impedance & DFM analysis")
     p_ana.add_argument("path")
     p_ana.add_argument("--net", required=True, help="Target power net name (e.g. VCC, +5V, VBUS_PWR)")
     p_ana.add_argument("--load-a", type=float, default=2.0, help="Total load current in Amps")
@@ -97,7 +97,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_heal.add_argument("--verify-cli", action="store_true", help="Invoke running JLCEDA Pro CLI to rebuild pours & run official DRC")
     p_heal.add_argument("--probe-rollback", action="store_true", help="Demonstrate narrow-corridor DRC rollback & Tier-2 self-healing")
 
-    p_st = sub.add_parser("selftest", help="Run closed-form analytical physics checks & 5-fault mutation self-proof")
+    p_st = sub.add_parser("selftest", help="Run 20-check (11 analytical/2D-EM/3D-return + 9-fault mutation) physics self-proof")
     p_st.add_argument("--fixture", default="tests/fixtures/official_example", help="Baseline .eprj3 fixture for mutation self-proof")
 
     p_vc = sub.add_parser("verify-cert", help="Independently verify a signoff-certificate.json integrity hash & optional .epcb2 file")

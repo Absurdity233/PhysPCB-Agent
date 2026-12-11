@@ -50,7 +50,7 @@
 
 ```mermaid
 flowchart LR
-    A[".eprj3 / .epcb2 / .esch2<br/>增量内存折叠 + 机械锁 0.00mm"] --> B["八大确定性物理 & 3D 引擎<br/>IR-Drop · 2.5D 稳/瞬态热 FDM · PEEC PDN<br/>奇偶模串扰 · 微带/带状线 · 3D 干涉 · HV DFM"]
+    A[".eprj3 / .epcb2 / .esch2<br/>增量内存折叠 + 机械锁 0.00mm"] --> B["九大确定性物理 & 3D 引擎<br/>IR-Drop · 2.5D 稳/瞬态热 FDM · 2D 静电场<br/>PEEC PDN · 奇偶模串扰 · 3D 回流孤岛 · 干涉 · HV DFM"]
     B --> C["LLM 三阶段规划<br/>根因诊断 → 权衡方案 → 选定算子<br/>(DeepSeek 5/5 实测全通)"]
     C --> D["分级物理修复算子<br/>走廊加宽 · PNS 45° 推挤 · 异层分流<br/>覆铜跨桥 · 45° A* · 阻抗调宽 · 丝印避让"]
     D --> E{"安全门禁<br/>格式校验 · 锁区 0 位移<br/>碰撞 DRC"}
@@ -67,7 +67,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | 0→1 画板类 | 聚焦自然语言生成初版小板，但电热/缩颈/阻抗/回流隐患多 | **定位为所有画板 Agent 与开源初版板的下游“物理精修终审引擎”**（CLI + 13 工具 MCP + `SKILL.md` + `AGENTS.md` + `physpcb ui` 工作台） |
 | 只读审查 / Diff 类 | 只读分析、DRC 噪声过滤或只出纸面 `--fix-plan` 清单 | **真正安全修改 `.epcb2` 落盘**（V3 增量折叠事务 + $O(1)$ 字节回滚 + `format validate 0 ERROR` + 本机重铺铜 `checkDetailed` 全 8 类 DRC = 0） |
-| 物理验证与可信度 | 单点经验公式或依赖外部商业软件 | **九大纯 Python 确定性物理与电磁内核**（节点导纳 / 2.5D 跨桥与瞬态热 FDM / **第一性原理 2D 截面静电场拉普拉斯 FVM** / PEEC 频域 PDN 双曲线优化 / 奇偶模串扰与趋肤 / 16 套嘉立创叠层微带+带状线+CPWG+蚀刻公差 / KiCad PNS 45° 局部推挤 / 3D 干涉 / IPC-2221B 高压 DFM），内置 **`18/18` 自证**及**防篡改签核证书** |
+| 物理验证与可信度 | 单点经验公式或依赖外部商业软件 | **九大纯 Python 确定性物理与电磁内核**（节点导纳 / 2.5D 跨桥与瞬态热 FDM / **第一性原理 2D 截面静电场拉普拉斯 FVM** / PEEC 频域 PDN 双曲线优化 / 奇偶模串扰与趋肤 / 16 套嘉立创叠层微带+带状线+CPWG+蚀刻公差 / 3D 过孔缝合地孤岛与测地回流 / KiCad PNS 45° 局部推挤 / 3D 干涉与 IPC-2221B 高压 DFM），内置 **`20/20` 自证**及**防篡改签核证书** |
 
 ---
 
@@ -110,7 +110,7 @@ physpcb ui --port 8765
 # 4. 探测本机嘉立创 EDA CLI 与 14 家厂商状态
 physpcb doctor
 
-# 4. 运行全部自动化回归测试（含实机 JLCEDA Pro 重铺铜与 checkDetailed DRC 闭环）
+# 5. 运行全部自动化回归测试（含实机 JLCEDA Pro 重铺铜与 checkDetailed DRC 闭环）
 pytest -v
 
 # 5. 运行 5 块独立 .eprj3 基准工程（含嘉立创官方 5MB 4层 295 器件实板）并生成 evals/MODEL_MATRIX.md

@@ -35,7 +35,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "analyze_physics",
-        "description": "Run 5-engine physics, impedance & DFM analysis (IR-Drop/IPC-2152, 2D pour FDM, loop/split-plane, JLCPCB stackup impedance, Shapely DFM).",
+        "description": "Run 9-engine physics, EM, impedance & DFM analysis (IR-Drop/IPC-2152, 2.5D pour FDM, PEEC PDN, crosstalk SI, 3D GND islands/geodesic return, JLCPCB stackup impedance, Shapely DFM).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -93,7 +93,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "selftest_physics",
-        "description": "Run closed-form analytical physics checks and optional 5-fault mutation self-proof.",
+        "description": "Run 20-check analytical, 2D electrostatic field, 3D return path & 9-fault mutation self-proof.",
         "inputSchema": {
             "type": "object",
             "properties": {"fixture_path": {"type": "string"}},

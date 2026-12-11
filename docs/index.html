@@ -107,7 +107,7 @@
     <div class="kpi"><div class="k">开源机器人 4A 电源实机</div><div class="v">235.0 → 79.2mV</div><div class="s">93.6% 原铜未动 · 官方 8 类 DRC = 0</div></div>
     <div class="kpi"><div class="k">2.5D 覆铜缩颈跨桥自愈</div><div class="v">200.5 → 84.2</div><div class="s">峰值电流密度 A/mm² (-58.0%)</div></div>
     <div class="kpi"><div class="k">DeepSeek 真实云端跑分</div><div class="v">5 / 5 PASS</div><div class="s">30 步中文推理链 · case1 19.4mV</div></div>
-    <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">12178 LOC / 13 MCP</div><div class="s">22 项测试 · 16 套嘉立创叠层</div></div>
+    <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">12209 LOC / 13 MCP</div><div class="s">22 项测试 · 16 套嘉立创叠层</div></div>
   </div>
 
   <div class="flow">
@@ -246,7 +246,7 @@
   <h2 id="bench">五、 <code>PhysPCB-Bench</code> 5 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <table>
     <thead><tr><th>案例 ID</th><th>结论</th><th>状态</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
-    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>296.8 → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>32.5 → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>✅ PASS</td><td><code>PARTIAL</code></td><td>296.8 → 25.3 mV</td><td>5 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>✅ PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case5_official_4layer_ai_board</code></td><td class='ok'>✅ PASS</td><td><code>PARTIAL</code></td><td>19.0 → 6.7 mV</td><td>8 / 5</td><td>46 / 0</td><td>0.0000 mm</td></tr></tbody>
+    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>296.8 → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>32.5 → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>296.8 → 24.1 mV</td><td>5 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>✅ PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case5_official_4layer_ai_board</code></td><td class='ok'>✅ PASS</td><td><code>PARTIAL</code></td><td>19.0 → 6.7 mV</td><td>8 / 5</td><td>46 / 0</td><td>0.0000 mm</td></tr></tbody>
   </table>
 
   <h2 id="community">六、 社区 3 块真实第三方开源硬件板卡试修实测</h2>

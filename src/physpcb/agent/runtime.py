@@ -1,12 +1,16 @@
-"""Multi-Agent Closed-Loop PCB Physics Healing Runtime (v0.2).
+"""Multi-Agent Closed-Loop PCB Physics Healing Runtime (v0.8).
 
 Orchestrates:
-1. Full 5-engine physics analysis:
-   - 1D Track/Via Nodal IR-Drop & IPC-2152 Thermal Solver
-   - 2D Irregular Copper Pour Continuous FDM Electro-Thermal PDE Solver
-   - Decoupling Loop Area & Split-Plane Return Analyzer
-   - JLCPCB Real Stackup Controlled Impedance Analyzer (Hammerstad-Jensen)
-   - Shapely STRtree JLCPCB DFM Geometry Kernel + .esch2 Load Inference
+1. Full 9-engine physics & EM analysis:
+   - 2D Track/Via Nodal IR-Drop, 4-Layer Plane Diffusion & IPC-2152 Thermal Solver
+   - 2.5D Hybrid Nodal-FDM Copper Pour Bridge & Crank-Nicolson Transient Thermal PDE
+   - First-Principles 2D Cross-Section Laplace FVM Electrostatic Field Solver
+   - PEEC Frequency-Domain PDN Anti-Resonance Impedance & Before/After Bode Remediation
+   - Odd/Even-Mode Parallel Crosstalk (NEXT/FEXT), Skin Depth & FR-4 Loss
+   - 16-Preset JLCPCB Stackup Impedance (Microstrip/Stripline/CPWG) & Etch Tolerance
+   - 3D Via-Stitched GND Island & Geodesic Return Path + Decoupling Loop Area
+   - Shapely STRtree JLCPCB DFM/HV/FILL Kernel + 3D Mechanical Interference + .esch2 Inference
+   - Onion-Skin Surgical Diff & Local Microscope Zoom
 2. Feasibility Guard (rejects physically impossible constraints with 0-byte mutation)
 3. Iterative Plan -> Checkpoint -> Mutate -> Multi-Gate Verify -> Commit / O(1) Rollback+Reflect
 4. Evidence bundle assembly (SHA-256 hashes, before/after SVGs & official 2D PNGs, timeline)
