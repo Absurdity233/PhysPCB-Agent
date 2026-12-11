@@ -1,0 +1,9 @@
+# Mark generated HTML showcases, reports, and third-party benchmark fixtures so GitHub Linguist
+# accurately classifies this repository as Python rather than HTML.
+docs/index.html linguist-generated=true
+docs/assets/*.svg linguist-generated=true
+community/**/*.html linguist-generated=true
+community/**/*.json linguist-generated=true
+cases/** linguist-vendored=true
+tests/fixtures/** linguist-vendored=true
+evals/traces/*.json linguist-generated=true

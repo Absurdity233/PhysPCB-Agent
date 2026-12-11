@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "physpcb-agent"
-version = "0.4.0"
+version = "0.5.0"
 description = "物理场感知的嘉立创EDA(.eprj3) PCB自动精修与事务级原地自愈 Agent (#嘉立创EDA AI生态热身赛)"
 readme = "README.md"
 requires-python = ">=3.10"

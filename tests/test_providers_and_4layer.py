@@ -294,3 +294,23 @@ def test_v04_kernel_upgrades_pour_bridge_stripline_via_ties_and_incremental_matr
     merged = run_benchmark_matrix(ROOT / "cases", eval_dir / "runs", eval_dir / "MODEL_MATRIX.md", providers=["openai"], include_baseline=False, merge_history=True)
     ds = next(r for r in merged if r["provider_key"] == "deepseek")
     assert ds["status"] == "PASSED" and ds["passed_cases"] == 5
+
+
+def test_local_workbench_ui_api_and_batch_via_non_overlap() -> None:
+    """Verify zero-dependency `physpcb ui` REST API dispatcher (status/calc/selftest) and workbench HTML."""
+    from physpcb.web_ui import WORKBENCH_HTML, dispatch_api
+
+    assert "PhysPCB-Agent" in WORKBENCH_HTML and "/api/heal" in WORKBENCH_HTML
+    code_st, st = dispatch_api("GET", "/api/status", workspace_root=ROOT)
+    assert code_st == 200 and len(st["cases"]) == 5 and st["total_providers"] == 14
+
+    code_calc, calc = dispatch_api(
+        "POST",
+        "/api/calc",
+        {"current_a": 4.0, "temp_rise_c": 25.0, "copper_oz": 1.0, "stackup_code": "JLC06161H-3313", "topology": "STRIPLINE"},
+        workspace_root=ROOT,
+    )
+    assert code_calc == 200 and abs(calc["z50_check_ohm"] - 50.0) < 0.25 and calc["ipc_external_width_mil"] > 40.0
+
+    code_404, _ = dispatch_api("GET", "/api/does_not_exist", workspace_root=ROOT)
+    assert code_404 == 404

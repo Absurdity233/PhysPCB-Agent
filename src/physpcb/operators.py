@@ -82,6 +82,11 @@ def _foreign_obstacles(
                 if pad.x + pr < bx0 or pad.x - pr > bx1 or pad.y + pr < by0 or pad.y - pr > by1:
                     continue
             obs.append(pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle))
+    for mh in project.mounting_holes:
+        mr = max(mh.width, mh.height, mh.hole_diameter, 30.0) * 0.5 + 8.0
+        if near_bounds is not None and (mh.x + mr < bx0 or mh.x - mr > bx1 or mh.y + mr < by0 or mh.y - mr > by1):
+            continue
+        obs.append(Point(mh.x, mh.y).buffer(mr, quad_segs=8))
     return obs
 
 
@@ -220,6 +225,7 @@ def _find_safe_via_positions(
     pitch_mil: float = 32.0,
     via_diam_mil: float = 24.0,
     min_clearance_mil: float = 6.5,
+    extra_vias: Optional[List[Tuple[float, float]]] = None,
 ) -> List[Tuple[float, float]]:
     """Search spiral grid around anchor_xy for collision-free via coordinates across all layers."""
     ax, ay = anchor_xy
@@ -234,6 +240,8 @@ def _find_safe_via_positions(
         for v in project.vias.values()
         if abs(v.x - ax) <= search_r and abs(v.y - ay) <= search_r
     ]
+    if extra_vias:
+        existing_vias.extend(Point(vx, vy) for vx, vy in extra_vias if abs(vx - ax) <= search_r and abs(vy - ay) <= search_r)
     board_poly = Polygon(project.board_outline) if len(project.board_outline) >= 4 else None
     board_safe = board_poly.buffer(-14.0) if board_poly and board_poly.is_valid else None
 
@@ -421,9 +429,12 @@ def op_bridge_pour_neck(
     obs_tree = STRtree(obs) if obs else None
     records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
     total_vias = 0
+    bridge_batch_vias: List[Tuple[float, float]] = []
     for p0, p1, bw in chosen:
-        v0 = _find_safe_via_positions(tx.project, net_name, p0, count=vias_per_end, min_clearance_mil=min_clearance_mil + 1.0)
-        v1 = _find_safe_via_positions(tx.project, net_name, p1, count=vias_per_end, min_clearance_mil=min_clearance_mil + 1.0)
+        v0 = _find_safe_via_positions(tx.project, net_name, p0, count=vias_per_end, min_clearance_mil=min_clearance_mil + 1.0, extra_vias=bridge_batch_vias)
+        bridge_batch_vias.extend(v0)
+        v1 = _find_safe_via_positions(tx.project, net_name, p1, count=vias_per_end, min_clearance_mil=min_clearance_mil + 1.0, extra_vias=bridge_batch_vias)
+        bridge_batch_vias.extend(v1)
         if not v0 or not v1:
             continue
         records.append(
@@ -499,6 +510,7 @@ def op_add_parallel_layer_shunt(
 
     records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
     created_shunts: List[Dict[str, Any]] = []
+    batch_vias: List[Tuple[float, float]] = []
 
     for tid in track_ids:
         tr = tx.project.tracks.get(tid)
@@ -529,8 +541,10 @@ def op_add_parallel_layer_shunt(
                 ),
             )
         )
-        start_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.start_x, tr.start_y), count=vias_per_end)
-        end_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.end_x, tr.end_y), count=vias_per_end)
+        start_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.start_x, tr.start_y), count=vias_per_end, extra_vias=batch_vias)
+        batch_vias.extend(start_vias)
+        end_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.end_x, tr.end_y), count=vias_per_end, extra_vias=batch_vias)
+        batch_vias.extend(end_vias)
         for vx, vy in start_vias + end_vias:
             records.append(("VIA", new_element_id(), make_via_payload(net_name=tr.net_name, center_x=vx, center_y=vy)))
             # Short tie stub on opposite layer if via offset from endpoint

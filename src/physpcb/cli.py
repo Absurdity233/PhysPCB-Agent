@@ -70,6 +70,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     sub.add_parser("mcp", help="Start stdio JSON-RPC 2.0 MCP server")
 
+    p_ui = sub.add_parser("ui", help="Launch zero-dependency local Chinese visual workbench in browser")
+    p_ui.add_argument("--host", default="127.0.0.1", help="Bind host (default 127.0.0.1)")
+    p_ui.add_argument("--port", type=int, default=8765, help="Bind port (default 8765)")
+    p_ui.add_argument("--no-open", action="store_true", help="Do not auto-open browser window")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "doctor":
@@ -207,6 +212,12 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.cmd == "mcp":
         serve_stdio()
+        return 0
+
+    if args.cmd == "ui":
+        from physpcb.web_ui import serve_ui
+
+        serve_ui(host=args.host, port=args.port, open_browser=not args.no_open)
         return 0
 
     return 1
