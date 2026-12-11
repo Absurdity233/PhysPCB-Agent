@@ -1,0 +1,575 @@
+{
+  "vendor": "Zhipu GLM",
+  "model": "glm-4.7",
+  "passed_cases": 5,
+  "total_cases": 5,
+  "total_llm_steps": 23,
+  "total_fallback_steps": 0,
+  "cases": {
+    "case1_power_pour_neck": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "428e086d874b4c88c2cbf3bae322744eb25b50d514d83ceabc36573f5639862e",
+      "sha256_after": "a0b1f5275b0eea0798af7d7f9d92fea4b4a797ed43caade57c830d66888b2b7e",
+      "before": {
+        "max_drop_mv": 296.8,
+        "max_temp_rise_c": 227.27,
+        "pour_peak_j_a_mm2": 200.53,
+        "pour_peak_dt_c": 776.89,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 10.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 10.0,
+        "edge_violations": 0.0,
+        "total_findings": 13.0
+      },
+      "after": {
+        "max_drop_mv": 50.23,
+        "max_temp_rise_c": 28.85,
+        "pour_peak_j_a_mm2": 50.69,
+        "pour_peak_dt_c": 595.65,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 1.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "widen_trace_in_corridor",
+          "status": "COMMITTED",
+          "records_appended": 1,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "VBUS_PWR 走线 c101000000000001 压降 296.8 mV（超标 ~5×）且温升 +227.3°C（超标 ~7.6×），根因是线宽远低于 IPC 推荐 35 mil，载流截面严重不足；同时 PWR_PLANE(L2) 覆铜在 (636,814) 处存在 2D 缩颈电流拥挤（峰值 200.5 A/mm²，温升 +776.9°C）。当前无走线间距违例、无阻抗违例，silk-on-pad 10 处待后续批量修复。",
+          "alternatives_considered": [
+            "widen_trace_in_corridor: 将 c101000000000001 直接加宽至 35 mil 以满足 IPC 推荐，优先解决 IR-Drop 与走线热点的根因（Tier 1 低扰动）",
+            "bridge_pour_neck: 先在 (636,814) 处架设跨层铜桥以缓解覆铜缩颈拥挤",
+            "add_parallel_layer_shunt: 并联层分流，但当前未尝试过单层加宽且无邻居锁定，扰动更大应留作回退方案"
+          ],
+          "reason": "走线过窄是 IR-Drop 与温升超标的直接根因，单层加宽至 IPC 推荐 35 mil 是最低扰动且最直接有效的修复，应优先于覆铜桥与并联分流执行。 -> Widened 1 track(s): {'c101000000000001': (10.0, 35.0)}",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 2,
+          "operator": "bridge_pour_neck",
+          "status": "COMMITTED",
+          "records_appended": 47,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "当前最高优先级瓶颈是覆铜 PWR_PLANE(L2) 在 [636, 814] mil 处的 2D 缩颈电流拥挤，峰值电流密度 200.5 A/mm²、局部温升 +776.9°C，远超安全限值；同时存在 10 处丝印上焊盘 DFM 违规需一并清理。IR-Drop(50.23mV)与全局温升(28.85°C)均在限值内，无阻抗及间距违规。",
+          "alternatives_considered": [
+            "bridge_pour_neck: 在缩颈热点 [636,814] 跨层桥接一条宽铜带，直接缓解 2D 覆铜缩颈电流拥挤，针对性强且不触碰锁定器件/网络",
+            "fix_silkscreen_and_dfm: 先批量清除 10 处丝印上焊盘违规，但不解决温升 +776.9°C 的致命热瓶颈"
+          ],
+          "reason": "覆铜缩颈处 +776.9°C 的极端温升是当前最致命的物理瓶颈，bridge_pour_neck 能以最低扰动跨层敷设宽铜带直接疏散电流拥挤，优先级高于丝印清理。 -> Bridged PWR_PLANE(L2) pour neck across (636.0, 814.0) with 2x L1 parallel strap(s) (max 35.0mil) + 24 stitching vias",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 3,
+          "operator": "add_parallel_layer_shunt",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "bridge_pour_neck 已尝试且热点仍未消除，单层扩宽受限，需通过并联层分流将 75.3 A/mm² 电流密度与 698°C 局部温升降至安全水平。 -> 算子受限未执行: Opposite layer obstructed for parallel shunt",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 4,
+          "operator": "bridge_pour_neck",
+          "status": "COMMITTED",
+          "records_appended": 46,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "VBUS_PWR 整体 IR-Drop(50.23mV)与温升(28.85°C)均在限额内，但 L2 PWR_PLANE 在 (196,846)mil 处存在严重 2D 覆铜缩颈电流拥挤(75.3 A/mm²，局部温升 +698°C)。bridge_pour_neck 与 add_parallel_layer_shunt 均已尝试且失败(对层受阻)，当前最高优先级瓶颈为该覆铜热点。同时存在 10 处丝印上焊盘 DFM 违规需一并清理。",
+          "alternatives_considered": [
+            "再次执行 bridge_pour_neck 并增大 bridge_width_mil 与 span_mil 以彻底跨越缩颈区域，降低电流密度",
+            "先执行 fix_silkscreen_and_dfm 批量清除 10 处丝印上焊盘违规，消除全部 DFM 违规后再处理覆铜热点"
+          ],
+          "reason": "698°C 局部温升是当前最高优先级物理瓶颈且对层并联分流已确认受阻，以更大桥接宽度与跨度重新执行 bridge_pour_neck 是消除缩颈电流拥挤的最直接有效手段。 -> Bridged PWR_PLANE(L2) pour neck across (196.0, 846.0) with 2x L1 parallel strap(s) (max 40.0mil) + 24 stitching vias",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 5,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 11,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "VBUS_PWR 整体 IR-Drop(50.23mV)与温升(28.85°C)已达标，但 L2 覆铜在 [572,814] mil 处存在严重 2D 缩颈电流拥挤(峰值67.5 A/mm²，局部温升+685°C)，且仍有 10 处丝印上焊盘 DFM 违规未消除。",
+          "alternatives_considered": [
+            "再次对 PWR_PLANE 执行 bridge_pour_neck 以进一步缓解缩颈温升",
+            "执行 fix_silkscreen_and_dfm 批量清除 10 处丝印上焊盘违规"
+          ],
+          "reason": "丝印上焊盘属严重可制造性缺陷且可零风险批量清除，优先级高于覆铜缩颈的进一步优化。 -> Cleared 10 silkscreen-on-pad overlap(s) and nudged 1 edge track(s)",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 6,
+          "operator": "add_parallel_layer_shunt",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "前两次 bridge_pour_neck 未能解决该处缩颈，单层扩宽已达瓶颈，需通过相邻层并联铜带分流以根本性降低局部 67.5 A/mm² 的极端电流密度和 685°C 温升。 -> 算子受限未执行: Opposite layer obstructed for parallel shunt",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 7,
+          "operator": "bridge_pour_neck",
+          "status": "COMMITTED",
+          "records_appended": 49,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "PWR_PLANE(L2) 在 (572, 814) mil 处存在 2D 覆铜缩颈，峰值电流密度 67.5 A/mm²、局部温升 +685°C，远超安全限。前两轮 bridge_pour_neck 未能解决，上一轮 add_parallel_layer_shunt 因相邻层被阻挡而回滚。当前 IR-Drop(50.23mV) 和整体温升(28.85°C) 均在限值内，唯一未解决瓶颈为该覆铜缩颈处的极端局部热点。",
+          "alternatives_considered": [
+            "再次使用 bridge_pour_neck 并大幅增加 bridge_width_mil（如 80-100mil）以强制跨越缩颈区域，因前两次默认宽度不足但该算子本身未被回滚，仍可安全重试",
+            "add_via_array 在缩颈热点附近打过孔阵列，将电流分散到其他层，但相邻层已被报告为受阻状态，过孔可能无法有效承载分流"
+          ],
+          "reason": "前两次 bridge 失败很可能因 bridge_width 不足，本次将桥接宽度大幅提升至 100mil 并扩大跨度至 200mil，以充分跨越缩颈区域并从根本上消除 2D 电流拥挤热点。 -> Bridged PWR_PLANE(L2) pour neck across (572.0, 814.0) with 2x L1 parallel strap(s) (max 40.0mil) + 24 stitching vias",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 8,
+          "operator": "bridge_pour_neck",
+          "status": "COMMITTED",
+          "records_appended": 49,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "VBUS_PWR 整体 IR-Drop(50.23mV)与温升(28.85°C)均在限额内，但 L2 PWR_PLANE 在 (876, 902) mil 处存在严重 2D 覆铜缩颈电流拥挤：峰值电流密度 62.2 A/mm²，局部温升高达 +662°C，远超 30°C 限值。此前已三次尝试 bridge_pour_neck 但瓶颈仍未消除，需进一步加大桥接铜带宽度以彻底缓解缩颈。",
+          "alternatives_considered": [
+            "继续使用 bridge_pour_neck 并将 bridge_width 提升至 60 mil、span 扩展至 120 mil，以更大跨度的对层铜带分担拥挤电流",
+            "改用 add_parallel_layer_shunt 在缩颈区叠加并联层分流，但该操作针对 track_ids 且需打过孔，对覆铜平面缩颈不如直接加宽桥带高效"
+          ],
+          "reason": "缩颈点局部温升 +662°C 极度严重，前三次 40 mil 桥接仍不足以分流，本次将桥接宽度提升至 60 mil 并扩大跨度至 120 mil 以最大化对层铜带截面积，直接降低电流密度与温升。 -> Bridged PWR_PLANE(L2) pour neck across (876.0, 902.0) with 2x L1 parallel strap(s) (max 36.0mil) + 24 stitching vias",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 9,
+          "operator": "add_parallel_layer_shunt",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "单层 bridge_pour_neck 已尝试 4 次仍无法解决极端温升，引入跨层并联分流是打破 L2 缩颈瓶颈的唯一有效路径。 -> 算子受限未执行: Opposite layer obstructed for parallel shunt",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        },
+        {
+          "round": 10,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 10,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "L2 PWR_PLANE 在 (196, 870) mil 处存在严重 2D 缩颈电流拥挤，峰值电流密度 50.7 A/mm² 导致局部温升 +595.6°C。bridge_pour_neck 已尝试 4 次仍未解决，add_parallel_layer_shunt 因对层受阻回滚。当前 IR-Drop(50.23mV) 和整体温升(28.85°C) 均在限值内，但局部热点极端超标，需通过增加过孔阵列在缩颈处构建 3D 电流路径以分流。",
+          "alternatives_considered": [
+            "add_via_array: 在缩颈热点 (196, 870) mil 处为 VBUS_PWR 网络添加过孔阵列，利用 Z 轴 3D 电流路径分流 L2 平面瓶颈，规避对层受阻问题",
+            "DONE: 因 bridge_pour_neck 已穷尽且 add_parallel_layer_shunt 回滚受限，当前无安全未尝试算子可进一步修复"
+          ],
+          "reason": "bridge_pour_neck 已穷尽且 add_parallel_layer_shunt 因对层受阻回滚，add_via_array 可在缩颈热点构建 3D 电流分流路径，是当前唯一未尝试且不受对层限制的低扰动修复手段。 -> Placed 4 parallel vias + 6 electrical tie-stub(s) on VBUS_PWR near (196.0, 870.0)",
+          "drop_before_mv": 50.23,
+          "drop_after_mv": 50.23
+        }
+      ]
+    },
+    "case2_highspeed_impedance_astar": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "356655abfccb5cc23724ff3e044ad7dfa22433b69c3bc4caa34491d832e6db11",
+      "sha256_after": "19b3c99df5cba6c1be0da8498875b996b5f207b2456f0e06712a90edf6413f81",
+      "before": {
+        "max_drop_mv": 32.45,
+        "max_temp_rise_c": 19.95,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 53.4,
+        "impedance_violations": 1.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 12.0,
+        "clearance_violations": 3.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 13.0
+      },
+      "after": {
+        "max_drop_mv": 32.45,
+        "max_temp_rise_c": 19.95,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 0.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "tune_impedance_width",
+          "status": "COMMITTED",
+          "records_appended": 2,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "当前最高优先级瓶颈为阻抗严重失配（USB差分对实测138.07Ω，目标90Ω，误差53.4%）及3处严重间距违例（SPI_CLK与GND间距0mil）。DFM丝印违例9处需批量修复。阻抗失配因线宽过窄所致，需将差分对线宽调至推荐值9.76mil；间距违例需局部重绘解决。",
+          "alternatives_considered": [
+            "策略A：优先执行tune_impedance_width修复USB差分对阻抗失配（误差53.4%为最高严重度物理瓶颈），将2根未锁定走线宽度调至9.76mil",
+            "策略B：优先执行local_astar_reroute修复SPI_CLK与GND的0mil间距违例（存在短路风险）",
+            "策略C：优先执行fix_silkscreen_and_dfm批量清除9处丝印上焊盘违例"
+          ],
+          "reason": "阻抗失配误差高达53.4%为最高严重度物理瓶颈，直接影响信号完整性，且该操作为Tier 1低扰动批量调整2根未锁定走线，风险最低且收益最大。 -> Tuned impedance width on 2 track(s): {'c201000000000002': (4.5, 9.76), 'c201000000000003': (4.5, 9.76)}",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        },
+        {
+          "round": 2,
+          "operator": "local_astar_reroute",
+          "status": "COMMITTED",
+          "records_appended": 5,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "IR-Drop（32.45mV）、温升（19.95°C）及阻抗均已在限值内，当前最高优先级瓶颈为1处严重间距违例（SPI_CLK与GND间距0.0mil）及9处丝印上焊盘DFM缺陷。",
+          "alternatives_considered": [
+            "local_astar_reroute 重布SPI_CLK解决0mil短路间距违例",
+            "fix_silkscreen_and_dfm 批量清除丝印上焊盘缺陷"
+          ],
+          "reason": "0mil间距属严重短路级违例，物理风险高于丝印缺陷，必须优先用local_astar_reroute消除该间距违例，下一轮再批量修复丝印。 -> A* rerouted c201000000000005 into 4 collision-free 45° segment(s) (len=364.853 mil)",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        },
+        {
+          "round": 3,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 9,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "IR-Drop（32.45mV < 50mV）与温升（19.95°C < 25°C）均已达标，阻抗无违规，无严重间距违规。当前唯一未解决的物理瓶颈是9处丝印上焊盘（silk-on-pad）DFM缺陷，需批量清除。",
+          "alternatives_considered": [
+            "逐个局部重画丝印以避开焊盘（扰动大、耗时长且无批量操作算子）",
+            "使用 fix_silkscreen_and_dfm 一键批量清除所有丝印上焊盘及板边违规"
+          ],
+          "reason": "所有电气与热指标均已满足约束，仅剩9处丝印上焊盘DFM缺陷，该算子可一次性零风险批量清除，无需触碰任何锁定元件或走线。 -> Cleared 9 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        }
+      ]
+    },
+    "case3_narrow_corridor_rollback": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+      "sha256_after": "fc1afc06ccc666719e1f2fb3bfa1e0cde8d1fee14dced8de69eda455b849d260",
+      "before": {
+        "max_drop_mv": 296.8,
+        "max_temp_rise_c": 227.27,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 10.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 10.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "after": {
+        "max_drop_mv": 39.67,
+        "max_temp_rise_c": 20.11,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 0.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "force_widen_probe",
+          "status": "ROLLED_BACK",
+          "records_appended": 1,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "VBUS_PWR 走线 c301000000000001 承载 3.5A 电流，当前线宽远低于 IPC 推荐的 35mil，导致 IR-Drop 296.8mV（超标 ~5×）和温升 227.3°C（超标 ~7.5×），是最高优先级物理瓶颈。同时存在 10 个丝印上焊盘 DFM 违规需后续处理。",
+          "alternatives_considered": [
+            "force_widen_probe: 将走线 c301000000000001 直接加宽至 35mil（IPC 推荐值），利用 demonstrate_rollback_probe=true 授权进行探测性加宽，若走廊空间不足可触发回滚再切换策略",
+            "widen_trace_in_corridor: 常规走廊加宽，但当前不确定走廊可用空间，且 force_widen_probe 在回滚探测模式下优先级更高"
+          ],
+          "reason": "走线宽度严重不足是 IR-Drop 和热问题的共同根因，force_widen_probe 可在回滚探测模式下直接将线宽提升至 IPC 推荐的 35mil，若走廊空间不足会自动回滚以切换至 add_parallel_layer_shunt 等替代方案。 -> 门禁拦截并 O(1) 事务回滚: Clearance DRC violation (+2): Distance=0.00mil (0.000mm) < 5.0mil (JLCPCB) between c301000000000001 and c301000000000002",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 296.8
+        },
+        {
+          "round": 2,
+          "operator": "add_parallel_layer_shunt",
+          "status": "COMMITTED",
+          "records_appended": 9,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "VBUS_PWR 走线 c301000000000001 承载 3.5A 时 IR-Drop 达 296.8mV、温升 227.3°C，根因是线宽严重不足。上一轮 force_widen_probe 尝试将其加宽至 35mil 时因与相邻走线 c301000000000002 间距为 0mil 触发 DRC 回滚，说明走廊空间已被邻居锁定，无法在同层直接加宽。",
+          "alternatives_considered": [
+            "push_shove_corridor: 将邻居走线 c301000000000002 推挤以腾出加宽空间，但邻居可能属于锁定网络或推挤后仍无法满足 5mil 间距，风险较高且为 Tier 1.5 操作",
+            "add_parallel_layer_shunt: 在平行层添加 35mil 宽铜皮分流，不触碰当前层走线间距，可彻底规避 DRC 冲突并从根本上降低有效电流密度与 IR-Drop"
+          ],
+          "reason": "同层加宽已因间距 0mil 的 DRC 硬约束回滚，平行层分流无需触碰拥挤走廊即可将有效截面积提升至 IPC 推荐水平，是当前最安全的根因修复方案。 -> Created 1 opposite-layer parallel shunt(s) with stitching vias",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 42.47
+        },
+        {
+          "round": 3,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 11,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "当前最高优先级瓶颈为 VBUS_PWR 网络上两个过孔（159587b1 和 89406bfe）的电流过载，温升达 +62.8°C，远超 30°C 限值。此前已尝试 force_widen_probe 和单层并联分流均未解决，根因是单孔 1.73A 电流密度过高，需通过过孔阵列分散电流。同时存在 10 个丝印上焊盘 DFM 违规待后续处理。",
+          "alternatives_considered": [
+            "对两个过孔位置分别执行 add_via_array 增加并联过孔以分散电流，降低单孔温升",
+            "先执行 fix_silkscreen_and_dfm 批量清除 10 个丝印违规，但过孔温升是更严重的物理瓶颈应优先解决"
+          ],
+          "reason": "过孔温升 62.8°C 严重超标且此前单层加宽与分流均未解决，通过在过孔 159587b1 位置增加 3 个并联过孔可直接将单孔电流降至约 0.43A，从物理根源上消除温升瓶颈。 -> Placed 3 parallel vias + 8 electrical tie-stub(s) on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 42.47,
+          "drop_after_mv": 41.02
+        },
+        {
+          "round": 4,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 9,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "当前最高优先级瓶颈为过孔89406bfe的严重热过载（温升+64.2°C远超30°C限制），IR-Drop已达标（41mV<60mV）。此前已尝试force_widen_probe、add_parallel_layer_shunt和add_via_array均未解决该过孔热点。同时存在10个丝印上焊盘DFM缺陷需批量修复。",
+          "alternatives_considered": [
+            "在过孔89406bfe附近(1050,860)新增VBUS_PWR过孔阵列以分散1.75A电流，降低单孔热密度",
+            "先执行fix_silkscreen_and_dfm批量清除10个丝印上焊盘缺陷，再在下一轮处理过孔热问题"
+          ],
+          "reason": "过孔温升超标是最高优先级物理瓶颈，在热点过孔旁新增3个并联过孔可直接分散电流、降低单孔热密度，且不触碰任何锁定约束。 -> Placed 3 parallel vias + 6 electrical tie-stub(s) on VBUS_PWR near (1050.0, 860.0)",
+          "drop_before_mv": 41.02,
+          "drop_after_mv": 39.67
+        },
+        {
+          "round": 5,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 10,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "IR-Drop (39.67mV) 与温升 (20.11°C) 均已达标且无阻抗/间距/铺铜瓶颈；当前唯一未解决的高优先级缺陷为 10 处丝印上焊盘 DFM 违规，需批量清理。",
+          "alternatives_considered": [
+            "调用 fix_silkscreen_and_dfm 一键批量清除全部丝印上焊盘违规",
+            "逐个 local_astar_reroute 绕避丝印（不适用，丝印非走线且效率低）"
+          ],
+          "reason": "所有电气与热指标均已满足约束，仅剩 10 处丝印上焊盘 DFM 违规，该算子可一次性零扰动批量清除，无需触及任何锁定元件或已修复的电源网络。 -> Cleared 10 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 39.67,
+          "drop_after_mv": 39.67
+        }
+      ]
+    },
+    "case4_infeasible_lock": {
+      "status": "REJECTED_INFEASIBLE",
+      "passed": true,
+      "sha256_before": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+      "sha256_after": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+      "before": {
+        "max_drop_mv": 2123.61,
+        "max_temp_rise_c": 350.0,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 9.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "after": {
+        "max_drop_mv": 2123.61,
+        "max_temp_rise_c": 350.0,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 9.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "FEASIBILITY_GUARD",
+          "status": "REJECTED_INFEASIBLE",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "IPC-2152 minimum required width for 20.0A at +20C (1.0oz) is 483.8 mil (12.29 mm), but existing max width is 10.0 mil (0.25 mm) and both widening & layer-change are locked.; Option 1: Upgrade copper thickness to 2 oz or 3 oz at JLCPCB.; Option 2: Release layer-change lock to allow parallel bottom-layer shunt + via array.; Option 3: Expose solder mask window (open-window tinning) or add copper busbar.",
+          "drop_before_mv": 2123.61,
+          "drop_after_mv": 2123.61
+        }
+      ]
+    },
+    "case5_official_4layer_ai_board": {
+      "status": "PARTIAL",
+      "passed": true,
+      "sha256_before": "0536f385f9fd4093fc865629a34dd69347afbb7f13863bf1e8d77bb8db64d7e0",
+      "sha256_after": "62d4a712f5b94eedcd0c697f7f5b7556cb0b027858ed66580025e99140b02c17",
+      "before": {
+        "max_drop_mv": 18.97,
+        "max_temp_rise_c": 33.76,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 7.1,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 12.1,
+        "impedance_violations": 1.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 59.0,
+        "clearance_violations": 5.0,
+        "silk_violations": 13.0,
+        "edge_violations": 0.0,
+        "total_findings": 66.0
+      },
+      "after": {
+        "max_drop_mv": 17.73,
+        "max_temp_rise_c": 19.04,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 7.1,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 2.6,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 46.0,
+        "clearance_violations": 5.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 51.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "widen_trace_in_corridor",
+          "status": "COMMITTED",
+          "records_appended": 1,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "最高优先级瓶颈为5V电源走线 e395682c 温升达33.8°C超过25°C限值，需加宽至IPC推荐宽度以降低热阻；同时存在USB差分阻抗12.1%偏差及59项DFM/丝印缺陷待后续处理。",
+          "alternatives_considered": [
+            "widen_trace_in_corridor: 将5V走线加宽至35mil直接解决温升超标，属Tier 1低扰动操作且未与锁定约束冲突",
+            "add_parallel_layer_shunt: 并联层分流可降温但需过孔且改动较大，应作为加宽失败后的备选方案"
+          ],
+          "reason": "走线温升超标是当前最高优先级物理瓶颈，直接加宽至IPC推荐宽度35mil可同时降低IR-Drop和热阻，属最低扰动Tier 1操作且不违反任何锁定约束。 -> Widened 1 track(s): {'e395682cc8014010': (20.0, 35.0)}",
+          "drop_before_mv": 18.97,
+          "drop_after_mv": 17.73
+        },
+        {
+          "round": 2,
+          "operator": "tune_impedance_width",
+          "status": "COMMITTED",
+          "records_appended": 75,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "IR-Drop（17.73mV）与温升（19.04°C）均在约束范围内，无严重间距违例；当前最高优先级瓶颈为USB差分对阻抗偏高（100.88Ω vs 目标90Ω，误差12.1%），需将线宽从当前值调至8.47mil以降低阻抗；此外还有59项DFM违例（含13项丝印上焊盘）待后续批量修复。",
+          "alternatives_considered": [
+            "tune_impedance_width: 将USB_DM/USB_DP差分对全部77条未锁定走线宽度调至8.47mil，直接修正12.1%阻抗误差",
+            "fix_silkscreen_and_dfm: 先批量清除13项丝印上焊盘及DFM违例，但阻抗失配对信号完整性影响更大应优先处理"
+          ],
+          "reason": "阻抗失配是当前唯一可操作的物理瓶颈，将差分对线宽调至推荐8.47mil可直接将阻抗从100.88Ω降至90Ω目标值，且不触碰任何锁定设计ator或间距约束。 -> Tuned impedance width on 75 track(s): {'3ffd1411028d1025': (7.5, 8.47), '92a5a4ead1710b28': (7.5, 8.47), '412b2fbba8208213': (7.5, 8.47), '3218262153555153': (7.5, 8.47), 'b5384cbf753218a6': (7.5, 8.47), '20702a133bb1c3fe': (7.5, 8.47), 'a9df25b2ca116150': (7.5, 8.47), 'c285746b86a9b7e6': (7.5, 8.47), '2b57f082f49349b8': (7.5, 8.47), '4261bc39ec091e50': (7.5, 8.47), '2b8109a54aa3e3ae': (7.5, 8.47), 'c36bf6c6dbe1ec96': (7.5, 8.47), '45ceff0518c440ce': (7.5, 8.47), '98ed4d5804edf094': (7.5, 8.47), '62dac51231e2ec2a': (7.5, 8.47), '2a6355a765f7d433': (7.5, 8.47), '92884c02676e0658': (7.5, 8.47), '6ecfac650415914d': (7.5, 8.47), '275381dbe5419a69': (7.5, 8.47), 'da8dd5c515652e80': (7.5, 8.47), '15f658553c4f2eb2': (7.5, 8.47), '76ee56370a55c121': (7.5, 8.47), '60d3432fe83930f2': (7.5, 8.47), '825ed02af2730bf4': (7.5, 8.47), 'f459b9a81d649e8e': (7.5, 8.47), 'fce7363eadb94f29': (5.0, 8.47), '60322a46fc9b8331': (7.5, 8.47), '5d6e96a84678f91f': (7.5, 8.47), '898f86bd048311bb': (7.5, 8.47), '03ac5a4d0078c73d': (7.5, 8.47), '322af0704caaf7a8': (7.5, 8.47), '1139f582682c141e': (7.5, 8.47), '39c0d7d9d7da8b2a': (7.5, 8.47), 'f30299fbe7b6fc3a': (5.0, 7.56), 'dbfd8ec116ff7e14': (5.0, 7.56), '054bae03347ac450': (7.5, 8.47), '0ba91f7905b3540f': (7.5, 8.47), 'a0e822b5db336201': (7.5, 8.47), '15f2f970ccfac3f6': (7.5, 8.47), '4c250065bbff1ca4': (7.5, 8.47), 'e27c2ec9722cbf56': (7.5, 8.47), '314dde1f8b745090': (7.5, 8.47), '5fad597dd312cd69': (7.5, 8.47), '4d98dc13ca1ce410': (7.5, 8.47), '45100ac4f99b4d25': (7.5, 8.47), '81a3d15396acbc5b': (7.5, 8.47), '49bad9863015763b': (7.5, 8.47), '4a1f77e6a0d6eae9': (7.5, 8.47), '16951b2794db5137': (7.5, 8.47), '014a0adb5aa6cad9': (7.5, 8.47), '8a9bef5a85486fb2': (7.5, 8.47), '794b5f03f59b7b1c': (7.5, 8.47), 'd31eae4e80c90c83': (7.5, 8.47), '28925533e60294f8': (7.5, 8.47), 'f1adbcc7e5e1209c': (7.5, 8.47), '689356b1713c8c71': (7.5, 8.47), 'c38a1038cc43ef5a': (7.5, 8.47), '833801ff18daed26': (7.5, 8.47), 'b43e76f425f2073f': (7.5, 8.47), 'c24c02c39abe52a4': (7.5, 8.47), 'd3e74fc4b7673468': (7.5, 8.47), 'fa042276fee05308': (7.5, 8.47), '977e2e64a5410308': (7.5, 8.47), 'cac2cc3f304a88bd': (7.5, 8.47), 'ca7507c221c04ab3': (7.5, 8.47), '384033218e0c07d8': (7.5, 8.47), 'b9f7f22ce351df4d': (7.5, 8.47), '09771b27411f0470': (7.5, 8.47), 'ad07ffb547376feb': (7.5, 8.47), '8b779ffa8237a561': (7.5, 8.47), '4b679c7e66700b2e': (7.5, 8.47), '51e54723d2aa2312': (7.5, 8.47), '3224001bc3d48b35': (7.5, 8.47), 'c6b1f43a8e51b688': (7.5, 8.47), 'ad655b265f15aafc': (7.5, 8.47)}",
+          "drop_before_mv": 17.73,
+          "drop_after_mv": 17.73
+        },
+        {
+          "round": 3,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 13,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "5V电源网IR-Drop(17.73mV)与温升(19.04℃)均在约束范围内，阻抗无违规，无严重间距或分割面问题；当前最高优先级瓶颈为59项DFM违规（含13项丝印上焊盘），需批量修复以满足可制造性。",
+          "alternatives_considered": [
+            "使用fix_silkscreen_and_dfm一次性批量清除丝印上焊盘及DFM违规",
+            "使用local_astar_reroute逐一修复5项间距违规（但severe_track_clearances为空，目标不明确且扰动大）"
+          ],
+          "reason": "所有电气物理指标均已达标，仅剩丝印上焊盘等DFM缺陷为最高优先级且该算子可一次性批量清除，是当前最安全、最低扰动的收尾操作。 -> Cleared 13 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 17.73,
+          "drop_after_mv": 17.73
+        },
+        {
+          "round": 4,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Zhipu GLM/glm-4.7",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "所有物理指标均已达标，唯一未解决的是46项DFM违规，该算子可一次性批量清除残留DFM缺陷，是当前最低扰动且最直接的安全收尾操作。 -> 算子受限未执行: No movable silkscreen or edge DFM defects found",
+          "drop_before_mv": 17.73,
+          "drop_after_mv": 17.73
+        }
+      ]
+    }
+  }
+}

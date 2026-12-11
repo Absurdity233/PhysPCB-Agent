@@ -35,7 +35,7 @@ providers:
   - key: glm
     vendor: Zhipu GLM
     protocol: openai_compatible
-    model: glm-4-plus
+    model: glm-4.7
     api_key_env: ZHIPU_API_KEY
 
   - key: kimi

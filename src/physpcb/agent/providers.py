@@ -38,7 +38,7 @@ BUILTIN_PROVIDERS: Dict[str, ProviderSpec] = {
     "gemini": ProviderSpec("Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", "GEMINI_API_KEY"),
     "deepseek": ProviderSpec("DeepSeek", "openai_compatible", "https://api.deepseek.com/v1", "deepseek-chat", "DEEPSEEK_API_KEY"),
     "qwen": ProviderSpec("Alibaba Qwen", "openai_compatible", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY"),
-    "glm": ProviderSpec("Zhipu GLM", "openai_compatible", "https://open.bigmodel.cn/api/paas/v4", "glm-4-plus", "ZHIPU_API_KEY"),
+    "glm": ProviderSpec("Zhipu GLM", "openai_compatible", "https://open.bigmodel.cn/api/paas/v4", "glm-4.7", "ZHIPU_API_KEY"),
     "kimi": ProviderSpec("Moonshot Kimi", "openai_compatible", "https://api.moonshot.cn/v1", "kimi-k3", "MOONSHOT_API_KEY"),
     "minimax": ProviderSpec("MiniMax", "openai_compatible", "https://api.minimax.chat/v1", "MiniMax-Text-01", "MINIMAX_API_KEY"),
     "doubao": ProviderSpec("Volcengine Doubao", "openai_compatible", "https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-pro-32k", "ARK_API_KEY"),
@@ -189,9 +189,12 @@ class UnifiedLLMClient:
                     {"role": "user", "content": user_prompt},
                 ],
             }
-            # Kimi K2.5 / K3 series support fast structured JSON mode with thinking disabled at temp=0.6
+            # Kimi K2.5/K3 & Zhipu GLM-4.5/4.6/4.7 support fast structured JSON mode with thinking disabled
             if model_lower.startswith(("kimi-k2.5", "kimi-k3")):
                 payload["temperature"] = 0.6
+                payload["thinking"] = {"type": "disabled"}
+                payload["response_format"] = {"type": "json_object"}
+            elif model_lower.startswith(("glm-4.5", "glm-4.6", "glm-4.7")):
                 payload["thinking"] = {"type": "disabled"}
                 payload["response_format"] = {"type": "json_object"}
             resp = None
