@@ -149,7 +149,12 @@ def _load_llm_traces() -> List[Dict[str, Any]]:
     tdir = ROOT / "evals" / "traces"
     if not tdir.exists():
         return []
-    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(tdir.glob("*_traces.json"))]
+    out: List[Dict[str, Any]] = []
+    for p in sorted(tdir.glob("*_traces.json")):
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d["_filename"] = p.name
+        out.append(d)
+    return out
 
 
 def write_facts_md(
@@ -180,7 +185,7 @@ def write_facts_md(
         "| 双领域开源板实机 CLI 重铺铜与 `checkDetailed` DRC | **开源四口 USB Hub 全 8 类 DRC `0 ERROR`（温升 `+86.8→+14.1°C`）；开源机器人 4A 电源板全 8 类 DRC `0 ERROR`（压降 `235.0→79.2mV`、`93.6%` 原铜未动）** | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` |",
         "| 多形态接入与九大物理/EM 内核 | **CLI (含 `install-skill`) + 13 MCP + `SKILL.md` + `AGENTS.md` + 中文工作台 (支持下载 ZIP / 唤起 EDA) + 六视图展台** | `physpcb ui --port 8765` |",
         f"| 社区真实开源板卡试修 | **{len(community)} / {len(community)} 块真实第三方开源 `.eprj3` 实板**（前/后 `format validate 0 ERROR` + 防篡改证书 VERIFIED） | `python scripts/run_community_trials.py` |",
-        "| 内置模型厂商适配与真实云端实测 | **14 家三协议适配** + **DeepSeek (`deepseek-chat`) 真实云端 `5 / 5` 全通**（30 步真实推理链 + 零 Key 泄露） | `physpcb eval --providers deepseek --cases cases` |",
+        "| 内置模型厂商适配与真实云端实测 | **14 家三协议适配** + **DeepSeek (`deepseek-chat`) & Moonshot Kimi (`kimi-k3`) 双云端均 `5 / 5` 全通**（51 步真实推理链 + 零 Key 泄露） | `physpcb eval --providers deepseek,kimi --cases cases` |",
         "",
         "## 二、 解析解 + 2D 静电场 + 3D 回流 + 9 类变异自证实时明细（`physpcb selftest`）",
         "",
@@ -241,13 +246,26 @@ def write_facts_md(
         )
         for tr in llm_traces:
             c1 = (tr.get("cases") or {}).get("case1_power_pour_neck", {})
+            c3 = (tr.get("cases") or {}).get("case3_narrow_corridor_rollback", {})
             c5 = (tr.get("cases") or {}).get("case5_official_4layer_ai_board", {})
             c1_after = (c1.get("after") or {}).get("max_drop_mv", 0.0)
+            c1_pour = (c1.get("after") or {}).get("pour_peak_j_a_mm2", 0.0)
+            c3_st = c3.get("status", "—")
+            c3_after = (c3.get("after") or {}).get("max_drop_mv", 0.0)
             c5_after = (c5.get("after") or {}).get("max_drop_mv", 0.0)
+            fb_cnt = int(tr.get("total_fallback_steps", 0))
+            hl_parts = [f"`case1` 压降 `296.8 → {c1_after:.1f} mV`"]
+            if c1_pour and c1_pour < 100.0:
+                hl_parts.append(f"2D 覆铜拥挤 `200.5 → {c1_pour:.1f} A/mm²`")
+            if c3_st == "HEALED":
+                hl_parts.append(f"`case3` 直接 `HEALED` (`{c3_after:.1f} mV`)")
+            hl_parts.append(f"5MB 四层板 `19.0 → {c5_after:.1f} mV` & USB 阻抗/丝印归零")
+            fname = tr.get("_filename") or f"{tr['vendor'].lower()}_{tr['model']}_traces.json"
+            fb_note = "（0 降级）" if fb_cnt == 0 else f"（{fb_cnt} 步兜底）"
             lines.append(
                 f"| **{tr['vendor']}** (`{tr['model']}`) | **{tr['passed_cases']} / {tr['total_cases']} PASS** "
-                f"| {tr['total_llm_steps']} 步真实推理链 | `case1` 压降 `296.8 → {c1_after} mV`（优于基线）；5MB 四层板 `19.0 → {c5_after} mV` & USB 阻抗/丝印归零 "
-                f"| [脱敏 Trace](../evals/traces/{tr['vendor'].lower()}_{tr['model']}_traces.json) |"
+                f"| {tr['total_llm_steps']} 步真实推理链{fb_note} | {'；'.join(hl_parts)} "
+                f"| [脱敏 Trace](../evals/traces/{fname}) |"
             )
 
     out = ROOT / "docs" / "FACTS.md"
@@ -308,18 +326,28 @@ def write_showcase_index_html(
         for c in community
     )
 
-    # Embed sanitized DeepSeek traces for interactive step-by-step replay
-    trace_replay_data: Dict[str, Any] = {}
-    if llm_traces:
-        tr0 = llm_traces[0]
-        for cid, cobj in (tr0.get("cases") or {}).items():
-            trace_replay_data[cid] = {
+    # Embed ALL sanitized cloud LLM traces (DeepSeek + Moonshot Kimi) for interactive step-by-step replay
+    all_vendor_traces: Dict[str, Any] = {}
+    for tr in llm_traces:
+        vkey = f"{tr['vendor']} / {tr['model']}"
+        cases_map: Dict[str, Any] = {}
+        for cid, cobj in (tr.get("cases") or {}).items():
+            cases_map[cid] = {
                 "status": cobj.get("status"),
                 "before_drop": (cobj.get("before") or {}).get("max_drop_mv"),
                 "after_drop": (cobj.get("after") or {}).get("max_drop_mv"),
+                "pour_after": (cobj.get("after") or {}).get("pour_peak_j_a_mm2"),
                 "steps": cobj.get("steps", [])[:10],
             }
-    trace_json_safe = json.dumps(trace_replay_data, ensure_ascii=False).replace("</", "<\\/")
+        all_vendor_traces[vkey] = {
+            "vendor": tr["vendor"],
+            "model": tr["model"],
+            "passed": f"{tr['passed_cases']}/{tr['total_cases']}",
+            "llm_steps": tr.get("total_llm_steps", 0),
+            "fallback_steps": tr.get("total_fallback_steps", 0),
+            "cases": cases_map,
+        }
+    trace_json_safe = json.dumps(all_vendor_traces, ensure_ascii=False).replace("</", "<\\/")
 
     pour_drop_pct = (pour_j_before - pour_j_after) / max(pour_j_before, 1e-6) * 100.0
 
@@ -403,7 +431,7 @@ def write_showcase_index_html(
     <div class="nav">
       <a href="#visual">六视图微创展柜</a>
       <a href="#calc">实时物理试算</a>
-      <a href="#deepseek">DeepSeek 推理链</a>
+      <a href="#deepseek">双云端模型推理链</a>
       <a href="#selftest">20/20 自证</a>
       <a href="#bench">5 案基准</a>
       <a href="#community">3 块社区实板</a>
@@ -419,7 +447,7 @@ def write_showcase_index_html(
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
       <span class="pill green">双领域真实开源板实机 8 大类 DRC = 0</span>
-      <span class="pill green">DeepSeek 云端 5 / 5 全通</span>
+      <span class="pill green">DeepSeek &amp; Kimi K3 双云端 5 / 5 全通</span>
       <span class="pill">20 / 20 解析 + 2D场解 + 3D回流 + 变异自证</span>
       <span class="pill">13 MCP · 16 叠层 · 洋葱皮微创差异</span>
       <span class="pill"><a href="https://github.com/Absurdity233/PhysPCB-Agent" target="_blank">GitHub 开源仓库 ↗</a></span>
@@ -431,7 +459,7 @@ def write_showcase_index_html(
     <div class="kpi"><div class="k">开源 USB Hub 实机温升</div><div class="v">+86.8 → +14.1°C</div><div class="s">降幅 -83.8% · 官方 8 类 DRC = 0</div></div>
     <div class="kpi"><div class="k">开源机器人 4A 电源实机</div><div class="v">235.0 → 79.2mV</div><div class="s">93.6% 原铜未动 · 官方 8 类 DRC = 0</div></div>
     <div class="kpi"><div class="k">2.5D 覆铜缩颈跨桥自愈</div><div class="v">{pour_j_before:.1f} → {pour_j_after:.1f}</div><div class="s">峰值电流密度 A/mm² (-{pour_drop_pct:.1f}%)</div></div>
-    <div class="kpi"><div class="k">DeepSeek 真实云端跑分</div><div class="v">5 / 5 PASS</div><div class="s">30 步中文推理链 · case1 19.4mV</div></div>
+    <div class="kpi"><div class="k">双云端大模型真实跑分</div><div class="v">双 5 / 5 PASS</div><div class="s">DeepSeek 30步 · Kimi K3 21步(0降级)</div></div>
     <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">{stats['src_loc']} LOC / 13 MCP</div><div class="s">{stats['test_functions']} 项测试 · 16 套嘉立创叠层</div></div>
   </div>
 
@@ -558,7 +586,8 @@ def write_showcase_index_html(
     <div class="kpi-grid" id="fcRes" style="margin:0;"></div>
   </div>
 
-  <h2 id="deepseek">三、 真实云端大模型推理链回放器：<code>DeepSeek / deepseek-chat</code>（5 / 5 全通 · 30 步中文决策）</h2>
+  <h2 id="deepseek">三、 真实云端大模型推理链回放器：<code>DeepSeek</code> &amp; <code>Moonshot Kimi (kimi-k3)</code> 双 5 / 5 全通</h2>
+  <div class="tabs" id="vendorTabs"></div>
   <div class="tabs" id="traceTabs"></div>
   <div class="panel" id="traceView"></div>
 
@@ -663,16 +692,29 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
   }}
   calcPhysics();
 
-  const TRACES = {trace_json_safe};
+  const ALL_TRACES = {trace_json_safe};
   const LABELS = {{
-    'case1_power_pour_neck': 'Case 1 功率缩颈 (19.4 mV)',
+    'case1_power_pour_neck': 'Case 1 功率缩颈与跨桥',
     'case2_highspeed_impedance_astar': 'Case 2 USB 90Ω + 45° A*',
     'case3_narrow_corridor_rollback': 'Case 3 窄走廊回滚反思',
     'case5_official_4layer_ai_board': 'Case 5 官方 5MB 四层板',
   }};
+  let activeVendor = Object.keys(ALL_TRACES)[0] || '';
+  function selectVendor(vk) {{
+    activeVendor = vk;
+    document.querySelectorAll('#vendorTabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.vk === vk));
+    const vObj = ALL_TRACES[vk] || {{ cases: {{}} }};
+    const tKeys = Object.keys(LABELS).filter(k => vObj.cases && vObj.cases[k]);
+    document.getElementById('traceTabs').innerHTML = tKeys.map((k, idx) => {{
+      const co = vObj.cases[k];
+      const badge = co.status === 'HEALED' ? '✓' : '';
+      return `<button class="tab-btn ${{idx===0?'active':''}}" data-cid="${{k}}" onclick="renderTrace('${{k}}')">${{LABELS[k]}} (${{co.after_drop}}mV ${{badge}})</button>`;
+    }}).join('');
+    if (tKeys.length) renderTrace(tKeys[0]);
+  }}
   function renderTrace(cid) {{
     document.querySelectorAll('#traceTabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.cid === cid));
-    const obj = TRACES[cid];
+    const obj = (ALL_TRACES[activeVendor] && ALL_TRACES[activeVendor].cases) ? ALL_TRACES[activeVendor].cases[cid] : null;
     if (!obj) return;
     const htmlCards = obj.steps.map(s => {{
       const isRb = s.status !== 'COMMITTED';
@@ -688,11 +730,13 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
     }}).join('');
     document.getElementById('traceView').innerHTML = htmlCards || '<div style="color:#94a3b8;">暂无记录</div>';
   }}
-  const tKeys = Object.keys(LABELS).filter(k => TRACES[k]);
-  document.getElementById('traceTabs').innerHTML = tKeys.map((k, idx) =>
-    `<button class="tab-btn ${{idx===0?'active':''}}" data-cid="${{k}}" onclick="renderTrace('${{k}}')">${{LABELS[k]}}</button>`
-  ).join('');
-  if (tKeys.length) renderTrace(tKeys[0]);
+  const vKeys = Object.keys(ALL_TRACES);
+  document.getElementById('vendorTabs').innerHTML = vKeys.map((vk, idx) => {{
+    const vo = ALL_TRACES[vk];
+    const fb = vo.fallback_steps === 0 ? ' · 0 降级' : '';
+    return `<button class="tab-btn ${{idx===0?'active':''}}" data-vk="${{vk}}" onclick="selectVendor('${{vk}}')">🤖 ${{vk}} (${{vo.passed}} PASS · ${{vo.llm_steps}} 步${{fb}})</button>`;
+  }}).join('');
+  if (vKeys.length) selectVendor(vKeys[0]);
 
   function copyCmd(btn) {{
     navigator.clipboard.writeText(document.getElementById('quickCmd').innerText);

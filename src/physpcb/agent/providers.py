@@ -39,7 +39,7 @@ BUILTIN_PROVIDERS: Dict[str, ProviderSpec] = {
     "deepseek": ProviderSpec("DeepSeek", "openai_compatible", "https://api.deepseek.com/v1", "deepseek-chat", "DEEPSEEK_API_KEY"),
     "qwen": ProviderSpec("Alibaba Qwen", "openai_compatible", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY"),
     "glm": ProviderSpec("Zhipu GLM", "openai_compatible", "https://open.bigmodel.cn/api/paas/v4", "glm-4-plus", "ZHIPU_API_KEY"),
-    "kimi": ProviderSpec("Moonshot Kimi", "openai_compatible", "https://api.moonshot.cn/v1", "moonshot-v1-32k", "MOONSHOT_API_KEY"),
+    "kimi": ProviderSpec("Moonshot Kimi", "openai_compatible", "https://api.moonshot.cn/v1", "kimi-k3", "MOONSHOT_API_KEY"),
     "minimax": ProviderSpec("MiniMax", "openai_compatible", "https://api.minimax.chat/v1", "MiniMax-Text-01", "MINIMAX_API_KEY"),
     "doubao": ProviderSpec("Volcengine Doubao", "openai_compatible", "https://ark.cn-beijing.volces.com/api/v3", "doubao-1-5-pro-32k", "ARK_API_KEY"),
     "xai": ProviderSpec("xAI Grok", "openai_compatible", "https://api.x.ai/v1", "grok-3-mini", "XAI_API_KEY"),
@@ -51,30 +51,37 @@ BUILTIN_PROVIDERS: Dict[str, ProviderSpec] = {
 
 
 def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
+    def _coerce(obj: Any) -> Optional[Dict[str, Any]]:
+        if isinstance(obj, dict):
+            return obj
+        if isinstance(obj, list) and obj and isinstance(obj[0], dict):
+            return obj[0]
+        return None
+
     text = (text or "").strip()
     if not text:
         return None
     try:
-        obj = json.loads(text)
-        if isinstance(obj, dict):
-            return obj
+        res = _coerce(json.loads(text))
+        if res is not None:
+            return res
     except json.JSONDecodeError:
         pass
-    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    m = re.search(r"```(?:json)?\s*([\{\[].*?[\}\]])\s*```", text, re.DOTALL)
     if m:
         try:
-            obj = json.loads(m.group(1))
-            if isinstance(obj, dict):
-                return obj
+            res = _coerce(json.loads(m.group(1)))
+            if res is not None:
+                return res
         except json.JSONDecodeError:
             pass
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end > start:
         try:
-            obj = json.loads(text[start : end + 1])
-            if isinstance(obj, dict):
-                return obj
+            res = _coerce(json.loads(text[start : end + 1]))
+            if res is not None:
+                return res
         except json.JSONDecodeError:
             pass
     return None
@@ -90,7 +97,7 @@ class UnifiedLLMClient:
         model: Optional[str] = None,
         base_url: Optional[str] = None,
         api_key_env: Optional[str] = None,
-        timeout: float = 45.0,
+        timeout: float = 90.0,
     ) -> None:
         base_spec = BUILTIN_PROVIDERS.get(provider_name.lower())
         if base_spec is None:
@@ -173,18 +180,54 @@ class UnifiedLLMClient:
                 return data["candidates"][0]["content"]["parts"][0]["text"]
 
             # Default: OpenAI-compatible chat completions
-            resp = client.post(
-                f"{self.spec.base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={
-                    "model": self.spec.model,
-                    "temperature": 0.1,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                },
-            )
+            model_lower = self.spec.model.lower()
+            payload: Dict[str, Any] = {
+                "model": self.spec.model,
+                "temperature": 0.1,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            }
+            # Kimi K2.5 / K3 series support fast structured JSON mode with thinking disabled at temp=0.6
+            if model_lower.startswith(("kimi-k2.5", "kimi-k3")):
+                payload["temperature"] = 0.6
+                payload["thinking"] = {"type": "disabled"}
+                payload["response_format"] = {"type": "json_object"}
+            resp = None
+            for net_attempt in range(5):
+                try:
+                    resp = client.post(
+                        f"{self.spec.base_url}/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                        json=payload,
+                    )
+                except httpx.TransportError:
+                    if net_attempt < 4:
+                        time.sleep(2.0 * (net_attempt + 1))
+                        continue
+                    raise
+                sc = getattr(resp, "status_code", 200)
+                # Adaptive fallback for reasoning models that strictly require temperature=1
+                if sc == 400 and "temperature" in str(getattr(resp, "text", "")).lower():
+                    payload["temperature"] = 1
+                    payload.pop("thinking", None)
+                    continue
+                # Automatic rate-limit (HTTP 429) & transient gateway (5xx) backoff
+                if sc == 429 and net_attempt < 4:
+                    headers = getattr(resp, "headers", {}) or {}
+                    retry_after = headers.get("retry-after") or headers.get("Retry-After")
+                    try:
+                        wait_s = min(max(float(retry_after), 5.0), 45.0) if retry_after else (14.0 + 8.0 * net_attempt)
+                    except (TypeError, ValueError):
+                        wait_s = 14.0 + 8.0 * net_attempt
+                    time.sleep(wait_s)
+                    continue
+                if sc in (500, 502, 503, 504) and net_attempt < 4:
+                    time.sleep(2.0 * (net_attempt + 1))
+                    continue
+                break
+            assert resp is not None
             resp.raise_for_status()
             data = resp.json()
             return data["choices"][0]["message"]["content"]

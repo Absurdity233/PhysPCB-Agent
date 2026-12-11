@@ -7,6 +7,7 @@
   <a href="https://absurdity233.github.io/PhysPCB-Agent/"><img src="https://img.shields.io/badge/Live_Showcase-GitHub_Pages-0EA5E9.svg" alt="Live Showcase" /></a>
   <a href="docs/FACTS.md"><img src="https://img.shields.io/badge/SelfTest-20%2F20_Analytical_%2B_2D_EM_%2B_Mutation-10B981.svg" alt="Self-Proof" /></a>
   <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/DeepSeek_Live-5%2F5_PASSED-6366F1.svg" alt="DeepSeek Live" /></a>
+  <a href="evals/MODEL_MATRIX.md"><img src="https://img.shields.io/badge/Kimi_K3_Live-5%2F5_PASSED-0EA5E9.svg" alt="Kimi K3 Live" /></a>
   <a href="src/physpcb/mcp_server.py"><img src="https://img.shields.io/badge/MCP-13_Tools-0F766E.svg" alt="MCP Server" /></a>
   <a href="src/physpcb/web_ui.py"><img src="https://img.shields.io/badge/Web_UI-physpcb_ui-2563EB.svg" alt="Local Workbench" /></a>
 </p>
@@ -51,7 +52,7 @@
 ```mermaid
 flowchart LR
     A[".eprj3 / .epcb2 / .esch2<br/>增量内存折叠 + 机械锁 0.00mm"] --> B["九大确定性物理 & 3D 引擎<br/>IR-Drop · 2.5D 稳/瞬态热 FDM · 2D 静电场<br/>PEEC PDN · 奇偶模串扰 · 3D 回流孤岛 · 干涉 · HV DFM"]
-    B --> C["LLM 三阶段规划<br/>根因诊断 → 权衡方案 → 选定算子<br/>(DeepSeek 5/5 实测全通)"]
+    B --> C["LLM 三阶段规划<br/>根因诊断 → 权衡方案 → 选定算子<br/>(DeepSeek & Kimi K3 双 5/5 全通)"]
     C --> D["分级物理修复算子<br/>走廊加宽 · PNS 45° 推挤 · 异层分流<br/>覆铜跨桥 · 45° A* · 阻抗调宽 · 丝印避让"]
     D --> E{"安全门禁<br/>格式校验 · 锁区 0 位移<br/>碰撞 DRC"}
     E -->|违例| F["O(1) 字节截断回滚<br/>返回诊断供 LLM 反思换策"]
@@ -85,9 +86,10 @@ flowchart LR
    - `physpcb selftest`：**11 项解析/2D场解/3D回流校验 + 9 类致命变异与洋葱皮最小扰动自证 = `20/20` 全通**；
    - `physpcb install-skill --target claude|codex|antigravity|cursor`：一键挂载为任何画板 Agent 下游的物理精修终审技能；
    - `physpcb mcp`（13 工具）+ `physpcb ui`（中文工作台支持 2D 场解、PDN/串扰体检、**一键下载完整交付 ZIP** 与**一键在嘉立创 EDA 中打开**）。
-4. **Multi-Agent 三阶段显式推理链 + 真实云端 DeepSeek 5/5 实测全通**：
-   - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思）；
-   - **真实云端 `DeepSeek (deepseek-chat)` 已实测 5 案基准 `5 / 5` 全通**（30 步真实中文三阶段推理链，在 `case1` 上自主将压降降至 `19.4 mV / -93.5%` 优于确定性基线，在 5MB 四层实板上 8 轮归零 USB 阻抗与丝印缺陷，脱敏证据见 [`evals/traces/deepseek_deepseek-chat_traces.json`](evals/traces/deepseek_deepseek-chat_traces.json) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)）；同时支持 OpenAI / Anthropic / Gemini / Qwen / Ollama 等 14 家厂商三协议适配（API Key 仅读环境变量，零落盘泄露）。
+4. **Multi-Agent 三阶段显式推理链 + 双云端大模型（DeepSeek & Moonshot Kimi K3）双双 5/5 实测全通**：
+   - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思），内置 `HTTP 429` 限流退避与推理模型温度自适应；
+   - **真实云端 `DeepSeek (deepseek-chat)` 已实测 5 案基准 `5 / 5` 全通**（30 步真实中文推理链，在 `case1` 上将压降压低至 `19.4 mV / -93.5%` 优于确定性基线）；
+   - **真实云端 `Moonshot Kimi (kimi-k3)` 已实测 5 案基准 `5 / 5` 全通**（**21 / 21 步零降级纯云端决策**，在 `case1` 上主动调用跨桥算子将 2D 覆铜拥挤从 `200.5 → 57.5 A/mm² (-71.4%)` 且 0 DFM 收敛 `HEALED`，在 `case3` 上直接收敛 `HEALED`，在 5MB 四层实板上 3 轮归零 USB 阻抗与丝印）；两家厂商完整脱敏轨迹均存档于 [`evals/traces/`](evals/traces/) 与 [`evals/MODEL_MATRIX.md`](evals/MODEL_MATRIX.md)，同时支持 OpenAI / Anthropic / Gemini / Qwen / Ollama 等 14 家厂商三协议适配（API Key 仅读环境变量，零落盘泄露）。
 
 ---
 

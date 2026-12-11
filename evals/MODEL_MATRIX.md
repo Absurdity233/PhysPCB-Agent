@@ -1,18 +1,18 @@
 # PhysPCB-Bench 多厂商模型兼容性实测矩阵（`MODEL_MATRIX`）
 
-> 生成时间：2026-12-11 13:37:53 ｜ 代码版本：`v0.4.0` ｜ 话题：`#嘉立创EDA AI生态热身赛`
+> 生成时间：2026-12-11 21:57:31 ｜ 代码版本：`v0.8.0` ｜ 话题：`#嘉立创EDA AI生态热身赛`
 > 所有厂商均使用**同一作品版本 + 同一组 `cases/` 基准测试工程**自动实测并留存脱敏 Trace（不含任何 API Key）。
 
 | 厂商 / 模式 | 模型精确版本 | 通过案例 | 状态 | 总耗时 | 复现命令 |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| Deterministic Physics Baseline | `physpcb-engine-v0.4.0` | **5 / 5** | ✅ 全通 | 19.123s | `physpcb eval --include-baseline --cases cases` |
+| Deterministic Physics Baseline | `physpcb-engine-v0.8.0` | **5 / 5** | ✅ 全通 | 33.992s | `physpcb eval --include-baseline --cases cases` |
 | OpenAI | `gpt-4.1-mini` | — | ⬜ 待配置 Key 实测 | — | `export OPENAI_API_KEY=<KEY> && physpcb eval --providers openai` |
 | Anthropic | `claude-sonnet-4-20250514` | — | ⬜ 待配置 Key 实测 | — | `export ANTHROPIC_API_KEY=<KEY> && physpcb eval --providers anthropic` |
 | Google Gemini | `gemini-2.5-flash` | — | ⬜ 待配置 Key 实测 | — | `export GEMINI_API_KEY=<KEY> && physpcb eval --providers gemini` |
 | DeepSeek | `deepseek-chat` | **5 / 5** | ✅ 全通 | 120.656s | `physpcb eval --providers deepseek --cases cases` |
 | Alibaba Qwen | `qwen-plus` | — | ⬜ 待配置 Key 实测 | — | `export DASHSCOPE_API_KEY=<KEY> && physpcb eval --providers qwen` |
 | Zhipu GLM | `glm-4-plus` | — | ⬜ 待配置 Key 实测 | — | `export ZHIPU_API_KEY=<KEY> && physpcb eval --providers glm` |
-| Moonshot Kimi | `moonshot-v1-32k` | — | ⬜ 待配置 Key 实测 | — | `export MOONSHOT_API_KEY=<KEY> && physpcb eval --providers kimi` |
+| Moonshot Kimi | `kimi-k3` | **5 / 5** | ✅ 全通 | 656.191s | `physpcb eval --providers kimi --cases cases` |
 | MiniMax | `MiniMax-Text-01` | — | ⬜ 待配置 Key 实测 | — | `export MINIMAX_API_KEY=<KEY> && physpcb eval --providers minimax` |
 | Volcengine Doubao | `doubao-1-5-pro-32k` | — | ⬜ 待配置 Key 实测 | — | `export ARK_API_KEY=<KEY> && physpcb eval --providers doubao` |
 | xAI Grok | `grok-3-mini` | — | ⬜ 待配置 Key 实测 | — | `export XAI_API_KEY=<KEY> && physpcb eval --providers xai` |
@@ -23,13 +23,13 @@
 
 ## 分案例实测明细
 
-### Deterministic Physics Baseline (`physpcb-engine-v0.4.0`)
+### Deterministic Physics Baseline (`physpcb-engine-v0.8.0`)
 
 | 案例 ID | 结论 | 状态 | 压降变化 (mV) | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `case1_power_pour_neck` | ✅ PASS | `HEALED` | 296.8 → 50.2 | 3 / 0 | 0 / 0 | 0.0000 mm |
 | `case2_highspeed_impedance_astar` | ✅ PASS | `HEALED` | 32.5 → 32.5 | 3 / 0 | 0 / 0 | 0.0000 mm |
-| `case3_narrow_corridor_rollback` | ✅ PASS | `HEALED` | 296.8 → 25.4 | 3 / 1 | 0 / 0 | 0.0000 mm |
+| `case3_narrow_corridor_rollback` | ✅ PASS | `HEALED` | 296.8 → 24.1 | 5 / 1 | 0 / 0 | 0.0000 mm |
 | `case4_infeasible_lock` | ✅ PASS | `REJECTED_INFEASIBLE` | 2123.6 → 2123.6 | 1 / 0 | 9 / 0 | 0.0000 mm |
 | `case5_official_4layer_ai_board` | ✅ PASS | `PARTIAL` | 19.0 → 6.7 | 8 / 5 | 46 / 0 | 0.0000 mm |
 
@@ -42,3 +42,13 @@
 | `case3_narrow_corridor_rollback` | ✅ PASS | `PARTIAL` | 296.8 → 40.9 | 10 / 1 | 0 / 0 | 0.0000 mm |
 | `case4_infeasible_lock` | ✅ PASS | `REJECTED_INFEASIBLE` | 2123.6 → 2123.6 | 1 / 0 | 9 / 0 | 0.0000 mm |
 | `case5_official_4layer_ai_board` | ✅ PASS | `PARTIAL` | 19.0 → 17.1 | 8 / 1 | 46 / 0 | 0.0000 mm |
+
+### Moonshot Kimi (`kimi-k3`)
+
+| 案例 ID | 结论 | 状态 | 压降变化 (mV) | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `case1_power_pour_neck` | ✅ PASS | `HEALED` | 296.8 → 50.2 | 9 / 1 | 0 / 0 | 0.0000 mm |
+| `case2_highspeed_impedance_astar` | ✅ PASS | `HEALED` | 32.5 → 32.5 | 3 / 0 | 0 / 0 | 0.0000 mm |
+| `case3_narrow_corridor_rollback` | ✅ PASS | `HEALED` | 296.8 → 39.1 | 5 / 1 | 0 / 0 | 0.0000 mm |
+| `case4_infeasible_lock` | ✅ PASS | `REJECTED_INFEASIBLE` | 2123.6 → 2123.6 | 1 / 0 | 9 / 0 | 0.0000 mm |
+| `case5_official_4layer_ai_board` | ✅ PASS | `PARTIAL` | 19.0 → 17.7 | 3 / 0 | 46 / 0 | 0.0000 mm |

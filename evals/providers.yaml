@@ -41,7 +41,7 @@ providers:
   - key: kimi
     vendor: Moonshot Kimi
     protocol: openai_compatible
-    model: moonshot-v1-32k
+    model: kimi-k3
     api_key_env: MOONSHOT_API_KEY
 
   - key: minimax

@@ -393,48 +393,79 @@ def op_add_via_array(
 
         board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
         edge_ring = board_poly.exterior if (board_poly and board_poly.is_valid) else None
+        emitted_ties_by_layer: Dict[int, set[Tuple[Tuple[float, float], Tuple[float, float]]]] = {LAYER_TOP: set(), LAYER_BOTTOM: set()}
 
+        ax_r, ay_r = round(ax, 3), round(ay, 3)
         for vx, vy in coords:
             if math.hypot(vx - ax, vy - ay) < 2.5:
                 continue
-            seg = LineString([(ax, ay), (vx, vy)])
-            if edge_ring is not None and board_poly is not None and not board_poly.contains(seg):
-                continue
+            vx_r, vy_r = round(vx, 3), round(vy, 3)
+            # Use pure 90° orthogonal Manhattan L-elbows so multi-via arrays never emit <45° acute acid traps
+            if abs(vx_r - ax_r) < 1e-3 or abs(vy_r - ay_r) < 1e-3:
+                cand_paths = [[((ax_r, ay_r), (vx_r, vy_r))]]
+            else:
+                cand_paths = [
+                    [((ax_r, ay_r), (vx_r, ay_r)), ((vx_r, ay_r), (vx_r, vy_r))],
+                    [((ax_r, ay_r), (ax_r, vy_r)), ((ax_r, vy_r), (vx_r, vy_r))],
+                ]
             for lid in (LAYER_TOP, LAYER_BOTTOM):
-                # Skip only if THIS stub passes inside the pour-breathing throat of a same-layer SMD GND pad
                 layer_gnd_pads = gnd_smd_pads_by_layer.get(lid, ())
-                if any(
-                    seg.distance(Point(gp.x, gp.y)) <= max(gp.width, gp.height) * 0.5 + 42.0
-                    for gp in layer_gnd_pads
-                ):
-                    continue
-                stub_w = 18.0
-                if edge_ring is not None:
-                    stub_w = min(stub_w, max(0.0, (seg.distance(edge_ring) - 13.5) * 2.0))
-                    if stub_w < 8.0:
-                        continue
                 tree = obs_by_layer.get(lid)
-                if tree is not None:
-                    if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                        stub_w = min(stub_w, 12.0)
-                        if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                chosen_segs: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+                for path_segs in cand_paths:
+                    trial: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+                    ok_path = True
+                    for sa, sb in path_segs:
+                        if math.hypot(sb[0] - sa[0], sb[1] - sa[1]) < 1.0:
                             continue
-                records.append(
-                    (
-                        "LINE",
-                        new_element_id(),
-                        make_line_payload(
-                            net_name=net_name,
-                            layer_id=lid,
-                            start_x=ax,
-                            start_y=ay,
-                            end_x=vx,
-                            end_y=vy,
-                            width=round(stub_w, 2),
-                        ),
+                        seg = LineString([sa, sb])
+                        if edge_ring is not None and board_poly is not None and not board_poly.contains(seg):
+                            ok_path = False
+                            break
+                        # Skip if THIS sub-segment chokes the pour-breathing throat of a same-layer SMD GND pad
+                        if any(
+                            seg.distance(Point(gp.x, gp.y)) <= max(gp.width, gp.height) * 0.5 + 42.0
+                            for gp in layer_gnd_pads
+                        ):
+                            ok_path = False
+                            break
+                        stub_w = 18.0
+                        if edge_ring is not None:
+                            stub_w = min(stub_w, max(0.0, (seg.distance(edge_ring) - 13.5) * 2.0))
+                            if stub_w < 8.0:
+                                ok_path = False
+                                break
+                        if tree is not None:
+                            if len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                                stub_w = min(stub_w, 12.0)
+                                if stub_w < 8.0 or len(tree.query(seg.buffer(stub_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                                    ok_path = False
+                                    break
+                        trial.append((sa, sb, round(stub_w, 2)))
+                    if ok_path and trial:
+                        chosen_segs = trial
+                        break
+                for sa, sb, stub_w in chosen_segs:
+                    key = (sa, sb) if sa <= sb else (sb, sa)
+                    if key in emitted_ties_by_layer[lid]:
+                        continue
+                    emitted_ties_by_layer[lid].add(key)
+                    records.append(
+                        (
+                            "LINE",
+                            new_element_id(),
+                            make_line_payload(
+                                net_name=net_name,
+                                layer_id=lid,
+                                start_x=sa[0],
+                                start_y=sa[1],
+                                end_x=sb[0],
+                                end_y=sb[1],
+                                width=stub_w,
+                            ),
+                        )
                     )
-                )
-                tie_count += 1
+                    tie_count += 1
 
     lines = tx.append_records(records)
     return OperatorOutput(
@@ -548,16 +579,53 @@ def op_bridge_pour_neck(
             )
         )
         total_vias += len(v0) + len(v1)
+        emitted_ties: set[Tuple[Tuple[float, float], Tuple[float, float]]] = set()
         for vx, vy in v0 + v1:
             records.append(("VIA", new_element_id(), make_via_payload(net_name=net_name, center_x=vx, center_y=vy)))
             ref_pt = p0 if (vx, vy) in v0 else p1
-            if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) >= 2.5:
-                tseg = LineString([ref_pt, (vx, vy)])
-                tw = min(24.0, bw)
-                if obs_tree is not None and len(obs_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                    tw = 12.0
-                    if len(obs_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+            if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) < 2.5:
+                continue
+            rx, ry = round(ref_pt[0], 3), round(ref_pt[1], 3)
+            vx_r, vy_r = round(vx, 3), round(vy, 3)
+            # Route orthogonal Manhattan L-elbows so via-array tie-ins never create <45° acute acid traps
+            if abs(vx_r - rx) < 1e-3 or abs(vy_r - ry) < 1e-3:
+                cand_paths = [[((rx, ry), (vx_r, vy_r))]]
+            else:
+                cand_paths = [
+                    [((rx, ry), (vx_r, ry)), ((vx_r, ry), (vx_r, vy_r))],
+                    [((rx, ry), (rx, vy_r)), ((rx, vy_r), (vx_r, vy_r))],
+                ]
+            chosen_segs: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+            for path_segs in cand_paths:
+                trial: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+                ok_path = True
+                for sa, sb in path_segs:
+                    if math.hypot(sb[0] - sa[0], sb[1] - sa[1]) < 1.0:
                         continue
+                    tseg = LineString([sa, sb])
+                    if edge_ring is not None and board_poly is not None and not board_poly.contains(tseg):
+                        ok_path = False
+                        break
+                    tw = min(24.0, bw)
+                    if edge_ring is not None:
+                        tw = min(tw, max(0.0, (tseg.distance(edge_ring) - 13.5) * 2.0))
+                    if tw < 8.0:
+                        ok_path = False
+                        break
+                    if obs_tree is not None and len(obs_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                        tw = min(tw, 12.0)
+                        if tw < 8.0 or len(obs_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                            ok_path = False
+                            break
+                    trial.append((sa, sb, round(tw, 2)))
+                if ok_path and trial:
+                    chosen_segs = trial
+                    break
+            for sa, sb, tw in chosen_segs:
+                key = (sa, sb) if sa <= sb else (sb, sa)
+                if key in emitted_ties:
+                    continue
+                emitted_ties.add(key)
                 records.append(
                     (
                         "LINE",
@@ -565,10 +633,10 @@ def op_bridge_pour_neck(
                         make_line_payload(
                             net_name=net_name,
                             layer_id=bridge_layer,
-                            start_x=ref_pt[0],
-                            start_y=ref_pt[1],
-                            end_x=vx,
-                            end_y=vy,
+                            start_x=sa[0],
+                            start_y=sa[1],
+                            end_x=sb[0],
+                            end_y=sb[1],
                             width=tw,
                         ),
                     )
