@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import spsolve
+from shapely import contains_xy as shapely_contains_xy
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 from shapely.prepared import prep
@@ -82,11 +83,18 @@ def _build_pour_geometry(project: PcbProjectModel, net_name: str, layer_id: Opti
             continue
         valid_rings.sort(key=lambda g: g.area, reverse=True)
         base = valid_rings[0]
+        base_prep = prep(base)
+        holes: List[Polygon] = []
+        extras: List[Polygon] = []
         for other in valid_rings[1:]:
-            if base.contains(other):
-                base = base.difference(other)
+            if base_prep.contains(other):
+                holes.append(other)
             else:
-                base = base.union(other)
+                extras.append(other)
+        if holes:
+            base = base.difference(unary_union(holes))
+        if extras:
+            base = unary_union([base, *extras])
         polys.append(base)
 
     if not polys:
@@ -203,20 +211,16 @@ def solve_pour_fdm_2d(
     if nx < 2 or ny < 2:
         return None
 
-    prepared = prep(copper_geom)
-    cell_mask = np.zeros((ny, nx), dtype=bool)
+    xx, yy = np.meshgrid(xs, ys)
+    cell_mask = np.asarray(shapely_contains_xy(copper_geom, xx, yy), dtype=bool)
     cell_id = np.full((ny, nx), -1, dtype=int)
     active_coords: List[Tuple[int, int, float, float]] = []
 
-    for iy in range(ny):
-        cy = float(ys[iy])
-        for ix in range(nx):
-            cx = float(xs[ix])
-            if prepared.contains(Point(cx, cy)):
-                idx = len(active_coords)
-                cell_mask[iy, ix] = True
-                cell_id[iy, ix] = idx
-                active_coords.append((iy, ix, cx, cy))
+    ys_idx, xs_idx = np.nonzero(cell_mask)
+    for idx, (iy_np, ix_np) in enumerate(zip(ys_idx, xs_idx)):
+        iy, ix = int(iy_np), int(ix_np)
+        cell_id[iy, ix] = idx
+        active_coords.append((iy, ix, float(xs[ix]), float(ys[iy])))
 
     n_active = len(active_coords)
     if n_active < 4:

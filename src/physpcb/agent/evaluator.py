@@ -65,6 +65,10 @@ def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str
     if max_dfm is not None and am["dfm_violations"] > float(max_dfm):
         reasons.append(f"DFM violations after={am['dfm_violations']} > {max_dfm}")
 
+    max_silk = contract.get("max_silk_after")
+    if max_silk is not None and am["silk_violations"] > float(max_silk):
+        reasons.append(f"Silkscreen-on-pad violations after={am['silk_violations']} > {max_silk}")
+
     max_imp = contract.get("max_impedance_violations_after")
     if max_imp is not None and am["impedance_violations"] > float(max_imp):
         reasons.append(f"Impedance violations after={am['impedance_violations']} > {max_imp}")

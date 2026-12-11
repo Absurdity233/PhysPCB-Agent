@@ -46,6 +46,7 @@ class PadModel:
     y: float
     width: float
     height: float
+    angle: float = 0.0
     hole_diameter: float = 0.0
     pad_type: str = "RECT"
 
@@ -277,3 +278,4 @@ class TxActionResult:
     metrics_before: Dict[str, float] = field(default_factory=dict)
     metrics_after: Dict[str, float] = field(default_factory=dict)
     appended_lines: List[str] = field(default_factory=list)
+    reasoning_trace: Dict[str, Any] = field(default_factory=dict)

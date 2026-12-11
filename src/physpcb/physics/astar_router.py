@@ -125,7 +125,7 @@ def astar_route_45deg(
     for pad in project.all_pads():
         if pad.net_name == net_name or pad.layer_id not in (layer_id, LAYER_MULTI):
             continue
-        pp = pad_polygon(pad.x, pad.y, pad.width, pad.height).buffer(inflate)
+        pp = pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle).buffer(inflate)
         if pp.intersects(search_box):
             obs_list.append(pp)
 

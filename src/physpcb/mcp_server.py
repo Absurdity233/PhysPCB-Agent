@@ -1,4 +1,4 @@
-"""Standard stdio JSON-RPC 2.0 MCP Server exposing 6 PhysPCB-Agent tools."""
+"""Standard stdio JSON-RPC 2.0 MCP Server exposing 9 PhysPCB-Agent tools."""
 
 from __future__ import annotations
 
@@ -11,15 +11,18 @@ from typing import Any, Dict, List
 from physpcb import __version__
 from physpcb.agent.providers import list_builtin_providers
 from physpcb.agent.runtime import analyze_project, run_healing_loop
+from physpcb.certificate import verify_signoff_certificate, write_signoff_certificate
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.parser import parse_epcb2
+from physpcb.physics.mech_3d import HeightKeepoutZone, analyze_3d_mechanical_clearance
 from physpcb.report import generate_html_report
+from physpcb.selftest import run_full_selftest
 
 TOOLS: List[Dict[str, Any]] = [
     {
         "name": "inspect_project",
-        "description": "Parse a JLCEDA Pro .eprj3 folder or .epcb2 file and return counts of components, nets, tracks, vias, pours, and stackup.",
+        "description": "Parse a JLCEDA Pro .eprj3 folder or .epcb2 file and return counts of components, nets, tracks, vias, pours, stackup, and 3D height profile.",
         "inputSchema": {
             "type": "object",
             "properties": {"project_path": {"type": "string"}},
@@ -28,7 +31,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "analyze_physics",
-        "description": "Run 2D DC IR-Drop/IPC-2152 thermal, decoupling loop/split-plane, and JLCPCB DFM geometry analysis on a .eprj3 project.",
+        "description": "Run 5-engine physics, impedance & DFM analysis (IR-Drop/IPC-2152, 2D pour FDM, loop/split-plane, JLCPCB stackup impedance, Shapely DFM).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -36,13 +39,14 @@ TOOLS: List[Dict[str, Any]] = [
                 "net_name": {"type": "string"},
                 "load_a": {"type": "number"},
                 "nominal_voltage_v": {"type": "number"},
+                "stackup_code": {"type": "string"},
             },
             "required": ["project_path", "net_name", "load_a"],
         },
     },
     {
         "name": "heal_pcb",
-        "description": "Run closed-loop transactional PCB physical healing on a sandbox copy of .eprj3 with O(1) rollback and optional CLI DRC verification.",
+        "description": "Run closed-loop transactional PCB physical healing on a sandbox .eprj3 copy with O(1) rollback, HTML curtain report, and tamper-evident signoff certificate.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -50,9 +54,57 @@ TOOLS: List[Dict[str, Any]] = [
                 "output_dir": {"type": "string"},
                 "net_name": {"type": "string"},
                 "load_a": {"type": "number"},
+                "profile": {"type": "string"},
                 "verify_cli": {"type": "boolean"},
             },
             "required": ["project_path", "output_dir", "net_name", "load_a"],
+        },
+    },
+    {
+        "name": "check_3d_clearance",
+        "description": "Extract component 3D height envelopes (mm) and compute exact 3D interference volumes (mm^3) against enclosure height keepout zones.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_path": {"type": "string"},
+                "keepout_zones": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "layer_id": {"type": "integer"},
+                            "x_min_mil": {"type": "number"},
+                            "y_min_mil": {"type": "number"},
+                            "x_max_mil": {"type": "number"},
+                            "y_max_mil": {"type": "number"},
+                            "max_height_mm": {"type": "number"},
+                        },
+                        "required": ["name", "layer_id", "x_min_mil", "y_min_mil", "x_max_mil", "y_max_mil", "max_height_mm"],
+                    },
+                },
+            },
+            "required": ["project_path"],
+        },
+    },
+    {
+        "name": "selftest_physics",
+        "description": "Run closed-form analytical physics checks and optional 5-fault mutation self-proof.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"fixture_path": {"type": "string"}},
+        },
+    },
+    {
+        "name": "verify_certificate",
+        "description": "Independently verify a signoff-certificate.json SHA-256 digest and optional healed .epcb2 file hash.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cert_path": {"type": "string"},
+                "epcb2_path": {"type": "string"},
+            },
+            "required": ["cert_path"],
         },
     },
     {
@@ -80,6 +132,7 @@ TOOLS: List[Dict[str, Any]] = [
 def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if name == "inspect_project":
         proj = parse_epcb2(arguments["project_path"])
+        m3d = analyze_3d_mechanical_clearance(proj)
         payload = {
             "epcb2_path": proj.epcb2_path,
             "copper_oz": proj.copper_oz,
@@ -90,6 +143,8 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "pours": len(proj.pours),
             "nets": proj.nets,
             "max_ticket": proj.max_ticket,
+            "max_top_height_mm": m3d.max_top_height_mm,
+            "max_bottom_height_mm": m3d.max_bottom_height_mm,
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
 
@@ -100,7 +155,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             nominal_voltage_v=float(arguments.get("nominal_voltage_v", 5.0)),
             loads=[{"current_a": float(arguments["load_a"])}],
         )
-        snap = analyze_project(proj, spec)
+        snap = analyze_project(proj, spec, stackup_code=str(arguments.get("stackup_code", "JLC04161H-7628")))
         payload = {
             "metrics": snap.summary_metrics(),
             "findings": [asdict(f) for f in snap.all_findings],
@@ -121,14 +176,37 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             verify_with_cli_drc=bool(arguments.get("verify_cli", False)),
         )
         rep = generate_html_report(res, out_dir / "phys-report.html")
+        cert = write_signoff_certificate(res, out_dir / "signoff-certificate.json", profile_name=str(arguments.get("profile", "jlcpcb_standard")))
         payload = {
             "status": res.status,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
             "rounds": len(res.timeline),
             "report_html": str(rep),
+            "certificate_json": str(cert),
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
+
+    if name == "check_3d_clearance":
+        proj = parse_epcb2(arguments["project_path"])
+        zones = [HeightKeepoutZone(**z) for z in (arguments.get("keepout_zones") or [])]
+        m3d = analyze_3d_mechanical_clearance(proj, keepout_zones=zones)
+        payload = {
+            "total_components": m3d.total_components,
+            "max_top_height_mm": m3d.max_top_height_mm,
+            "max_bottom_height_mm": m3d.max_bottom_height_mm,
+            "total_interference_volume_mm3": m3d.total_interference_volume_mm3,
+            "interferences": [asdict(i) for i in m3d.interferences],
+        }
+        return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
+
+    if name == "selftest_physics":
+        res = run_full_selftest(arguments.get("fixture_path"))
+        return {"content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]}
+
+    if name == "verify_certificate":
+        res = verify_signoff_certificate(arguments["cert_path"], arguments.get("epcb2_path"))
+        return {"content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]}
 
     if name == "validate_format":
         br = LcedaBridge()

@@ -12,6 +12,7 @@ from physpcb.physics.impedance import (
 )
 from physpcb.physics.ir_drop import IrDropReport, solve_ir_drop
 from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_return
+from physpcb.physics.mech_3d import HeightKeepoutZone, Mech3DReport, analyze_3d_mechanical_clearance
 from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d
 
 __all__ = [
@@ -19,6 +20,9 @@ __all__ = [
     "astar_route_45deg",
     "DfmReport",
     "analyze_dfm_geometry",
+    "HeightKeepoutZone",
+    "Mech3DReport",
+    "analyze_3d_mechanical_clearance",
     "JLCPCB_STACKUPS",
     "ImpedanceReport",
     "analyze_controlled_impedance",

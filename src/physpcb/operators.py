@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.strtree import STRtree
 
 from physpcb.models import (
     LAYER_BOTTOM,
@@ -41,17 +42,46 @@ class OperatorOutput:
     details: Dict[str, Any]
 
 
-def _foreign_obstacles(project: PcbProjectModel, net_name: str, layer_id: int) -> List[Polygon]:
+def _foreign_obstacles(
+    project: PcbProjectModel,
+    net_name: str,
+    layer_id: int,
+    *,
+    near_bounds: Optional[Tuple[float, float, float, float]] = None,
+    exclude_track_ids: Optional[set[str]] = None,
+) -> List[Polygon]:
     obs: List[Polygon] = []
+    ex_ids = exclude_track_ids or set()
+    bx0 = by0 = bx1 = by1 = 0.0
+    if near_bounds is not None:
+        bx0, by0, bx1, by1 = near_bounds
     for tr in project.tracks.values():
+        if tr.line_id in ex_ids:
+            continue
         if tr.net_name != net_name and tr.layer_id == layer_id:
+            if near_bounds is not None:
+                hw = tr.width * 0.5
+                if (
+                    max(tr.start_x, tr.end_x) + hw < bx0
+                    or min(tr.start_x, tr.end_x) - hw > bx1
+                    or max(tr.start_y, tr.end_y) + hw < by0
+                    or min(tr.start_y, tr.end_y) - hw > by1
+                ):
+                    continue
             obs.append(track_polygon(tr))
     for via in project.vias.values():
         if via.net_name != net_name:
-            obs.append(Point(via.x, via.y).buffer(via.via_diameter / 2.0))
+            vr = via.via_diameter * 0.5
+            if near_bounds is not None and (via.x + vr < bx0 or via.x - vr > bx1 or via.y + vr < by0 or via.y - vr > by1):
+                continue
+            obs.append(Point(via.x, via.y).buffer(vr, quad_segs=6))
     for pad in project.all_pads():
         if pad.net_name != net_name and pad.layer_id in (layer_id, LAYER_MULTI):
-            obs.append(pad_polygon(pad.x, pad.y, pad.width, pad.height))
+            if near_bounds is not None:
+                pr = max(pad.width, pad.height) * 0.75
+                if pad.x + pr < bx0 or pad.x - pr > bx1 or pad.y + pr < by0 or pad.y - pr > by1:
+                    continue
+            obs.append(pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle))
     return obs
 
 
@@ -60,10 +90,18 @@ def _corridor_max_width(
     tr: TrackModel,
     min_clearance_mil: float = 6.5,
     max_cap_mil: float = 120.0,
+    exclude_track_ids: Optional[set[str]] = None,
 ) -> float:
     """Measure the maximum collision-free width available along a track centerline."""
     seg = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
-    obs = _foreign_obstacles(project, tr.net_name, tr.layer_id)
+    margin = max_cap_mil * 0.5 + min_clearance_mil + 20.0
+    near_b = (
+        min(tr.start_x, tr.end_x) - margin,
+        min(tr.start_y, tr.end_y) - margin,
+        max(tr.start_x, tr.end_x) + margin,
+        max(tr.start_y, tr.end_y) + margin,
+    )
+    obs = _foreign_obstacles(project, tr.net_name, tr.layer_id, near_bounds=near_b, exclude_track_ids=exclude_track_ids)
     if not obs:
         return max_cap_mil
     min_dist = min(seg.distance(o) for o in obs)
@@ -184,14 +222,22 @@ def _find_safe_via_positions(
     min_clearance_mil: float = 6.5,
 ) -> List[Tuple[float, float]]:
     """Search spiral grid around anchor_xy for collision-free via coordinates across all layers."""
-    obs_top = _foreign_obstacles(project, net_name, LAYER_TOP)
-    obs_bot = _foreign_obstacles(project, net_name, LAYER_BOTTOM)
+    ax, ay = anchor_xy
+    search_r = 7 * pitch_mil + via_diam_mil + min_clearance_mil + 30.0
+    near_b = (ax - search_r, ay - search_r, ax + search_r, ay + search_r)
+    obs_top = _foreign_obstacles(project, net_name, LAYER_TOP, near_bounds=near_b)
+    obs_bot = _foreign_obstacles(project, net_name, LAYER_BOTTOM, near_bounds=near_b)
     all_obs = obs_top + obs_bot
-    existing_vias = [Point(v.x, v.y) for v in project.vias.values()]
+    obs_tree = STRtree(all_obs) if all_obs else None
+    existing_vias = [
+        Point(v.x, v.y)
+        for v in project.vias.values()
+        if abs(v.x - ax) <= search_r and abs(v.y - ay) <= search_r
+    ]
     board_poly = Polygon(project.board_outline) if len(project.board_outline) >= 4 else None
+    board_safe = board_poly.buffer(-14.0) if board_poly and board_poly.is_valid else None
 
     placed: List[Tuple[float, float]] = []
-    ax, ay = anchor_xy
     # Candidate spiral offsets (including 0,0 first)
     offsets: List[Tuple[int, int]] = [(0, 0)]
     for r in range(1, 7):
@@ -206,10 +252,10 @@ def _find_safe_via_positions(
             break
         cx, cy = round(ax + dx * pitch_mil, 3), round(ay + dy * pitch_mil, 3)
         pt = Point(cx, cy)
-        vp = pt.buffer(via_diam_mil / 2.0 + min_clearance_mil)
-        if board_poly and not board_poly.buffer(-14.0).contains(pt):
+        vp = pt.buffer(via_diam_mil / 2.0 + min_clearance_mil, quad_segs=6)
+        if board_safe is not None and not board_safe.contains(pt):
             continue
-        if any(vp.intersects(o) for o in all_obs):
+        if obs_tree is not None and len(obs_tree.query(vp, predicate="intersects")) > 0:
             continue
         if any(pt.distance(ev) < pitch_mil * 0.85 for ev in existing_vias):
             continue
@@ -377,24 +423,30 @@ def op_fix_silkscreen_and_dfm(
     nudged_tracks: List[str] = []
 
     all_pads = tx.project.all_pads()
-    pad_polys_top = [pad_polygon(p.x, p.y, p.width, p.height) for p in all_pads if p.layer_id in (LAYER_TOP, LAYER_MULTI)]
-    pad_polys_bot = [pad_polygon(p.x, p.y, p.width, p.height) for p in all_pads if p.layer_id in (LAYER_BOTTOM, LAYER_MULTI)]
+    pad_polys_top = [pad_polygon(p.x, p.y, p.width, p.height, p.angle) for p in all_pads if p.layer_id in (LAYER_TOP, LAYER_MULTI)]
+    pad_polys_bot = [pad_polygon(p.x, p.y, p.width, p.height, p.angle) for p in all_pads if p.layer_id in (LAYER_BOTTOM, LAYER_MULTI)]
+    tree_top = STRtree(pad_polys_top) if pad_polys_top else None
+    tree_bot = STRtree(pad_polys_bot) if pad_polys_bot else None
 
     for silk in tx.project.silk_texts.values():
         if silk.locked:
             continue
-        pads_here = pad_polys_top if silk.layer_id == LAYER_TOP_SILK else pad_polys_bot
+        ptree = tree_top if silk.layer_id == LAYER_TOP_SILK else tree_bot
+        if ptree is None:
+            continue
         sb = silk_bbox(silk)
-        if not any(sb.intersects(pp) for pp in pads_here):
+        if len(ptree.query(sb, predicate="intersects")) == 0:
             continue
         # Search 8 directions at increasing radii to clear pads
         best_xy: Optional[Tuple[float, float]] = None
-        for dist in (25.0, 45.0, 70.0, 100.0, 140.0):
+        sb_w = sb.bounds[2] - sb.bounds[0]
+        sb_h = sb.bounds[3] - sb.bounds[1]
+        for dist in (25.0, 45.0, 70.0, 100.0, 140.0, 200.0):
             for ang in range(0, 360, 45):
                 nx = round(silk.x + dist * math.cos(math.radians(ang)), 2)
                 ny = round(silk.y + dist * math.sin(math.radians(ang)), 2)
-                test_box = box(nx, ny, nx + (sb.bounds[2] - sb.bounds[0]), ny + (sb.bounds[3] - sb.bounds[1]))
-                if not any(test_box.intersects(pp) for pp in pads_here):
+                test_box = box(nx, ny, nx + sb_w, ny + sb_h)
+                if len(ptree.query(test_box, predicate="intersects")) == 0:
                     best_xy = (nx, ny)
                     break
             if best_xy:
@@ -474,8 +526,10 @@ def op_relocate_decoupling_cap(
     # Midpoint near IC power & GND pins offset slightly outward
     mx = (target_ic_pwr_xy[0] + target_ic_gnd_xy[0]) / 2.0
     my = (target_ic_pwr_xy[1] + target_ic_gnd_xy[1]) / 2.0
-    obs = _foreign_obstacles(tx.project, power_net, comp.layer_id)
+    obs = _foreign_obstacles(tx.project, power_net, comp.layer_id, near_bounds=(mx - 200.0, my - 200.0, mx + 200.0, my + 200.0))
+    obs_tree = STRtree(obs) if obs else None
     board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
+    board_safe = board_poly.buffer(-20.0) if board_poly and board_poly.is_valid else None
 
     best_xy: Optional[Tuple[float, float]] = None
     for radius in (55.0, 75.0, 95.0, 120.0):
@@ -483,9 +537,9 @@ def op_relocate_decoupling_cap(
             cx = round(mx + radius * math.cos(math.radians(ang)), 2)
             cy = round(my + radius * math.sin(math.radians(ang)), 2)
             cbox = box(cx - 32.0, cy - 22.0, cx + 32.0, cy + 22.0)
-            if board_poly and not board_poly.buffer(-20.0).contains(cbox):
+            if board_safe is not None and not board_safe.contains(cbox):
                 continue
-            if not any(cbox.intersects(o) for o in obs):
+            if obs_tree is None or len(obs_tree.query(cbox, predicate="intersects")) == 0:
                 best_xy = (cx, cy)
                 break
         if best_xy:
@@ -566,23 +620,25 @@ def op_tune_impedance_width(
     records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = []
     tuned: Dict[str, Tuple[float, float]] = {}
 
-    # For co-tuned differential pairs, ensure symmetric widening preserves >= min_clearance_mil between pair mates
+    # For co-tuned differential pairs, compute per-track local pair pitch cap so fine-pitch
+    # fanout stubs do not block main coupled trunk segments from reaching target width
     pair_tracks = [tx.project.tracks[tid] for tid in track_ids if tid in tx.project.tracks and not tx.project.tracks[tid].locked]
-    pair_pitch_cap = 120.0
-    if len(pair_tracks) >= 2:
-        for i in range(len(pair_tracks)):
-            for j in range(i + 1, len(pair_tracks)):
-                ta, tb = pair_tracks[i], pair_tracks[j]
-                if ta.net_name != tb.net_name and ta.layer_id == tb.layer_id:
-                    sa = LineString([(ta.start_x, ta.start_y), (ta.end_x, ta.end_y)])
-                    sb = LineString([(tb.start_x, tb.start_y), (tb.end_x, tb.end_y)])
-                    center_d = sa.distance(sb)
-                    if center_d > 1.0:
-                        pair_pitch_cap = min(pair_pitch_cap, max(4.0, center_d - min_clearance_mil - 0.2))
+    pair_id_set = {tr.line_id for tr in pair_tracks}
+    seg_cache = {tr.line_id: LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)]) for tr in pair_tracks}
 
     for tr in pair_tracks:
         tid = tr.line_id
-        max_safe = min(_corridor_max_width(tx.project, tr, min_clearance_mil=min_clearance_mil), pair_pitch_cap)
+        sa = seg_cache[tid]
+        local_pair_cap = 120.0
+        for tb in pair_tracks:
+            if tb.net_name != tr.net_name and tb.layer_id == tr.layer_id:
+                center_d = sa.distance(seg_cache[tb.line_id])
+                if 1.0 < center_d < 80.0:
+                    local_pair_cap = min(local_pair_cap, max(4.0, center_d - min_clearance_mil - 0.2))
+        max_safe = min(
+            _corridor_max_width(tx.project, tr, min_clearance_mil=min_clearance_mil, exclude_track_ids=pair_id_set),
+            local_pair_cap,
+        )
         new_w = round(max(4.0, min(target_width_mil, max_safe)), 2)
         if abs(new_w - tr.width) < 0.25:
             continue

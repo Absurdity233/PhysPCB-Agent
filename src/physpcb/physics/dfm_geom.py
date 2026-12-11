@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
+from shapely.affinity import rotate as shapely_rotate
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.strtree import STRtree
 
@@ -46,8 +47,11 @@ def track_polygon(tr: TrackModel) -> Polygon:
     return LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)]).buffer(tr.width / 2.0, cap_style=1)
 
 
-def pad_polygon(x: float, y: float, w: float, h: float) -> Polygon:
-    return box(x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0)
+def pad_polygon(x: float, y: float, w: float, h: float, angle_deg: float = 0.0) -> Polygon:
+    rect = box(x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0)
+    if abs(angle_deg % 180.0) > 0.1:
+        return shapely_rotate(rect, angle_deg, origin=(x, y))
+    return rect
 
 
 def analyze_dfm_geometry(
@@ -70,6 +74,10 @@ def analyze_dfm_geometry(
 
     # 1. Minimum trace width & cross-net clearance (tracks vs tracks / vias / pads on same copper layer)
     copper_items: List[Tuple[str, str, int, Polygon, Tuple[float, float]]] = []
+    track_polys_map: Dict[str, Polygon] = {}
+    pad_top_entries: List[Tuple[Any, Polygon]] = []
+    pad_bot_entries: List[Tuple[Any, Polygon]] = []
+
     for tr in tracks:
         if tr.width < min_trace_width_mil:
             clearance_cnt += 1
@@ -90,23 +98,30 @@ def analyze_dfm_geometry(
                     recommended_ops=["widen_trace_in_corridor"],
                 )
             )
-        copper_items.append((tr.line_id, tr.net_name, tr.layer_id, track_polygon(tr), (tr.start_x, tr.start_y)))
+        tp = track_polygon(tr)
+        track_polys_map[tr.line_id] = tp
+        copper_items.append((tr.line_id, tr.net_name, tr.layer_id, tp, (tr.start_x, tr.start_y)))
 
     for via in vias:
-        vp = Point(via.x, via.y).buffer(via.via_diameter / 2.0)
+        vp = Point(via.x, via.y).buffer(via.via_diameter / 2.0, quad_segs=6)
         copper_items.append((via.via_id, via.net_name, LAYER_MULTI, vp, (via.x, via.y)))
 
     for pad in all_pads:
-        pp = pad_polygon(pad.x, pad.y, pad.width, pad.height)
+        pp = pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle)
         copper_items.append((pad.pad_id, pad.net_name, pad.layer_id, pp, (pad.x, pad.y)))
+        if pad.layer_id in (LAYER_TOP, LAYER_MULTI):
+            pad_top_entries.append((pad, pp))
+        if pad.layer_id in (LAYER_BOTTOM, LAYER_MULTI):
+            pad_bot_entries.append((pad, pp))
 
     if copper_items:
         geoms = [item[3] for item in copper_items]
         tree = STRtree(geoms)
         seen_pairs = set()
         for i, (id_a, net_a, layer_a, geom_a, loc_a) in enumerate(copper_items):
-            # Query inflated bounding box by min_clearance_mil
-            candidates = tree.query(geom_a.buffer(min_clearance_mil))
+            minx, miny, maxx, maxy = geom_a.bounds
+            query_box = box(minx - min_clearance_mil, miny - min_clearance_mil, maxx + min_clearance_mil, maxy + min_clearance_mil)
+            candidates = tree.query(query_box)
             for j in candidates:
                 j = int(j)
                 if j <= i:
@@ -150,8 +165,20 @@ def analyze_dfm_geometry(
         board_poly = Polygon(project.board_outline)
         if board_poly.is_valid and board_poly.area > 0:
             edge_ring = board_poly.exterior
+            b_minx, b_miny, b_maxx, b_maxy = board_poly.bounds
+            safe_inner = box(
+                b_minx + min_edge_clearance_mil + 1.0,
+                b_miny + min_edge_clearance_mil + 1.0,
+                b_maxx - min_edge_clearance_mil - 1.0,
+                b_maxy - min_edge_clearance_mil - 1.0,
+            )
+            is_rect_board = abs(board_poly.area - box(b_minx, b_miny, b_maxx, b_maxy).area) < 1.0
             for tr in tracks:
-                tp = track_polygon(tr)
+                tp = track_polys_map[tr.line_id]
+                if is_rect_board:
+                    tx0, ty0, tx1, ty1 = tp.bounds
+                    if tx0 >= safe_inner.bounds[0] and ty0 >= safe_inner.bounds[1] and tx1 <= safe_inner.bounds[2] and ty1 <= safe_inner.bounds[3]:
+                        continue
                 d_edge = tp.distance(edge_ring) if board_poly.contains(tp) else 0.0
                 if d_edge < min_edge_clearance_mil - 1e-3:
                     edge_cnt += 1
@@ -173,34 +200,38 @@ def analyze_dfm_geometry(
                         )
                     )
 
-    # 3. Silkscreen-on-Pad check
+    # 3. Silkscreen-on-Pad check (STRtree accelerated for 300+ component boards)
+    top_pad_tree = STRtree([pp for _, pp in pad_top_entries]) if pad_top_entries else None
+    bot_pad_tree = STRtree([pp for _, pp in pad_bot_entries]) if pad_bot_entries else None
     for silk in project.silk_texts.values():
         sbox = silk_bbox(silk)
-        target_copper = LAYER_TOP if silk.layer_id == LAYER_TOP_SILK else LAYER_BOTTOM
-        for pad in all_pads:
-            if pad.layer_id not in (target_copper, LAYER_MULTI):
-                continue
-            pp = pad_polygon(pad.x, pad.y, pad.width, pad.height)
-            if sbox.intersects(pp):
-                silk_cnt += 1
-                findings.append(
-                    PhysicsFinding(
-                        finding_id=f"DFM_SILK_{silk.item_id[:8]}",
-                        engine="DFM_GEOM",
-                        severity="MEDIUM",
-                        code="SILKSCREEN_ON_PAD",
-                        title=f"丝印 '{silk.text}' 压覆焊盘 {pad.designator}.{pad.num}",
-                        net_name=pad.net_name,
-                        target_ids=[silk.item_id],
-                        location_mil=(silk.x, silk.y),
-                        measured_value=round(sbox.intersection(pp).area, 2),
-                        limit_value=0.0,
-                        unit="mil²",
-                        evidence=f"Silkscreen {silk.item_id} ('{silk.text}') overlaps pad {pad.pad_id} on L{target_copper}",
-                        recommended_ops=["fix_silkscreen_and_dfm"],
-                    )
+        is_top_silk = silk.layer_id == LAYER_TOP_SILK
+        target_copper = LAYER_TOP if is_top_silk else LAYER_BOTTOM
+        ptree = top_pad_tree if is_top_silk else bot_pad_tree
+        pentries = pad_top_entries if is_top_silk else pad_bot_entries
+        if ptree is None:
+            continue
+        for hit_idx in ptree.query(sbox, predicate="intersects"):
+            pad, pp = pentries[int(hit_idx)]
+            silk_cnt += 1
+            findings.append(
+                PhysicsFinding(
+                    finding_id=f"DFM_SILK_{silk.item_id[:8]}",
+                    engine="DFM_GEOM",
+                    severity="MEDIUM",
+                    code="SILKSCREEN_ON_PAD",
+                    title=f"丝印 '{silk.text}' 压覆焊盘 {pad.designator}.{pad.num}",
+                    net_name=pad.net_name,
+                    target_ids=[silk.item_id],
+                    location_mil=(silk.x, silk.y),
+                    measured_value=round(sbox.intersection(pp).area, 2),
+                    limit_value=0.0,
+                    unit="mil²",
+                    evidence=f"Silkscreen {silk.item_id} ('{silk.text}') overlaps pad {pad.pad_id} on L{target_copper}",
+                    recommended_ops=["fix_silkscreen_and_dfm"],
                 )
-                break
+            )
+            break
 
     # 4. Acute acid-trap angle check (< 45 deg between connected same-net tracks)
     by_endpoint: Dict[Tuple[int, str, int, int], List[Tuple[TrackModel, Tuple[float, float]]]] = {}

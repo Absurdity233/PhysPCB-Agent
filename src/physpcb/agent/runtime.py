@@ -50,7 +50,10 @@ from physpcb.schematic import SchematicInferenceReport, infer_power_loads_from_p
 from physpcb.tx_engine import HardwareTransactionManager, sha256_file
 
 SYSTEM_PLANNER_PROMPT = """You are PhysPCB-Agent, a senior PCB Power-Integrity, Thermal, Impedance & DFM optimization agent for JLCEDA Pro (.eprj3).
-Given deterministic physics findings, constraint locks, and any prior rollback diagnostics, choose the SINGLE best next physical repair operator.
+Given deterministic physics findings, constraint locks, and any prior rollback diagnostics, perform 3-stage reasoning:
+1. Diagnose the highest-priority physical bottleneck and coupled spatial constraints;
+2. Weigh at least two candidate repair strategies against locks and clearance limits;
+3. Choose the SINGLE best next physical repair operator.
 Available operators:
 - "widen_trace_in_corridor": {"track_ids": [...], "target_width_mil": float}
 - "add_parallel_layer_shunt": {"track_ids": [...], "shunt_width_mil": float, "vias_per_end": int}
@@ -61,7 +64,14 @@ Available operators:
 - "fix_silkscreen_and_dfm": {}
 - "relocate_decoupling_cap": {"cap_id": str, "target_ic_pwr_xy": [x, y], "target_ic_gnd_xy": [x, y], "power_net": str}
 - "DONE": {}
-Return STRICT JSON: {"operator": "<name>", "params": {...}, "rationale": "<one concise Chinese sentence>"}."""
+Return STRICT JSON:
+{
+  "diagnostics_summary": "<concise root-cause diagnosis in Chinese>",
+  "alternatives_considered": ["<strategy A>", "<strategy B>"],
+  "operator": "<name>",
+  "params": {...},
+  "rationale": "<one concise Chinese sentence explaining why this operator wins>"
+}."""
 
 
 @dataclass
@@ -130,9 +140,19 @@ def analyze_project(
     imp = analyze_controlled_impedance(project, stackup_code=stackup_code)
 
     p_fdm: Optional[PourFdmResult] = None
-    target_pour_net = pour_net or (power_spec.net_name if any(p.net_name == power_spec.net_name for p in project.pours.values()) else None)
+    target_pour_net = pour_net or (
+        power_spec.net_name
+        if (pour_source_xy is not None and any(p.net_name == power_spec.net_name for p in project.pours.values()))
+        else None
+    )
     if target_pour_net:
-        src_xy = pour_source_xy or power_spec.source_xy or (100.0, 100.0)
+        src_xy = pour_source_xy or power_spec.source_xy
+        if src_xy is None and power_spec.source_designator:
+            c_src = project.component_by_designator(power_spec.source_designator)
+            if c_src:
+                mp = [p for p in c_src.pads if p.net_name == target_pour_net]
+                src_xy = (mp[0].x, mp[0].y) if mp else (c_src.x, c_src.y)
+        src_xy = src_xy or (100.0, 100.0)
         p_loads = pour_loads or power_spec.loads
         p_fdm = solve_pour_fdm_2d(
             project,
@@ -181,13 +201,20 @@ def _deterministic_choose_next(
                 "rationale": "单层安全走廊不足触发 DRC 回滚，切换 Tier 2 异层并联分流铜带 + 过孔阵列以绕开同层死锁信号线。",
             }
 
-    # 1. Existing clearance collisions -> 45-degree A* obstacle-aware reroute
-    clr_findings = [f for f in snap.dfm.findings if f.code == "CLEARANCE_VIOLATION"]
+    # 1. Hard clearance collisions (< 3.5 mil, excluding fine-pitch pad escape fanouts) -> 45-degree A* reroute
+    clr_findings = [
+        f for f in snap.dfm.findings
+        if f.code == "CLEARANCE_VIOLATION"
+        and f.measured_value < 3.5
+        and not any(":" in tid for tid in f.target_ids)
+    ]
     for cf in clr_findings:
         for tid in cf.target_ids:
             key = f"astar:{tid}"
-            if ":" not in tid and key not in tried_ops:
+            if tid in project.tracks and not project.tracks[tid].locked and key not in tried_ops:
                 return {
+                    "diagnostics_summary": f"检出真实异网短路碰撞：{cf.title}",
+                    "alternatives_considered": ["45° 局部 A* 障碍感知重布", "换层绕避"],
                     "operator": "local_astar_reroute",
                     "params": {"track_id": tid},
                     "rationale": f"检测到异网间距冲突（{cf.title}），调用 45° 局部 A* 避障微布线器重布 {tid}。",
@@ -237,15 +264,45 @@ def _deterministic_choose_next(
                 "rationale": f"{item.net_name} 阻抗偏差 {item.error_pct:+.1f}%（叠层 {item.stackup_code}），精确调整线宽至 {item.recommended_width_mil} mil。",
             }
 
-    # 5. Decoupling cap relocation
+    # 5. Tier 1 Silkscreen & board-edge DFM cleanup (low-perturbation before relocating components)
+    if (snap.dfm.silk_on_pad_violations > 0 or snap.dfm.edge_violations > 0) and "fix_silkscreen_and_dfm" not in tried_ops:
+        return {
+            "diagnostics_summary": f"存在 {snap.dfm.silk_on_pad_violations} 处丝印压焊盘与 {snap.dfm.edge_violations} 处板边越界",
+            "alternatives_considered": ["Tier 1 丝印八向自动避让 + 板边内移", "人工隐藏丝印"],
+            "operator": "fix_silkscreen_and_dfm",
+            "params": {},
+            "rationale": "清理丝印压焊盘并内移越界板边走线以满足嘉立创量产 DFM 规范。",
+        }
+
+    # 6. Split-plane return vias (Tier 1 stitching before Tier 3 component relocation)
+    split_findings = [f for f in snap.loop_return.findings if f.code == "SPLIT_PLANE_CROSSING"]
+    for sf in split_findings:
+        key = f"return_via:{round(sf.location_mil[0])},{round(sf.location_mil[1])}"
+        if key in tried_ops:
+            continue
+        return {
+            "diagnostics_summary": f"高速/关键信号 {sf.net_name} 跨参考地分割槽",
+            "alternatives_considered": ["就近补打 GND 回流缝合过孔", "整段改层重布"],
+            "operator": "add_return_stitching_via",
+            "params": {"location_mil": list(sf.location_mil), "gnd_net": "GND", "count": 2},
+            "rationale": f"关键信号 {sf.net_name} 跨参考地分割，在 {sf.location_mil} 就近补打 GND 回流过孔。",
+        }
+
+    # 7. Tier 3 Decoupling cap relocation (skip locked caps)
+    locked_des = {d.strip().upper() for d in lock.locked_designators}
     loop_findings = [f for f in snap.loop_return.findings if f.code == "DECOUPLING_LOOP_TOO_LARGE"]
     for lf in loop_findings:
         key = f"relocate:{lf.target_ids[0]}"
         if key in tried_ops:
             continue
+        comp_obj = project.components.get(lf.target_ids[0])
+        if comp_obj and (comp_obj.locked or comp_obj.designator.strip().upper() in locked_des):
+            continue
         metric = next((m for m in snap.loop_return.decoupling_loops if m.cap_id == lf.target_ids[0]), None)
         if metric:
             return {
+                "diagnostics_summary": f"去耦电容 {metric.cap_designator} 距 {metric.ic_designator} 环路面积达 {metric.loop_area_mm2} mm²",
+                "alternatives_considered": ["Tier 3 挪近去耦电容并 45° A* 重连", "仅增补局部过孔"],
                 "operator": "relocate_decoupling_cap",
                 "params": {
                     "cap_id": metric.cap_id,
@@ -255,26 +312,6 @@ def _deterministic_choose_next(
                 },
                 "rationale": f"将远置去耦电容 {metric.cap_designator} 贴近 {metric.ic_designator} 电源/地焊盘并通过 45° A* 重连以缩减环路电感。",
             }
-
-    # 6. Split-plane return vias
-    split_findings = [f for f in snap.loop_return.findings if f.code == "SPLIT_PLANE_CROSSING"]
-    for sf in split_findings:
-        key = f"return_via:{sf.finding_id}"
-        if key in tried_ops:
-            continue
-        return {
-            "operator": "add_return_stitching_via",
-            "params": {"location_mil": list(sf.location_mil), "gnd_net": "GND", "count": 2},
-            "rationale": f"关键信号 {sf.net_name} 跨参考地分割，在 {sf.location_mil} 就近补打 GND 回流过孔。",
-        }
-
-    # 7. Silkscreen & board-edge DFM cleanup
-    if (snap.dfm.silk_on_pad_violations > 0 or snap.dfm.edge_violations > 0) and "fix_silkscreen_and_dfm" not in tried_ops:
-        return {
-            "operator": "fix_silkscreen_and_dfm",
-            "params": {},
-            "rationale": "清理丝印压焊盘并内移越界板边走线以满足嘉立创量产 DFM 规范。",
-        }
 
     return {"operator": "DONE", "params": {}, "rationale": "所有物理指标、受控阻抗与 DFM 违例均已收敛达标。"}
 
@@ -467,6 +504,11 @@ def run_healing_loop(
         op_name = str(decision.get("operator", "DONE"))
         params = dict(decision.get("params") or {})
         rationale = str(decision.get("rationale") or "")
+        reasoning_trace = {
+            "diagnostics_summary": str(decision.get("diagnostics_summary") or rationale),
+            "alternatives_considered": list(decision.get("alternatives_considered") or []),
+            "source": decision_source,
+        }
 
         if op_name == "DONE":
             break
@@ -474,7 +516,8 @@ def run_healing_loop(
         if op_name == "relocate_decoupling_cap":
             tried_ops.append(f"relocate:{params.get('cap_id')}")
         elif op_name == "add_return_stitching_via":
-            tried_ops.append(f"return_via:{round_idx}")
+            loc = params.get("location_mil") or [0.0, 0.0]
+            tried_ops.append(f"return_via:{round(float(loc[0]))},{round(float(loc[1]))}")
         elif op_name == "local_astar_reroute":
             tried_ops.append(f"astar:{params.get('track_id')}")
         elif op_name == "tune_impedance_width":
@@ -556,6 +599,7 @@ def run_healing_loop(
                 metrics_before=metrics_before,
                 metrics_after=metrics_before,
                 appended_lines=op_res.appended_lines,
+                reasoning_trace=reasoning_trace,
             )
             timeline.append(rb)
             last_rollback = rb
@@ -578,6 +622,7 @@ def run_healing_loop(
                 metrics_before=metrics_before,
                 metrics_after=current_snap.summary_metrics(),
                 appended_lines=op_res.appended_lines,
+                reasoning_trace=reasoning_trace,
             )
         )
 

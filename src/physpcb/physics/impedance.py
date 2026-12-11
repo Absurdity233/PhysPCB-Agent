@@ -178,7 +178,8 @@ def analyze_controlled_impedance(
         if not matched_mode:
             continue
 
-        avg_w = round(sum(t.width for t in net_tracks) / len(net_tracks), 2)
+        total_len = sum(max(t.length_mil, 0.1) for t in net_tracks)
+        avg_w = round(sum(t.width * max(t.length_mil, 0.1) for t in net_tracks) / max(total_len, 0.1), 2)
         if matched_mode == "DIFF":
             base = re.sub(r"[_-]?(dp|dm|d\+|d-|h|l|p|n)$", "", net, flags=re.IGNORECASE)
             if base.upper() in visited_diff_bases:
@@ -192,7 +193,8 @@ def analyze_controlled_impedance(
             visited_diff_bases.add(base.upper())
             pair_tracks = list(net_tracks) + (tracks_by_net.get(mate_net, []) if mate_net else [])
             spacing = _estimate_pair_spacing_mil(net_tracks, tracks_by_net[mate_net]) if mate_net else 6.0
-            pair_w = round(sum(t.width for t in pair_tracks) / len(pair_tracks), 2)
+            pair_len = sum(max(t.length_mil, 0.1) for t in pair_tracks)
+            pair_w = round(sum(t.width * max(t.length_mil, 0.1) for t in pair_tracks) / max(pair_len, 0.1), 2)
             pitch_mil = (pair_w + spacing) if mate_net else None
             z_meas = diff_microstrip_zdiff_ohm(pair_w, spacing, stackup.h_mil, stackup.er, stackup.t_mil)
             w_rec = solve_target_width_mil(target_ohm, stackup, mode="DIFF", spacing_mil=spacing, fixed_pitch_mil=pitch_mil)

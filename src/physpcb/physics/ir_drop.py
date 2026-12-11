@@ -419,6 +419,38 @@ def solve_ir_drop(
                         }
                     )
 
+    # Connect same-net copper pours (inner power planes / top-bottom fills) via spreading resistance
+    net_pours = [p for p in project.pours.values() if p.net_name == spec.net_name]
+    r_sheet_plane = RHO_CU_20C / (max(copper_oz, 0.5) * OZ_TO_M)
+    for pour in net_pours:
+        # Collect all via & same-layer track nodes belonging to this net
+        plane_nodes: List[Tuple[int, float, float]] = []
+        for idx, (nl, nx, ny) in enumerate(node_list):
+            if nl == pour.layer_id or any(math.hypot(v.x - nx, v.y - ny) <= 18.0 for v in net_vias):
+                plane_nodes.append((idx, nx, ny))
+        if len(plane_nodes) >= 2:
+            # Build k-nearest spanning star/mesh over plane nodes with realistic 2D spreading resistance
+            hub_idx, hx, hy = plane_nodes[0]
+            for n_idx, nx, ny in plane_nodes[1:]:
+                dist_mil = max(math.hypot(nx - hx, ny - hy), 10.0)
+                # 2D sheet spreading resistance R ~ (R_sheet / pi) * ln(d / r_via)
+                r_plane = max(0.0005, (r_sheet_plane / math.pi) * math.log(max(dist_mil / 12.0, 2.0)))
+                raw_branches.append(
+                    {
+                        "element_id": f"{pour.pour_id}_plane",
+                        "kind": "PLANE",
+                        "layer_id": pour.layer_id,
+                        "u": hub_idx,
+                        "v": n_idx,
+                        "start_xy": (hx, hy),
+                        "end_xy": (nx, ny),
+                        "length_mil": dist_mil,
+                        "width_mil": 200.0,
+                        "r_override": r_plane,
+                        "temp_c": 25.0,
+                    }
+                )
+
     # Helper to find nearest graph node to an (x, y) point
     def nearest_node(xy: Tuple[float, float]) -> int:
         best_i = 0
@@ -472,6 +504,8 @@ def solve_ir_drop(
                 r = track_resistance_ohm(br["length_mil"], br["width_mil"], copper_oz, br["temp_c"])
             elif br["kind"] == "VIA":
                 r = via_resistance_ohm(br["width_mil"], project.board_thickness_mm, br["temp_c"])
+            elif br["kind"] == "PLANE":
+                r = float(br.get("r_override", 0.002))
             else:
                 r = 1e-4  # ideal pad/via bond
             br["r_ohm"] = max(r, 1e-6)
@@ -517,7 +551,7 @@ def solve_ir_drop(
     branch_metrics: List[BranchMetrics] = []
     max_temp_c = 0.0
     for br in raw_branches:
-        if br["kind"] == "BOND":
+        if br["kind"] in ("BOND", "PLANE"):
             continue
         area_mm2 = (
             (br["width_mil"] * MIL_TO_MM) * (copper_oz * 0.035)

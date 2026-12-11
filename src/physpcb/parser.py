@@ -440,6 +440,8 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
             default_pad = fp_pad.get("defaultPad") or {}
             hole = fp_pad.get("hole") or {}
             hole_d = float(hole.get("width") or 0.0) if isinstance(hole, dict) else 0.0
+            pad_local_ang = float(fp_pad.get("padAngle") or 0.0)
+            global_pad_ang = ((angle - pad_local_ang) if layer_id == LAYER_BOTTOM else (angle + pad_local_ang)) % 360.0
             comp.pads.append(
                 PadModel(
                     pad_id=f"{rid}:{fp_pad_id}",
@@ -452,6 +454,7 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
                     y=gy,
                     width=float(default_pad.get("width") or 20.0),
                     height=float(default_pad.get("height") or 20.0),
+                    angle=round(global_pad_ang, 2),
                     hole_diameter=hole_d,
                     pad_type=str(default_pad.get("padType") or "RECT"),
                 )
@@ -524,6 +527,7 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
                 y=float(data.get("centerY") or 0.0),
                 width=float(default_pad.get("width") or 60.0),
                 height=float(default_pad.get("height") or 60.0),
+                angle=float(data.get("padAngle") or 0.0),
                 hole_diameter=hole_d,
                 pad_type=str(default_pad.get("padType") or "ELLIPSE"),
             )
