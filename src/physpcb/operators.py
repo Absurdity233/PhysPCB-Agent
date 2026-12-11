@@ -722,59 +722,71 @@ def op_add_parallel_layer_shunt(
         obs_opp_tree = STRtree(obs_opp) if obs_opp else None
         obs_src = _foreign_obstacles(tx.project, tr.net_name, tr.layer_id)
         obs_src_tree = STRtree(obs_src) if obs_src else None
+        emitted_shunt_ties: Dict[int, set[Tuple[Tuple[float, float], Tuple[float, float]]]] = {opp_layer: set(), tr.layer_id: set()}
         for vx, vy in start_vias + end_vias:
             records.append(("VIA", new_element_id(), make_via_payload(net_name=tr.net_name, center_x=vx, center_y=vy)))
-            # Short collision-checked & board-edge-checked tie stubs on opposite AND source layers if via offset from endpoint
+            # Pure 90° orthogonal Manhattan L-elbow tie stubs on opposite AND source layers (prevents <45° acid traps)
             ref_pt = (tr.start_x, tr.start_y) if (vx, vy) in start_vias else (tr.end_x, tr.end_y)
-            if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) >= 2.0:
-                tseg = LineString([ref_pt, (vx, vy)])
-                if edge_ring is not None and board_poly is not None and not board_poly.contains(tseg):
-                    continue
-                edge_max_w = (tseg.distance(edge_ring) - 13.5) * 2.0 if edge_ring is not None else 999.0
-                tw = min(20.0, max_opp_w, max(0.0, edge_max_w))
-                if tw >= 8.0:
-                    if obs_opp_tree is not None and len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                        tw = min(tw, 10.0)
-                        if len(obs_opp_tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                            tw = 0.0
-                    if tw >= 8.0:
-                        records.append(
-                            (
-                                "LINE",
-                                new_element_id(),
-                                make_line_payload(
-                                    net_name=tr.net_name,
-                                    layer_id=opp_layer,
-                                    start_x=ref_pt[0],
-                                    start_y=ref_pt[1],
-                                    end_x=vx,
-                                    end_y=vy,
-                                    width=round(tw, 2),
-                                ),
-                            )
+            if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) < 2.0:
+                continue
+            rx, ry = round(ref_pt[0], 3), round(ref_pt[1], 3)
+            vx_r, vy_r = round(vx, 3), round(vy, 3)
+            if abs(vx_r - rx) < 1e-3 or abs(vy_r - ry) < 1e-3:
+                cand_paths = [[((rx, ry), (vx_r, vy_r))]]
+            else:
+                cand_paths = [
+                    [((rx, ry), (vx_r, ry)), ((vx_r, ry), (vx_r, vy_r))],
+                    [((rx, ry), (rx, vy_r)), ((rx, vy_r), (vx_r, vy_r))],
+                ]
+            for lid, base_w, tree in (
+                (opp_layer, min(20.0, max_opp_w), obs_opp_tree),
+                (tr.layer_id, min(24.0, tr.width), obs_src_tree),
+            ):
+                chosen_segs: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+                for path_segs in cand_paths:
+                    trial: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
+                    ok_path = True
+                    for sa, sb in path_segs:
+                        if math.hypot(sb[0] - sa[0], sb[1] - sa[1]) < 1.0:
+                            continue
+                        tseg = LineString([sa, sb])
+                        if edge_ring is not None and board_poly is not None and not board_poly.contains(tseg):
+                            ok_path = False
+                            break
+                        edge_max_w = (tseg.distance(edge_ring) - 13.5) * 2.0 if edge_ring is not None else 999.0
+                        tw = min(base_w, max(0.0, edge_max_w))
+                        if tw < 8.0:
+                            ok_path = False
+                            break
+                        if tree is not None and len(tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                            tw = min(tw, 10.0)
+                            if tw < 8.0 or len(tree.query(tseg.buffer(tw / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
+                                ok_path = False
+                                break
+                        trial.append((sa, sb, round(tw, 2)))
+                    if ok_path and trial:
+                        chosen_segs = trial
+                        break
+                for sa, sb, tw in chosen_segs:
+                    key = (sa, sb) if sa <= sb else (sb, sa)
+                    if key in emitted_shunt_ties[lid]:
+                        continue
+                    emitted_shunt_ties[lid].add(key)
+                    records.append(
+                        (
+                            "LINE",
+                            new_element_id(),
+                            make_line_payload(
+                                net_name=tr.net_name,
+                                layer_id=lid,
+                                start_x=sa[0],
+                                start_y=sa[1],
+                                end_x=sb[0],
+                                end_y=sb[1],
+                                width=tw,
+                            ),
                         )
-                src_w = min(24.0, tr.width, max(0.0, edge_max_w))
-                if src_w >= 8.0:
-                    if obs_src_tree is not None and len(obs_src_tree.query(tseg.buffer(src_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                        src_w = min(src_w, 10.0)
-                        if len(obs_src_tree.query(tseg.buffer(src_w / 2.0 + min_clearance_mil), predicate="intersects")) > 0:
-                            src_w = 0.0
-                    if src_w >= 8.0:
-                        records.append(
-                            (
-                                "LINE",
-                                new_element_id(),
-                                make_line_payload(
-                                    net_name=tr.net_name,
-                                    layer_id=tr.layer_id,
-                                    start_x=ref_pt[0],
-                                    start_y=ref_pt[1],
-                                    end_x=vx,
-                                    end_y=vy,
-                                    width=round(src_w, 2),
-                                ),
-                            )
-                        )
+                    )
         created_shunts.append(
             {
                 "source_track": tid,
