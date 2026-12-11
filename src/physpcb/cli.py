@@ -12,12 +12,14 @@ from typing import List, Optional
 from physpcb.agent.evaluator import run_benchmark_matrix
 from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
 from physpcb.agent.runtime import analyze_project, run_healing_loop
+from physpcb.certificate import ENGINEERING_PROFILES, verify_signoff_certificate, write_signoff_certificate
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.mcp_server import serve_stdio
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.parser import parse_epcb2
 from physpcb.report import generate_html_report
 from physpcb.schematic import infer_power_loads_from_project
+from physpcb.selftest import run_full_selftest
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -45,10 +47,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_heal.add_argument("--load-a", type=float, default=3.0)
     p_heal.add_argument("--voltage", type=float, default=5.0)
     p_heal.add_argument("--stackup", default="JLC04161H-7628")
+    p_heal.add_argument("--profile", default="jlcpcb_standard", choices=list(ENGINEERING_PROFILES.keys()), help="Engineering derating profile")
     p_heal.add_argument("--provider", default=None, help="LLM vendor key (openai/anthropic/gemini/deepseek/qwen/glm/kimi/minimax/doubao/ollama)")
     p_heal.add_argument("--model", default=None)
     p_heal.add_argument("--verify-cli", action="store_true", help="Invoke running JLCEDA Pro CLI to rebuild pours & run official DRC")
     p_heal.add_argument("--probe-rollback", action="store_true", help="Demonstrate narrow-corridor DRC rollback & Tier-2 self-healing")
+
+    p_st = sub.add_parser("selftest", help="Run closed-form analytical physics checks & 5-fault mutation self-proof")
+    p_st.add_argument("--fixture", default="tests/fixtures/official_example", help="Baseline .eprj3 fixture for mutation self-proof")
+
+    p_vc = sub.add_parser("verify-cert", help="Independently verify a signoff-certificate.json integrity hash & optional .epcb2 file")
+    p_vc.add_argument("cert_path")
+    p_vc.add_argument("--epcb2", default=None, help="Optional output .epcb2 file path to match SHA-256")
 
     p_eval = sub.add_parser("eval", help="Run PhysPCB-Bench across model vendors and generate evals/MODEL_MATRIX.md")
     p_eval.add_argument("--cases", default="cases", help="Benchmark cases directory")
@@ -129,7 +139,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "heal":
-        spec = PowerSpec(net_name=args.net, nominal_voltage_v=args.voltage, loads=[{"current_a": args.load_a}])
+        prof = ENGINEERING_PROFILES[args.profile]
+        spec = PowerSpec(
+            net_name=args.net,
+            nominal_voltage_v=args.voltage,
+            max_drop_mv=prof.max_drop_mv,
+            max_temp_rise_c=prof.max_temp_rise_c,
+            loads=[{"current_a": args.load_a}],
+        )
         client = UnifiedLLMClient(args.provider, model=args.model) if args.provider else None
         out_dir = Path(args.out)
         res = run_healing_loop(
@@ -143,10 +160,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             demonstrate_rollback_probe=args.probe_rollback,
         )
         rep = generate_html_report(res, out_dir / "phys-report.html")
+        cert = write_signoff_certificate(res, out_dir / "signoff-certificate.json", profile_name=args.profile)
         print(
             json.dumps(
                 {
                     "status": res.status,
+                    "profile": args.profile,
                     "decision_source": res.decision_source,
                     "elapsed_s": res.elapsed_s,
                     "before": res.before.summary_metrics(),
@@ -154,12 +173,24 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "lock_displacement_mm": res.lock_displacement_mm,
                     "rounds": len(res.timeline),
                     "report_html": str(rep),
+                    "certificate_json": str(cert),
                 },
                 ensure_ascii=False,
                 indent=2,
             )
         )
         return 0
+
+    if args.cmd == "selftest":
+        fixture_p = Path(args.fixture)
+        res = run_full_selftest(fixture_p if fixture_p.exists() else None)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["ok"] else 1
+
+    if args.cmd == "verify-cert":
+        res = verify_signoff_certificate(args.cert_path, args.epcb2)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["valid"] else 1
 
     if args.cmd == "eval":
         prov_list = [p.strip() for p in args.providers.split(",") if p.strip()] if args.providers else None
