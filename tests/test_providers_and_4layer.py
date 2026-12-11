@@ -89,16 +89,18 @@ def test_3d_mechanical_keepout_interference_volume_and_mcp_9_tools() -> None:
     assert any(i.designator == "J1" for i in rep.interferences)
     assert any(f.code == "MECH_3D_HEIGHT_COLLISION" for f in rep.findings)
 
-    # Verify all 11 MCP tools are exposed and callable
+    # Verify all 13 MCP tools are exposed and callable
     tools_resp = handle_rpc({"jsonrpc": "2.0", "id": 10, "method": "tools/list"})
     names = {t["name"] for t in tools_resp["result"]["tools"]}
-    assert len(names) == 11
+    assert len(names) == 13
     assert {
         "check_3d_clearance",
         "selftest_physics",
         "verify_certificate",
         "analyze_pdn_impedance",
         "analyze_crosstalk_si",
+        "solve_2d_field_impedance",
+        "analyze_etch_tolerance",
     } <= names
 
     mcp_3d = handle_rpc(
@@ -425,3 +427,97 @@ def test_v06_peec_pdn_crosstalk_transient_thermal_hv_creepage_and_pns_shove(tmp_
     )
     xt_json = json.loads(mcp_xt["result"]["content"][0]["text"])
     assert xt_json["skin_depth_100mhz_um"] > 6.0 and xt_json["loss_1ghz_db_per_inch"] > 0.0
+
+
+def test_v07_2d_field_cpwg_etch_tolerance_pdn_remediation_and_workbench_em(tmp_path: Path) -> None:
+    """Verify v0.7.0 2D Laplace EM field solver, 16 JLCPCB stackups, CPWG, etch tolerance, PDN overlay, report & UI APIs."""
+    from physpcb.physics.field_2d_em import solve_2d_cross_section_impedance
+    from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_etch_tolerance, cpwg_z0_ohm, solve_target_width_mil
+    from physpcb.physics.pdn_peec import analyze_pdn_peec
+    from physpcb.report import generate_html_report
+    from physpcb.web_ui import dispatch_api
+
+    # 1. 16 JLCPCB stackups + CPWG elliptic-integral synthesis + etch tolerance
+    assert len(JLCPCB_STACKUPS) >= 16
+    s7628 = JLCPCB_STACKUPS["JLC04161H-7628"]
+    w_cpwg = solve_target_width_mil(50.0, s7628, mode="SINGLE", topology="CPWG", spacing_mil=8.0)
+    assert abs(cpwg_z0_ohm(w_cpwg, 8.0, s7628.h_mil, s7628.er, s7628.t_mil) - 50.0) < 0.35
+    etch = analyze_etch_tolerance(solve_target_width_mil(50.0, s7628), s7628)
+    assert etch.manufacturable and 1.5 <= etch.delta_z_pct <= 6.0 and etch.allowable_width_tol_mm > 0.04
+
+    # 2. 2D cross-section Laplace FVM field solver cross-checks across MICROSTRIP, STRIPLINE, CPWG, MICROSTRIP_DIFF
+    f_ms = solve_2d_cross_section_impedance(
+        structure="MICROSTRIP", w_mil=solve_target_width_mil(50.0, s7628), h_mil=s7628.h_mil, er=s7628.er, t_mil=s7628.t_mil
+    )
+    assert abs(f_ms.cross_check_err_pct) < 3.0 and "<svg" in f_ms.field_svg
+    f_diff = solve_2d_cross_section_impedance(
+        structure="MICROSTRIP_DIFF",
+        w_mil=solve_target_width_mil(90.0, s7628, mode="DIFF", spacing_mil=6.0),
+        h_mil=s7628.h_mil,
+        er=s7628.er,
+        t_mil=s7628.t_mil,
+        spacing_or_gap_mil=6.0,
+        render_svg=False,
+    )
+    assert abs(f_diff.cross_check_err_pct) < 4.0 and f_diff.z_odd_ohm is not None and f_diff.z_even_ohm is not None
+
+    # 3. PDN Before vs After remediation overlay & dB peak reduction on real 4-layer board
+    proj_4l = parse_epcb2(BOARD_4L)
+    pdn = analyze_pdn_peec(proj_4l, net_name="5V", nominal_voltage_v=5.0, transient_current_a=2.0)
+    assert pdn.remediated_max_z_ohm is not None and pdn.remediated_max_z_ohm < pdn.max_z_in_band_ohm
+    assert pdn.peak_reduction_db > 3.0 and "追加低ESL 0402" in pdn.bode_svg
+
+    # 4. Offline HTML report includes v0.7 etch tolerance, PEEC PDN Bode, Crosstalk & Crank-Nicolson transient thermal SVG
+    c1_dir = ROOT / "cases" / "case1_power_pour_neck" / "project"
+    res_c1 = run_healing_loop(
+        c1_dir,
+        tmp_path / "v07_c1",
+        PowerSpec(net_name="VBUS_PWR", source_xy=(150.0, 860.0), loads=[{"xy": (1050.0, 860.0), "current_a": 3.5}], max_drop_mv=60.0, max_temp_rise_c=30.0),
+        pour_net="PWR_PLANE",
+        pour_source_xy=(150.0, 860.0),
+        pour_loads=[{"xy": (1040.0, 860.0), "current_a": 5.0, "heat_w": 0.8}],
+        validate_v3_format=False,
+    )
+    rpt_html = generate_html_report(res_c1, tmp_path / "v07_report.html").read_text(encoding="utf-8")
+    assert "PDN PEEC 频域阻抗谱" in rpt_html
+    assert "奇偶模平行串扰" in rpt_html
+    assert "Crank-Nicolson 2D 瞬态脉冲热 PDE" in rpt_html
+
+    # 5. Workbench UI new APIs: /api/calc (CPWG + 2D field + etch) & /api/em-audit
+    code_c, calc = dispatch_api(
+        "POST",
+        "/api/calc",
+        {"stackup_code": "JLC04161H-7628", "topology": "CPWG", "spacing_mil": 8.0, "run_2d_field": True},
+        workspace_root=ROOT,
+    )
+    assert code_c == 200 and abs(calc["field_2d"]["cross_check_err_pct"]) < 4.0 and "<svg" in calc["field_2d"]["field_svg"]
+    code_em, em = dispatch_api(
+        "POST",
+        "/api/em-audit",
+        {"project_path": str(BOARD_4L), "net_name": "5V", "load_a": 2.0},
+        workspace_root=ROOT,
+    )
+    assert code_em == 200 and em["pdn"]["decap_count"] >= 2 and em["crosstalk"]["skin_depth_100mhz_um"] > 6.0
+
+    # 6. Verify 2 new MCP tools over JSON-RPC
+    mcp_f = handle_rpc(
+        {
+            "jsonrpc": "2.0",
+            "id": 31,
+            "method": "tools/call",
+            "params": {"name": "solve_2d_field_impedance", "arguments": {"structure": "MICROSTRIP", "w_mil": 14.3, "stackup_code": "JLC04161H-7628"}},
+        }
+    )
+    f_json = json.loads(mcp_f["result"]["content"][0]["text"])
+    assert abs(f_json["cross_check_err_pct"]) < 3.5
+
+    mcp_e = handle_rpc(
+        {
+            "jsonrpc": "2.0",
+            "id": 32,
+            "method": "tools/call",
+            "params": {"name": "analyze_etch_tolerance", "arguments": {"w_mil": 14.3, "stackup_code": "JLC04161H-7628"}},
+        }
+    )
+    e_json = json.loads(mcp_e["result"]["content"][0]["text"])
+    assert e_json["manufacturable"] is True and e_json["delta_z_pct"] < 10.0

@@ -43,13 +43,29 @@ class JlcStackupSpec:
         return self.inner_copper_oz * 1.37795
 
 
-# Published JLCPCB standard impedance stackups
+# Published JLCPCB standard impedance stackups (16 official 2/4/6/8-layer FR-4 press-fit presets)
 JLCPCB_STACKUPS: Dict[str, JlcStackupSpec] = {
-    "JLC04161H-7628": JlcStackupSpec("JLC04161H-7628", 4, 0.2104, 4.60, 1.0, "4-layer 1.6mm standard 7628 prepreg", stripline_b_mm=0.60, inner_copper_oz=0.5),
-    "JLC04161H-3313": JlcStackupSpec("JLC04161H-3313", 4, 0.0994, 4.05, 1.0, "4-layer 1.6mm impedance 3313 prepreg", stripline_b_mm=0.45, inner_copper_oz=0.5),
-    "JLC04161H-2313": JlcStackupSpec("JLC04161H-2313", 4, 0.1000, 4.05, 1.0, "4-layer 1.6mm impedance 2313 prepreg", stripline_b_mm=0.45, inner_copper_oz=0.5),
-    "JLC06161H-3313": JlcStackupSpec("JLC06161H-3313", 6, 0.0994, 4.05, 1.0, "6-layer 1.6mm impedance 3313 prepreg", stripline_b_mm=0.42, inner_copper_oz=0.5),
-    "JLC02161H-2L": JlcStackupSpec("JLC02161H-2L", 2, 1.5100, 4.50, 1.0, "2-layer 1.6mm FR-4 core", stripline_b_mm=1.51, inner_copper_oz=1.0),
+    # 4-layer 1.6mm (most widely ordered JLCPCB controlled-impedance presets)
+    "JLC04161H-7628": JlcStackupSpec("JLC04161H-7628", 4, 0.2104, 4.60, 1.0, "4层 1.6mm 标准 7628 叠层 (PP=0.2104mm, Er=4.60)", stripline_b_mm=0.60, inner_copper_oz=0.5),
+    "JLC04161H-3313": JlcStackupSpec("JLC04161H-3313", 4, 0.0994, 4.05, 1.0, "4层 1.6mm 阻抗 3313 叠层 (PP=0.0994mm, Er=4.05)", stripline_b_mm=0.45, inner_copper_oz=0.5),
+    "JLC04161H-2313": JlcStackupSpec("JLC04161H-2313", 4, 0.1000, 4.05, 1.0, "4层 1.6mm 阻抗 2313 叠层 (PP=0.1000mm, Er=4.05)", stripline_b_mm=0.45, inner_copper_oz=0.5),
+    "JLC04161H-2116": JlcStackupSpec("JLC04161H-2116", 4, 0.1164, 4.16, 1.0, "4层 1.6mm 阻抗 2116 叠层 (PP=0.1164mm, Er=4.16)", stripline_b_mm=0.48, inner_copper_oz=0.5),
+    "JLC04162H-7628": JlcStackupSpec("JLC04162H-7628", 4, 0.2104, 4.60, 2.0, "4层 1.6mm 2oz 功率 7628 叠层 (外2oz/内1oz)", stripline_b_mm=0.60, inner_copper_oz=1.0),
+    # 4-layer thin & thick boards (0.8 / 1.0 / 1.2 / 2.0 mm)
+    "JLC04081H-3313": JlcStackupSpec("JLC04081H-3313", 4, 0.0994, 4.05, 1.0, "4层 0.8mm 超薄 3313 叠层 (PP=0.0994mm)", stripline_b_mm=0.38, inner_copper_oz=0.5),
+    "JLC04101H-3313": JlcStackupSpec("JLC04101H-3313", 4, 0.0994, 4.05, 1.0, "4层 1.0mm 阻抗 3313 叠层 (PP=0.0994mm)", stripline_b_mm=0.42, inner_copper_oz=0.5),
+    "JLC04121H-7628": JlcStackupSpec("JLC04121H-7628", 4, 0.2104, 4.60, 1.0, "4层 1.2mm 标准 7628 叠层 (PP=0.2104mm)", stripline_b_mm=0.50, inner_copper_oz=0.5),
+    "JLC04121H-3313": JlcStackupSpec("JLC04121H-3313", 4, 0.0994, 4.05, 1.0, "4层 1.2mm 阻抗 3313 叠层 (PP=0.0994mm)", stripline_b_mm=0.42, inner_copper_oz=0.5),
+    "JLC04201H-7628": JlcStackupSpec("JLC04201H-7628", 4, 0.2104, 4.60, 1.0, "4层 2.0mm 加厚 7628 叠层 (PP=0.2104mm)", stripline_b_mm=0.65, inner_copper_oz=0.5),
+    # 6-layer 1.6mm & 1.2mm
+    "JLC06161H-3313": JlcStackupSpec("JLC06161H-3313", 6, 0.0994, 4.05, 1.0, "6层 1.6mm 阻抗 3313 叠层 (H=0.0994mm, b=0.42mm)", stripline_b_mm=0.42, inner_copper_oz=0.5),
+    "JLC06161H-2116": JlcStackupSpec("JLC06161H-2116", 6, 0.1164, 4.16, 1.0, "6层 1.6mm 阻抗 2116 叠层 (H=0.1164mm, b=0.46mm)", stripline_b_mm=0.46, inner_copper_oz=0.5),
+    "JLC06161H-7628": JlcStackupSpec("JLC06161H-7628", 6, 0.2104, 4.60, 1.0, "6层 1.6mm 标准 7628 叠层 (H=0.2104mm, b=0.54mm)", stripline_b_mm=0.54, inner_copper_oz=0.5),
+    # 8-layer 1.6mm
+    "JLC08161H-3313": JlcStackupSpec("JLC08161H-3313", 8, 0.0994, 4.05, 1.0, "8层 1.6mm 阻抗 3313 叠层 (H=0.0994mm, b=0.36mm)", stripline_b_mm=0.36, inner_copper_oz=0.5),
+    # 2-layer 1.6mm & 1.0mm
+    "JLC02161H-2L": JlcStackupSpec("JLC02161H-2L", 2, 1.5100, 4.50, 1.0, "2层 1.6mm FR-4 常规双面板", stripline_b_mm=1.51, inner_copper_oz=1.0),
+    "JLC02101H-2L": JlcStackupSpec("JLC02101H-2L", 2, 0.9300, 4.50, 1.0, "2层 1.0mm FR-4 薄双面板", stripline_b_mm=0.93, inner_copper_oz=1.0),
 }
 
 
@@ -122,6 +138,107 @@ def diff_stripline_zdiff_ohm(w_mil: float, s_mil: float, b_mil: float, er: float
     return round(2.0 * z0 * (1.0 - coupling), 2)
 
 
+def cpwg_z0_ohm(w_mil: float, gap_mil: float, h_mil: float, er: float, t_mil: float = 1.378) -> float:
+    """Grounded Coplanar Waveguide (CPWG) characteristic impedance Z0 [Ohm] via exact elliptic integrals + finite sidewall capacitance."""
+    from scipy.special import ellipk
+
+    w = max(w_mil, 1.0)
+    g = max(gap_mil, 1.5)
+    h = max(h_mil, 1.0)
+    t = max(t_mil, 0.0)
+
+    k0 = min(max(w / (w + 2.0 * g), 1e-4), 0.9999)
+    k0p = math.sqrt(max(1.0 - k0 * k0, 1e-8))
+
+    arg_a = min(math.pi * w / (4.0 * h), 18.0)
+    arg_b = min(math.pi * (w + 2.0 * g) / (4.0 * h), 18.0)
+    k1 = min(max(math.tanh(arg_a) / max(math.tanh(arg_b), 1e-8), 1e-4), 0.9999)
+    k1p = math.sqrt(max(1.0 - k1 * k1, 1e-8))
+
+    r0 = float(ellipk(k0 * k0) / ellipk(k0p * k0p))
+    r1 = float(ellipk(k1 * k1) / ellipk(k1p * k1p))
+    # Finite copper thickness: air-side sidewall parallel-plate capacitance 2*(t/g) + edge-fringing to ground
+    c_side_air = 2.0 * (t / g) + 1.15 * (t / h)
+    c0_norm = 2.0 * (r0 + r1) + c_side_air
+    c_norm = 2.0 * (r0 + er * r1) + c_side_air * 1.15
+    z0 = (120.0 * math.pi) / math.sqrt(max(c_norm * c0_norm, 1e-8))
+    return round(z0, 2)
+
+
+@dataclass
+class EtchToleranceReport:
+    stackup_code: str
+    topology: str
+    mode: str
+    nominal_w_mil: float
+    nominal_z_ohm: float
+    sensitivity_ohm_per_mm: float
+    sensitivity_ohm_per_mil: float
+    etch_tol_mm: float
+    delta_z_ohm: float
+    delta_z_pct: float
+    target_z_tol_pct: float
+    allowable_width_tol_mm: float
+    manufacturable: bool
+    summary: str
+
+
+def analyze_etch_tolerance(
+    w_mil: float,
+    stackup: JlcStackupSpec,
+    *,
+    mode: str = "SINGLE",
+    topology: str = "MICROSTRIP",
+    spacing_or_gap_mil: float = 6.0,
+    etch_tol_mm: float = 0.02,
+    target_z_tol_pct: float = 10.0,
+) -> EtchToleranceReport:
+    """Compute fab etch-tolerance impedance sensitivity dZ/dW [Ohm/mm] & JLCPCB manufacturability budget."""
+    topo = topology.upper().strip()
+    md = mode.upper().strip()
+
+    def _eval(wm: float) -> float:
+        if topo == "CPWG":
+            return cpwg_z0_ohm(wm, spacing_or_gap_mil, stackup.h_mil, stackup.er, stackup.t_mil)
+        if topo == "STRIPLINE":
+            if md == "DIFF":
+                return diff_stripline_zdiff_ohm(wm, spacing_or_gap_mil, stackup.b_mil, stackup.er, stackup.t_inner_mil)
+            return stripline_z0_ohm(wm, stackup.b_mil, stackup.er, stackup.t_inner_mil)
+        if md == "DIFF":
+            return diff_microstrip_zdiff_ohm(wm, spacing_or_gap_mil, stackup.h_mil, stackup.er, stackup.t_mil)
+        return microstrip_z0_ohm(wm, stackup.h_mil, stackup.er, stackup.t_mil)
+
+    z_nom = _eval(w_mil)
+    dw_mil = 0.2
+    z_plus = _eval(w_mil + dw_mil)
+    z_minus = _eval(max(1.5, w_mil - dw_mil))
+    dz_dw_mil = (z_plus - z_minus) / (2.0 * dw_mil)
+    dz_dw_mm = dz_dw_mil * MM_TO_MIL
+
+    delta_z_ohm = abs(dz_dw_mm) * etch_tol_mm
+    delta_z_pct = (delta_z_ohm / max(z_nom, 1e-6)) * 100.0
+    max_dz_allowed = z_nom * (target_z_tol_pct / 100.0)
+    allow_w_mm = max_dz_allowed / max(abs(dz_dw_mm), 1e-6)
+    ok = delta_z_pct <= target_z_tol_pct
+    verdict = "板厂蚀刻公差满足阻抗预算" if ok else "蚀刻漂移超出容差，建议加厚介质或放宽线宽"
+    return EtchToleranceReport(
+        stackup_code=stackup.code,
+        topology=topo,
+        mode=md,
+        nominal_w_mil=round(w_mil, 2),
+        nominal_z_ohm=round(z_nom, 2),
+        sensitivity_ohm_per_mm=round(dz_dw_mm, 2),
+        sensitivity_ohm_per_mil=round(dz_dw_mil, 3),
+        etch_tol_mm=etch_tol_mm,
+        delta_z_ohm=round(delta_z_ohm, 2),
+        delta_z_pct=round(delta_z_pct, 2),
+        target_z_tol_pct=target_z_tol_pct,
+        allowable_width_tol_mm=round(allow_w_mm, 3),
+        manufacturable=ok,
+        summary=f"灵敏度 {dz_dw_mm:.2f} Ω/mm → 蚀刻 ±{etch_tol_mm}mm 引起 ±{delta_z_pct:.2f}% (±{delta_z_ohm:.2f}Ω)，允许 ±{allow_w_mm:.3f}mm：{verdict}",
+    )
+
+
 def solve_target_width_mil(
     target_ohm: float,
     stackup: JlcStackupSpec,
@@ -134,16 +251,20 @@ def solve_target_width_mil(
     w_min: float = 3.5,
     w_max: float = 120.0,
 ) -> float:
-    """Binary search trace width (mil) matching target single-ended or differential impedance.
+    """Binary search trace width (mil) matching target single-ended, CPWG, or differential impedance.
 
-    Supports both outer-layer microstrip and inner-layer stripline topologies.
+    Supports outer-layer microstrip, inner-layer stripline, and grounded coplanar waveguide (CPWG).
     """
     hi = min(w_max, fixed_pitch_mil - min_gap_mil) if (mode == "DIFF" and fixed_pitch_mil is not None) else w_max
     lo = min(w_min, hi)
-    is_strip = topology.upper() == "STRIPLINE"
+    topo = topology.upper()
+    is_strip = topo == "STRIPLINE"
+    is_cpwg = topo == "CPWG"
     for _ in range(40):
         mid = 0.5 * (lo + hi)
-        if mode == "DIFF":
+        if is_cpwg:
+            z = cpwg_z0_ohm(mid, max(spacing_mil, 2.0), stackup.h_mil, stackup.er, stackup.t_mil)
+        elif mode == "DIFF":
             gap = (fixed_pitch_mil - mid) if fixed_pitch_mil is not None else spacing_mil
             if is_strip:
                 z = diff_stripline_zdiff_ohm(mid, max(gap, 2.0), stackup.b_mil, stackup.er, stackup.t_inner_mil)

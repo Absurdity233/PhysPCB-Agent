@@ -1,4 +1,4 @@
-"""Standard stdio JSON-RPC 2.0 MCP Server exposing 11 PhysPCB-Agent tools."""
+"""Standard stdio JSON-RPC 2.0 MCP Server exposing 13 PhysPCB-Agent tools."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from physpcb.lceda_bridge import LcedaBridge
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.parser import parse_epcb2
 from physpcb.physics.crosstalk_si import analyze_crosstalk_si
+from physpcb.physics.field_2d_em import solve_2d_cross_section_impedance
+from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_etch_tolerance
 from physpcb.physics.mech_3d import HeightKeepoutZone, analyze_3d_mechanical_clearance
 from physpcb.physics.pdn_peec import analyze_pdn_peec
 from physpcb.report import generate_html_report
@@ -150,6 +152,36 @@ TOOLS: List[Dict[str, Any]] = [
                 "max_next_db": {"type": "number"},
             },
             "required": ["project_path"],
+        },
+    },
+    {
+        "name": "solve_2d_field_impedance",
+        "description": "Solve 2D cross-section electrostatic Laplace PDE (FVM, first-principles) for MICROSTRIP, STRIPLINE, CPWG, or MICROSTRIP_DIFF (odd/even modes) and cross-check closed-form formulas.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "structure": {"type": "string"},
+                "w_mil": {"type": "number"},
+                "stackup_code": {"type": "string"},
+                "spacing_or_gap_mil": {"type": "number"},
+            },
+            "required": ["structure", "w_mil"],
+        },
+    },
+    {
+        "name": "analyze_etch_tolerance",
+        "description": "Evaluate JLCPCB fab etch-tolerance impedance sensitivity dZ/dW [Ohm/mm], +/-0.02mm drift, and allowable width tolerance across 16 official stackups.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "w_mil": {"type": "number"},
+                "stackup_code": {"type": "string"},
+                "mode": {"type": "string"},
+                "topology": {"type": "string"},
+                "spacing_or_gap_mil": {"type": "number"},
+                "etch_tol_mm": {"type": "number"},
+            },
+            "required": ["w_mil"],
         },
     },
     {
@@ -288,6 +320,36 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "findings": [asdict(f) for f in rep.findings],
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
+
+    if name == "solve_2d_field_impedance":
+        st_code = str(arguments.get("stackup_code", "JLC04161H-7628"))
+        st = JLCPCB_STACKUPS.get(st_code, JLCPCB_STACKUPS["JLC04161H-7628"])
+        struct = str(arguments["structure"]).upper()
+        h_use = st.b_mil if struct == "STRIPLINE" else st.h_mil
+        t_use = st.t_inner_mil if struct == "STRIPLINE" else st.t_mil
+        res = solve_2d_cross_section_impedance(
+            structure=struct,
+            w_mil=float(arguments["w_mil"]),
+            h_mil=h_use,
+            er=st.er,
+            t_mil=t_use,
+            spacing_or_gap_mil=float(arguments.get("spacing_or_gap_mil", 6.0)),
+            render_svg=False,
+        )
+        return {"content": [{"type": "text", "text": json.dumps(asdict(res), ensure_ascii=False)}]}
+
+    if name == "analyze_etch_tolerance":
+        st_code = str(arguments.get("stackup_code", "JLC04161H-7628"))
+        st = JLCPCB_STACKUPS.get(st_code, JLCPCB_STACKUPS["JLC04161H-7628"])
+        res = analyze_etch_tolerance(
+            float(arguments["w_mil"]),
+            st,
+            mode=str(arguments.get("mode", "SINGLE")),
+            topology=str(arguments.get("topology", "MICROSTRIP")),
+            spacing_or_gap_mil=float(arguments.get("spacing_or_gap_mil", 6.0)),
+            etch_tol_mm=float(arguments.get("etch_tol_mm", 0.02)),
+        )
+        return {"content": [{"type": "text", "text": json.dumps(asdict(res), ensure_ascii=False)}]}
 
     if name == "doctor_cli":
         br = LcedaBridge()

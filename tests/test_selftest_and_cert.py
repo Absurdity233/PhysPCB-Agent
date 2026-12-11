@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_analytical_and_5_mutation_self_proof_all_pass() -> None:
     res = run_full_selftest(ROOT / "tests" / "fixtures" / "official_example")
-    assert res["total"] == 16
-    assert res["passed"] == 16, f"Selftest failures: {[c for c in res['checks'] if not c['passed']]}"
+    assert res["total"] == 18
+    assert res["passed"] == 18, f"Selftest failures: {[c for c in res['checks'] if not c['passed']]}"
     assert res["ok"] is True
 
 

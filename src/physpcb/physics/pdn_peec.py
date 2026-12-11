@@ -132,6 +132,9 @@ class PdnImpedanceReport:
     anti_resonances: List[AntiResonancePeak]
     findings: List[PhysicsFinding] = field(default_factory=list)
     bode_svg: str = ""
+    remediated_max_z_ohm: Optional[float] = None
+    peak_reduction_db: float = 0.0
+    remediation_note: str = ""
 
 
 def solve_pdn_rlc_sweep(
@@ -171,17 +174,26 @@ def _render_pdn_bode_svg(
     z_mag: np.ndarray,
     target_z: float,
     peaks: List[AntiResonancePeak],
+    *,
+    z_remediated: Optional[np.ndarray] = None,
+    peak_reduction_db: float = 0.0,
 ) -> str:
     w, h = 720, 320
-    pl, pt, pr, pb = 58, 38, 24, 42
+    pl, pt, pr, pb = 58, 40, 24, 42
     pw, ph = w - pl - pr, h - pt - pb
 
     log_f = np.log10(freqs)
     f0, f1 = float(log_f[0]), float(log_f[-1])
     z_clipped = np.clip(z_mag, 1e-3, 1e2)
     log_z = np.log10(z_clipped)
-    z_min = min(-2.5, math.floor(float(np.min(log_z))))
-    z_max = max(1.0, math.ceil(float(np.max(log_z))))
+    all_log_z = log_z
+    if z_remediated is not None:
+        log_z_rem = np.log10(np.clip(z_remediated, 1e-3, 1e2))
+        all_log_z = np.concatenate([log_z, log_z_rem])
+    else:
+        log_z_rem = None
+    z_min = min(-2.5, math.floor(float(np.min(all_log_z))))
+    z_max = max(1.0, math.ceil(float(np.max(all_log_z))))
 
     def sx(lf: float) -> float:
         return pl + (lf - f0) / max(f1 - f0, 1e-6) * pw
@@ -189,11 +201,12 @@ def _render_pdn_bode_svg(
     def sy(lz: float) -> float:
         return pt + (z_max - lz) / max(z_max - z_min, 1e-6) * ph
 
+    title_suffix = f" | 优化后峰值压低 -{peak_reduction_db:.1f} dB" if (z_remediated is not None and peak_reduction_db > 0.5) else ""
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
         'style="width:100%;height:auto;background:#0f172a;border-radius:10px;font-family:system-ui,sans-serif;">',
-        f'<text x="18" y="24" fill="#f8fafc" font-size="13.5" font-weight="600">'
-        f'PDN PEEC Frequency-Domain Impedance Z(f) ({net_name}) | Target Z = {target_z*1000:.1f} mΩ</text>',
+        f'<text x="18" y="23" fill="#f8fafc" font-size="13" font-weight="600">'
+        f'PDN PEEC 频域阻抗谱 Z(f) ({net_name}) | Target = {target_z*1000:.0f} mΩ{title_suffix}</text>',
     ]
 
     # Grid lines
@@ -213,7 +226,16 @@ def _render_pdn_bode_svg(
     parts.append(f'<line x1="{pl}" y1="{yt:.1f}" x2="{pl+pw}" y2="{yt:.1f}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6,4"/>')
     parts.append(f'<text x="{pl+pw-118}" y="{yt-5:.1f}" fill="#fbbf24" font-size="10.5">Z_target = {target_z*1000:.0f} mΩ</text>')
 
-    # PDN curve
+    # Remediated PDN overlay curve (Before vs After decoupling optimization)
+    if log_z_rem is not None:
+        pts_rem = " ".join(f"{sx(float(lf)):.1f},{sy(float(lz)):.1f}" for lf, lz in zip(log_f, log_z_rem))
+        parts.append(f'<polyline points="{pts_rem}" fill="none" stroke="#34d399" stroke-width="2.0" stroke-dasharray="5,3"/>')
+        parts.append(f'<line x1="{pl+6}" y1="{pt+12}" x2="{pl+24}" y2="{pt+12}" stroke="#38bdf8" stroke-width="2.2"/>')
+        parts.append(f'<text x="{pl+28}" y="{pt+15}" fill="#7dd3fc" font-size="10">当前实板 Z(f)</text>')
+        parts.append(f'<line x1="{pl+108}" y1="{pt+12}" x2="{pl+126}" y2="{pt+12}" stroke="#34d399" stroke-width="2.0" stroke-dasharray="4,2"/>')
+        parts.append(f'<text x="{pl+130}" y="{pt+15}" fill="#6ee7b7" font-size="10">追加低ESL 0402 去耦阵后</text>')
+
+    # Current PDN curve
     pts = " ".join(f"{sx(float(lf)):.1f},{sy(float(lz)):.1f}" for lf, lz in zip(log_f, log_z))
     parts.append(f'<polyline points="{pts}" fill="none" stroke="#38bdf8" stroke-width="2.2"/>')
 
@@ -361,7 +383,28 @@ def analyze_pdn_peec(
             )
         )
 
-    svg = _render_pdn_bode_svg(net_name, freqs, z_mag, target_z, peaks)
+    # Quantified what-if decoupling remediation overlay (shorten mounting loop + add 0402 100nF/10nF/1nF low-ESL array)
+    rem_branches = [(c, esr, min(lh, 2.2e-9)) for (c, esr, lh) in rlc_branches]
+    rem_branches.extend(
+        [
+            (10e-6, 0.015, 1.8e-9),
+            (100e-9, 0.030, 1.1e-9),
+            (100e-9, 0.030, 1.1e-9),
+            (10e-9, 0.055, 0.95e-9),
+            (1e-9, 0.090, 0.85e-9),
+        ]
+    )
+    _, z_rem = solve_pdn_rlc_sweep(rem_branches, plane_cap_f=plane_cap_f)
+    rem_max_z = round(float(np.max(z_rem[band_mask])), 4) if np.any(band_mask) else 0.0
+    red_db = round(20.0 * math.log10(max(max_z, 1e-5) / max(rem_max_z, 1e-5)), 2) if (max_z > 0 and rem_max_z > 0) else 0.0
+    rem_note = (
+        f"紧贴 IC 电源/地焊盘压缩安装电感至 ≤2.2nH 并并联 0402 (10μF + 2×100nF + 10nF + 1nF)："
+        f"带内峰值阻抗 {max_z*1000:.1f} → {rem_max_z*1000:.1f} mΩ（压低 -{max(red_db, 0.0):.1f} dB）"
+    )
+
+    svg = _render_pdn_bode_svg(
+        net_name, freqs, z_mag, target_z, peaks, z_remediated=z_rem, peak_reduction_db=max(red_db, 0.0)
+    )
     return PdnImpedanceReport(
         net_name=net_name,
         target_z_ohm=target_z,
@@ -374,4 +417,7 @@ def analyze_pdn_peec(
         anti_resonances=peaks,
         findings=findings,
         bode_svg=svg,
+        remediated_max_z_ohm=rem_max_z,
+        peak_reduction_db=max(red_db, 0.0),
+        remediation_note=rem_note,
     )

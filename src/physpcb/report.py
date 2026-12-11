@@ -18,6 +18,11 @@ from pathlib import Path
 from typing import Dict, List
 
 from physpcb.agent.runtime import HealingRunResult
+from physpcb.parser import parse_epcb2
+from physpcb.physics.crosstalk_si import CrosstalkSiReport, analyze_crosstalk_si
+from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_etch_tolerance
+from physpcb.physics.pdn_peec import PdnImpedanceReport, analyze_pdn_peec
+from physpcb.physics.pour_fdm import TransientThermalResult, solve_pour_transient_thermal
 
 
 def _build_impedance_section(result: HealingRunResult) -> str:
@@ -32,19 +37,146 @@ def _build_impedance_section(result: HealingRunResult) -> str:
         ref = ai or bi
         assert ref is not None
         ok_cls = "ok-num" if abs(ref.error_pct) <= 10.0 else "warn-num"
+        st_obj = JLCPCB_STACKUPS.get(ref.stackup_code, JLCPCB_STACKUPS["JLC04161H-7628"])
+        et = analyze_etch_tolerance(
+            ref.current_width_mil,
+            st_obj,
+            mode=ref.mode,
+            topology="MICROSTRIP",
+            spacing_or_gap_mil=ref.spacing_mil or 6.0,
+        )
+        et_cls = "ok-num" if et.manufacturable else "warn-num"
         rows.append(
             f"<tr><td>{html.escape(net)}</td><td>{ref.mode} / {ref.target_ohm:.0f}Ω</td>"
             f"<td>{html.escape(ref.stackup_code)}</td>"
             f"<td>{f'{bi.measured_ohm:.1f}Ω ({bi.current_width_mil}mil)' if bi else '—'}</td>"
-            f"<td class='{ok_cls}'>{f'{ai.measured_ohm:.1f}Ω ({ai.current_width_mil}mil, {ai.error_pct:+.1f}%)' if ai else '—'}</td></tr>"
+            f"<td class='{ok_cls}'>{f'{ai.measured_ohm:.1f}Ω ({ai.current_width_mil}mil, {ai.error_pct:+.1f}%)' if ai else '—'}</td>"
+            f"<td class='{et_cls}'>±{et.delta_z_pct:.2f}% (±{et.delta_z_ohm:.2f}Ω / ±0.02mm)</td></tr>"
         )
     return f"""
-  <h2>受控阻抗核验（嘉立创真实叠层 Hammerstad-Jensen 模型）</h2>
+  <h2>受控阻抗与板厂蚀刻公差核验（嘉立创叠层 · Hammerstad-Jensen / IPC-2141）</h2>
   <table>
-    <thead><tr><th>高速/差分网络</th><th>目标规格</th><th>板厂叠层</th><th>修复前 (Before)</th><th>修复后 (After)</th></tr></thead>
+    <thead><tr><th>高速/差分网络</th><th>目标规格</th><th>板厂叠层</th><th>修复前 (Before)</th><th>修复后 (After)</th><th>板厂蚀刻敏感度 (±0.02mm)</th></tr></thead>
     <tbody>{''.join(rows)}</tbody>
   </table>
 """
+
+
+def _render_transient_thermal_svg(tr: TransientThermalResult) -> str:
+    w, h = 720, 260
+    pl, pt, pr, pb = 54, 34, 24, 38
+    pw, ph = w - pl - pr, h - pt - pb
+    t_max = max(tr.time_ms[-1] if tr.time_ms else 1.0, 1.0)
+    y_max = max(tr.steady_state_dt_c, tr.peak_pulse_dt_c, 1.0) * 1.15
+
+    def sx(t: float) -> float:
+        return pl + (t / t_max) * pw
+
+    def sy(dt: float) -> float:
+        return pt + (1.0 - dt / y_max) * ph
+
+    pts = " ".join(f"{sx(t):.1f},{sy(v):.1f}" for t, v in zip(tr.time_ms, tr.peak_dt_curve_c))
+    ys = sy(tr.steady_state_dt_c)
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
+        'style="width:100%;height:auto;background:#0f172a;border-radius:10px;font-family:system-ui,sans-serif;">',
+        f'<text x="16" y="22" fill="#f8fafc" font-size="12.5" font-weight="600">'
+        f'Crank-Nicolson 2D 瞬态脉冲热 PDE ({html.escape(tr.net_name)}, {tr.pulse_current_a}A / {tr.pulse_duration_ms:.0f}ms) | '
+        f'脉冲峰值 +{tr.peak_pulse_dt_c:.2f}°C vs 稳态 +{tr.steady_state_dt_c:.2f}°C (τ≈{tr.thermal_time_constant_ms:.0f}ms)</text>',
+        f'<line x1="{pl}" y1="{pt+ph}" x2="{pl+pw}" y2="{pt+ph}" stroke="#334155" stroke-width="1"/>',
+        f'<line x1="{pl}" y1="{pt}" x2="{pl}" y2="{pt+ph}" stroke="#334155" stroke-width="1"/>',
+        f'<line x1="{pl}" y1="{ys:.1f}" x2="{pl+pw}" y2="{ys:.1f}" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="6,4"/>',
+        f'<text x="{pl+pw-150}" y="{max(ys-5, pt+12):.1f}" fill="#fbbf24" font-size="10">稳态极限 ΔT_ss = +{tr.steady_state_dt_c:.2f}°C</text>',
+        f'<polyline points="{pts}" fill="none" stroke="#f43f5e" stroke-width="2.4"/>',
+        f'<text x="{pl+pw-45}" y="{pt+ph+22}" fill="#94a3b8" font-size="10">{t_max:.0f} ms</text>',
+        f'<text x="{pl}" y="{pt+ph+22}" fill="#94a3b8" font-size="10">0 ms</text>',
+        f'<text x="8" y="{pt+8}" fill="#94a3b8" font-size="10">+{y_max:.1f}°C</text>',
+        f'<text x="14" y="{pt+ph}" fill="#94a3b8" font-size="10">0°C</text>',
+        "</svg>",
+    ]
+    return "".join(parts)
+
+
+def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
+    """Build v0.7 PEEC PDN Bode (Before/After overlay), Odd/Even Crosstalk & Transient Thermal section."""
+    pdn: PdnImpedanceReport | None = result.after.pdn or result.before.pdn
+    xtalk: CrosstalkSiReport | None = result.after.crosstalk or result.before.crosstalk
+    tr_res: TransientThermalResult | None = None
+
+    sb = Path(result.sandbox_dir)
+    if (pdn is None or xtalk is None or result.after.pour_fdm is not None) and sb.exists():
+        try:
+            proj = parse_epcb2(sb)
+            if pdn is None and result.after.ir_drop.net_name:
+                pdn = analyze_pdn_peec(
+                    proj,
+                    net_name=result.after.ir_drop.net_name,
+                    nominal_voltage_v=5.0,
+                    transient_current_a=max(result.after.ir_drop.total_load_a * 0.5, 0.5),
+                )
+            if xtalk is None:
+                xtalk = analyze_crosstalk_si(proj, stackup_code=result.after.impedance.stackup_code)
+            if result.after.pour_fdm is not None:
+                pf = result.after.pour_fdm
+                tr_res = solve_pour_transient_thermal(
+                    proj,
+                    net_name=pf.net_name,
+                    source_xy=(150.0, 860.0),
+                    loads=[{"xy": pf.hotspot_xy_mil, "current_a": max(result.after.ir_drop.total_load_a, 5.0)}],
+                    pulse_duration_ms=200.0,
+                    n_steps=16,
+                )
+        except Exception:
+            pass
+
+    blocks: List[str] = []
+    if pdn is not None and pdn.bode_svg:
+        blocks.append(
+            f"""
+  <h2>PEEC 频域 PDN 阻抗谱与反谐振抑制对比（FastHenry2 风格部分电感 + 10kHz–500MHz RLC 扫频）</h2>
+  <div class="sub">
+    电源网：<strong>{html.escape(pdn.net_name)}</strong> ｜ 识别去耦电容：<strong>{len(pdn.decap_branches)} 颗</strong> ｜
+    层间平行板电容：<strong>{pdn.plane_cap_pf:.1f} pF</strong> ｜
+    当前带内峰值：<strong>{pdn.max_z_in_band_ohm*1000:.1f} mΩ @ {pdn.max_z_freq_mhz:.1f} MHz</strong> ｜
+    {html.escape(pdn.remediation_note)}
+  </div>
+  <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;">{pdn.bode_svg}</div>
+"""
+        )
+
+    if xtalk is not None:
+        xt_rows = "".join(
+            f"<tr><td>{html.escape(p.net_a)} ↔ {html.escape(p.net_b)}</td><td>L{p.layer_id}</td>"
+            f"<td>{p.coupled_len_mil:.0f} mil</td><td>{p.edge_gap_mil:.1f} mil</td>"
+            f"<td class='{'warn-num' if p.next_db > -24.0 else 'ok-num'}'>{p.next_db:.1f} dB ({p.next_pct:.1f}%)</td>"
+            f"<td>{p.fext_db:.1f} dB</td><td>≥ {p.recommended_gap_mil:.0f} mil (3H)</td></tr>"
+            for p in xtalk.pairs[:8]
+        )
+        blocks.append(
+            f"""
+  <h2>奇偶模平行串扰（NEXT / FEXT）与高频趋肤损耗体检</h2>
+  <div class="sub">
+    叠层：<strong>{html.escape(xtalk.stackup_code)}</strong> ｜ 扫描平行耦合对：<strong>{xtalk.pairs_checked} 对</strong> ｜
+    最恶劣 NEXT：<strong>{xtalk.worst_next_db:.1f} dB ({xtalk.worst_next_pct:.1f}%)</strong> ｜
+    100MHz 铜趋肤深度：<strong>{xtalk.skin_depth_100mhz_um:.3f} μm</strong> ｜
+    1GHz FR-4 综合插损：<strong>{xtalk.loss_1ghz_db_per_inch:.3f} dB/inch</strong>
+  </div>
+  <table>
+    <thead><tr><th>平行耦合线对</th><th>层</th><th>并行长度</th><th>边间距</th><th>近端串扰 NEXT</th><th>远端串扰 FEXT</th><th>建议 3H 间距</th></tr></thead>
+    <tbody>{xt_rows or '<tr><td colspan="7">未检出超标平行串扰耦合对（安全）</td></tr>'}</tbody>
+  </table>
+"""
+        )
+
+    if tr_res is not None:
+        blocks.append(
+            f"""
+  <h2>Crank-Nicolson 2D 瞬态脉冲热 PDE（200ms 堵转/浪涌工况 vs 稳态温升）</h2>
+  <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;">{_render_transient_thermal_svg(tr_res)}</div>
+"""
+        )
+
+    return "".join(blocks)
 
 
 def _build_cli_drc_section(result: HealingRunResult) -> str:
@@ -271,6 +403,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   {cli_render_panel}
 
   {_build_impedance_section(result)}
+  {_build_em_pdn_crosstalk_section(result)}
   {_build_cli_drc_section(result)}
   {_build_schematic_loads_section(result)}
 

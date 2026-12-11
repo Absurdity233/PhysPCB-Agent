@@ -35,8 +35,11 @@ from physpcb.physics.crosstalk_si import (
     skin_depth_um,
 )
 from physpcb.physics.dfm_geom import analyze_dfm_geometry
+from physpcb.physics.field_2d_em import solve_2d_cross_section_impedance
 from physpcb.physics.impedance import (
     JLCPCB_STACKUPS,
+    analyze_etch_tolerance,
+    cpwg_z0_ohm,
     diff_microstrip_zdiff_ohm,
     microstrip_z0_ohm,
     solve_target_width_mil,
@@ -227,6 +230,45 @@ def run_analytical_checks() -> List[SelfTestCheck]:
             measured=f"δ={delta_100m:.3f}μm, NEXT(5mil)={next_tight_db:.1f}dB → NEXT(25mil)={next_3h_db:.1f}dB",
             expected=f"δ={delta_exact:.3f}μm, √(Ze·Zo)=Z0, 3H 串扰抑制 > 15dB",
             residual=f"recip_err={recip_err_pct:.3f}%, Δ={next_3h_db - next_tight_db:.1f}dB",
+        )
+    )
+
+    # 9. First-principles 2D cross-section Laplace FVM field solver cross-check (50R microstrip + 90R odd/even diff)
+    w50_7628 = solve_target_width_mil(50.0, s7628, mode="SINGLE")
+    f_ms = solve_2d_cross_section_impedance(
+        structure="MICROSTRIP", w_mil=w50_7628, h_mil=s7628.h_mil, er=s7628.er, t_mil=s7628.t_mil, render_svg=False
+    )
+    w90_7628 = solve_target_width_mil(90.0, s7628, mode="DIFF", spacing_mil=6.0)
+    f_diff = solve_2d_cross_section_impedance(
+        structure="MICROSTRIP_DIFF", w_mil=w90_7628, h_mil=s7628.h_mil, er=s7628.er, t_mil=s7628.t_mil, spacing_or_gap_mil=6.0, render_svg=False
+    )
+    checks.append(
+        SelfTestCheck(
+            check_id="ANA_09",
+            category="ANALYTICAL",
+            name="第一性原理 2D 截面静电场 FVM 交叉校验 (50Ω微带 + 90Ω奇偶模差分)",
+            passed=(abs(f_ms.cross_check_err_pct) < 3.5) and (abs(f_diff.cross_check_err_pct) < 4.0),
+            measured=f"MS={f_ms.z0_or_zdiff_ohm:.2f}Ω ({f_ms.cross_check_err_pct:+.2f}%), Diff={f_diff.z0_or_zdiff_ohm:.2f}Ω ({f_diff.cross_check_err_pct:+.2f}%)",
+            expected="独立 2D 拉普拉斯数值场解与解析公式误差均 < 4.0%",
+            residual=f"max_err={max(abs(f_ms.cross_check_err_pct), abs(f_diff.cross_check_err_pct)):.2f}%",
+        )
+    )
+
+    # 10. CPWG elliptic-integral synthesis + 2D field cross-check + JLCPCB ±0.02mm etch tolerance budget
+    w_cpwg = solve_target_width_mil(50.0, s7628, mode="SINGLE", topology="CPWG", spacing_mil=8.0)
+    f_cpwg = solve_2d_cross_section_impedance(
+        structure="CPWG", w_mil=w_cpwg, h_mil=s7628.h_mil, er=s7628.er, t_mil=s7628.t_mil, spacing_or_gap_mil=8.0, render_svg=False
+    )
+    etch_50 = analyze_etch_tolerance(w50_7628, s7628, mode="SINGLE", topology="MICROSTRIP")
+    checks.append(
+        SelfTestCheck(
+            check_id="ANA_10",
+            category="ANALYTICAL",
+            name="CPWG 椭圆积分与 2D 场解校验 + 嘉立创 ±0.02mm 蚀刻公差预算",
+            passed=(abs(f_cpwg.cross_check_err_pct) < 4.0) and etch_50.manufacturable and (1.5 <= etch_50.delta_z_pct <= 6.0) and (len(JLCPCB_STACKUPS) >= 16),
+            measured=f"CPWG={f_cpwg.z0_or_zdiff_ohm:.2f}Ω ({f_cpwg.cross_check_err_pct:+.2f}%), 蚀刻±0.02mm→±{etch_50.delta_z_pct:.2f}% ({len(JLCPCB_STACKUPS)}叠层)",
+            expected="CPWG 场解误差 < 4% 且 7628 50Ω 蚀刻漂移 < 10% 量产合格",
+            residual=f"±{etch_50.delta_z_ohm:.2f}Ω / 允许±{etch_50.allowable_width_tol_mm:.3f}mm",
         )
     )
     return checks

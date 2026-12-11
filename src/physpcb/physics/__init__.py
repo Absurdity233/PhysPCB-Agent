@@ -10,10 +10,14 @@ from physpcb.physics.crosstalk_si import (
     skin_depth_um,
 )
 from physpcb.physics.dfm_geom import DfmReport, analyze_dfm_geometry, ipc2221_min_clearance_mil
+from physpcb.physics.field_2d_em import Field2DImpedanceResult, solve_2d_cross_section_impedance
 from physpcb.physics.impedance import (
     JLCPCB_STACKUPS,
+    EtchToleranceReport,
     ImpedanceReport,
     analyze_controlled_impedance,
+    analyze_etch_tolerance,
+    cpwg_z0_ohm,
     diff_microstrip_zdiff_ohm,
     diff_stripline_zdiff_ohm,
     microstrip_z0_ohm,
@@ -49,12 +53,17 @@ __all__ = [
     "DfmReport",
     "analyze_dfm_geometry",
     "ipc2221_min_clearance_mil",
+    "Field2DImpedanceResult",
+    "solve_2d_cross_section_impedance",
     "HeightKeepoutZone",
     "Mech3DReport",
     "analyze_3d_mechanical_clearance",
     "JLCPCB_STACKUPS",
+    "EtchToleranceReport",
     "ImpedanceReport",
     "analyze_controlled_impedance",
+    "analyze_etch_tolerance",
+    "cpwg_z0_ohm",
     "diff_microstrip_zdiff_ohm",
     "diff_stripline_zdiff_ohm",
     "microstrip_z0_ohm",

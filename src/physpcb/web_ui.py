@@ -3,9 +3,10 @@
 Provides an out-of-the-box browser GUI for hardware engineers and contest judges
 who prefer interactive visual controls over typing CLI commands:
 - Browse/run built-in PhysPCB-Bench cases or any local `.eprj3` project folder
-- Configure engineering derating profiles, JLCPCB stackups, and live `--verify-cli`
-- Run 12/12 analytical + mutation self-proof (`physpcb selftest`) live
-- Interactive IPC-2152 current-capacity & JLCPCB microstrip/stripline impedance calculator
+- Configure engineering derating profiles, 16 JLCPCB stackups, and live `--verify-cli`
+- Run 18/18 analytical + 2D EM field cross-check + 8-fault mutation self-proof (`physpcb selftest`)
+- Run deep EM audit (PEEC PDN Bode Before/After overlay + Odd/Even-mode NEXT/FEXT crosstalk)
+- Interactive IPC-2152, JLCPCB microstrip/stripline/CPWG impedance, etch tolerance & 2D Laplace field solver
 - Inspect generated multi-view curtain HTML reports and verify sign-off certificates
 """
 
@@ -32,8 +33,13 @@ from physpcb.certificate import (
 )
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.models import ConstraintLock, PowerSpec
+from physpcb.parser import parse_epcb2
+from physpcb.physics.crosstalk_si import analyze_crosstalk_si
+from physpcb.physics.field_2d_em import solve_2d_cross_section_impedance
 from physpcb.physics.impedance import (
     JLCPCB_STACKUPS,
+    analyze_etch_tolerance,
+    cpwg_z0_ohm,
     diff_microstrip_zdiff_ohm,
     diff_stripline_zdiff_ohm,
     microstrip_z0_ohm,
@@ -41,6 +47,7 @@ from physpcb.physics.impedance import (
     stripline_z0_ohm,
 )
 from physpcb.physics.ir_drop import ipc_min_width_mil
+from physpcb.physics.pdn_peec import analyze_pdn_peec
 from physpcb.report import generate_html_report
 from physpcb.selftest import run_full_selftest
 
@@ -101,25 +108,34 @@ def dispatch_api(
         copper_oz = max(0.5, float(payload.get("copper_oz", 1.0)))
         stackup_code = str(payload.get("stackup_code", "JLC04161H-7628"))
         topology = str(payload.get("topology", "MICROSTRIP")).upper()
+        spacing_mil = max(3.0, float(payload.get("spacing_mil", 6.0)))
+        run_2d_field = bool(payload.get("run_2d_field", False))
         stackup = JLCPCB_STACKUPS.get(stackup_code, JLCPCB_STACKUPS["JLC04161H-7628"])
 
         w_ext = ipc_min_width_mil(current_a, temp_rise_c, copper_oz, external=True)
         w_int = ipc_min_width_mil(current_a, temp_rise_c, copper_oz, external=False)
-        w50 = solve_target_width_mil(50.0, stackup, mode="SINGLE", topology=topology)
-        w90 = solve_target_width_mil(90.0, stackup, mode="DIFF", topology=topology, spacing_mil=6.0)
-        w100 = solve_target_width_mil(100.0, stackup, mode="DIFF", topology=topology, spacing_mil=6.0)
-        if topology == "STRIPLINE":
+        w50 = solve_target_width_mil(50.0, stackup, mode="SINGLE", topology=topology, spacing_mil=spacing_mil)
+        diff_topo = "STRIPLINE" if topology == "STRIPLINE" else "MICROSTRIP"
+        w90 = solve_target_width_mil(90.0, stackup, mode="DIFF", topology=diff_topo, spacing_mil=spacing_mil)
+        w100 = solve_target_width_mil(100.0, stackup, mode="DIFF", topology=diff_topo, spacing_mil=spacing_mil)
+        if topology == "CPWG":
+            z50 = cpwg_z0_ohm(w50, spacing_mil, stackup.h_mil, stackup.er, stackup.t_mil)
+            z90 = diff_microstrip_zdiff_ohm(w90, spacing_mil, stackup.h_mil, stackup.er, stackup.t_mil)
+        elif topology == "STRIPLINE":
             z50 = stripline_z0_ohm(w50, stackup.b_mil, stackup.er, stackup.t_inner_mil)
-            z90 = diff_stripline_zdiff_ohm(w90, 6.0, stackup.b_mil, stackup.er, stackup.t_inner_mil)
+            z90 = diff_stripline_zdiff_ohm(w90, spacing_mil, stackup.b_mil, stackup.er, stackup.t_inner_mil)
         else:
             z50 = microstrip_z0_ohm(w50, stackup.h_mil, stackup.er, stackup.t_mil)
-            z90 = diff_microstrip_zdiff_ohm(w90, 6.0, stackup.h_mil, stackup.er, stackup.t_mil)
-        return HTTPStatus.OK, {
+            z90 = diff_microstrip_zdiff_ohm(w90, spacing_mil, stackup.h_mil, stackup.er, stackup.t_mil)
+
+        etch = analyze_etch_tolerance(w50, stackup, mode="SINGLE", topology=topology, spacing_or_gap_mil=spacing_mil)
+        out: Dict[str, Any] = {
             "ipc_external_width_mil": round(w_ext, 2),
             "ipc_external_width_mm": round(w_ext * 0.0254, 3),
             "ipc_internal_width_mil": round(w_int, 2),
             "ipc_internal_width_mm": round(w_int * 0.0254, 3),
             "stackup_code": stackup.code,
+            "stackup_desc": stackup.description,
             "topology": topology,
             "w50_mil": w50,
             "w50_mm": round(w50 * 0.0254, 3),
@@ -128,6 +144,80 @@ def dispatch_api(
             "w90_diff_mm": round(w90 * 0.0254, 3),
             "z90_check_ohm": z90,
             "w100_diff_mil": w100,
+            "etch_sensitivity_ohm_per_mm": etch.sensitivity_ohm_per_mm,
+            "etch_delta_z_pct": etch.delta_z_pct,
+            "etch_delta_z_ohm": etch.delta_z_ohm,
+            "etch_allowable_w_mm": etch.allowable_width_tol_mm,
+            "etch_manufacturable": etch.manufacturable,
+            "etch_summary": etch.summary,
+        }
+        if run_2d_field:
+            h_use = stackup.b_mil if topology == "STRIPLINE" else stackup.h_mil
+            t_use = stackup.t_inner_mil if topology == "STRIPLINE" else stackup.t_mil
+            f2d = solve_2d_cross_section_impedance(
+                structure=topology if topology in ("MICROSTRIP", "STRIPLINE", "CPWG") else "MICROSTRIP",
+                w_mil=w50,
+                h_mil=h_use,
+                er=stackup.er,
+                t_mil=t_use,
+                spacing_or_gap_mil=spacing_mil,
+                render_svg=True,
+            )
+            out["field_2d"] = {
+                "structure": f2d.structure,
+                "z_field_ohm": f2d.z0_or_zdiff_ohm,
+                "formula_ref_ohm": f2d.formula_ref_ohm,
+                "cross_check_err_pct": f2d.cross_check_err_pct,
+                "er_eff": f2d.er_eff,
+                "c_pf_per_m": f2d.c_pf_per_m,
+                "l_nh_per_m": f2d.l_nh_per_m,
+                "grid_shape": list(f2d.grid_shape),
+                "field_svg": f2d.field_svg,
+            }
+        return HTTPStatus.OK, out
+
+    if method == "POST" and path == "/api/em-audit":
+        proj_path = Path(str(payload.get("project_path", "")).strip())
+        if not proj_path.exists():
+            return HTTPStatus.BAD_REQUEST, {"error": f"工程目录不存在: {proj_path}"}
+        net_name = str(payload.get("net_name", "5V")).strip() or "5V"
+        stackup_code = str(payload.get("stackup_code", "JLC04161H-7628"))
+        load_a = max(0.5, float(payload.get("load_a", 2.0)))
+        proj = parse_epcb2(proj_path)
+        pdn = analyze_pdn_peec(proj, net_name=net_name, nominal_voltage_v=5.0, transient_current_a=load_a * 0.5)
+        xt = analyze_crosstalk_si(proj, stackup_code=stackup_code)
+        return HTTPStatus.OK, {
+            "pdn": {
+                "net_name": pdn.net_name,
+                "decap_count": len(pdn.decap_branches),
+                "plane_cap_pf": pdn.plane_cap_pf,
+                "target_z_mohm": round(pdn.target_z_ohm * 1000.0, 1),
+                "max_z_mohm": round(pdn.max_z_in_band_ohm * 1000.0, 1),
+                "max_z_freq_mhz": pdn.max_z_freq_mhz,
+                "remediated_max_z_mohm": round((pdn.remediated_max_z_ohm or 0.0) * 1000.0, 1),
+                "peak_reduction_db": pdn.peak_reduction_db,
+                "remediation_note": pdn.remediation_note,
+                "bode_svg": pdn.bode_svg,
+            },
+            "crosstalk": {
+                "stackup_code": xt.stackup_code,
+                "pairs_checked": xt.pairs_checked,
+                "worst_next_db": xt.worst_next_db,
+                "worst_next_pct": xt.worst_next_pct,
+                "skin_depth_100mhz_um": xt.skin_depth_100mhz_um,
+                "loss_1ghz_db_per_inch": xt.loss_1ghz_db_per_inch,
+                "top_pairs": [
+                    {
+                        "pair": f"{p.net_a} ↔ {p.net_b}",
+                        "layer": f"L{p.layer_id}",
+                        "len_mil": p.coupled_len_mil,
+                        "gap_mil": p.edge_gap_mil,
+                        "next_db": p.next_db,
+                        "fext_db": p.fext_db,
+                    }
+                    for p in xt.pairs[:6]
+                ],
+            },
         }
 
     if method == "POST" and path == "/api/heal":
@@ -296,26 +386,31 @@ WORKBENCH_HTML = """<!DOCTYPE html>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btnHeal" onclick="runHeal()">开始多物理场自愈并生成签核证书</button>
-        <button class="btn sec" id="btnSelf" onclick="runSelftest()">运行 12/12 解析解与变异自证</button>
+        <button class="btn sec" id="btnEm" onclick="runEmAudit()">⚡ 频域 PDN &amp; 串扰深度体检</button>
+        <button class="btn sec" id="btnSelf" onclick="runSelftest()">运行 18/18 解析解 + 2D场解 + 变异自证</button>
       </div>
       <div id="healOut"></div>
+      <div id="emOut" style="margin-top:14px;"></div>
     </div>
 
     <div class="card">
-      <h2>二、 实时物理场 &amp; 嘉立创叠层阻抗速算器</h2>
+      <h2>二、 物理场速算、蚀刻公差 &amp; 2D 截面静电场交叉验证（16 套嘉立创叠层）</h2>
       <div class="row2">
-        <div><label>电流 I (A)</label><input id="cAmp" type="number" step="0.5" value="4.0" oninput="runCalc()" /></div>
-        <div><label>允许温升 ΔT (°C)</label><input id="cDt" type="number" step="5" value="25" oninput="runCalc()" /></div>
+        <div><label>电流 I (A)</label><input id="cAmp" type="number" step="0.5" value="4.0" oninput="runCalc(false)" /></div>
+        <div><label>允许温升 ΔT (°C)</label><input id="cDt" type="number" step="5" value="25" oninput="runCalc(false)" /></div>
       </div>
       <div class="row2">
-        <div><label>铜厚 (oz)</label><select id="cOz" onchange="runCalc()"><option value="1.0">1.0 oz (35μm)</option><option value="2.0">2.0 oz (70μm)</option></select></div>
-        <div><label>传输线拓扑</label><select id="cTopo" onchange="runCalc()"><option value="MICROSTRIP">外层微带线 (Hammerstad-Jensen)</option><option value="STRIPLINE">内层带状线 (IPC-2141)</option></select></div>
+        <div><label>铜厚 (oz)</label><select id="cOz" onchange="runCalc(false)"><option value="1.0">1.0 oz (35μm)</option><option value="2.0">2.0 oz (70μm)</option></select></div>
+        <div><label>传输线拓扑</label><select id="cTopo" onchange="runCalc(false)"><option value="MICROSTRIP">外层微带线 (Hammerstad-Jensen)</option><option value="STRIPLINE">内层带状线 (IPC-2141)</option><option value="CPWG">共面波导 CPWG (椭圆积分)</option></select></div>
       </div>
-      <label>嘉立创板厂叠层</label>
-      <select id="cStack" onchange="runCalc()"></select>
+      <label>嘉立创板厂标准叠层（16 套）</label>
+      <select id="cStack" onchange="runCalc(false)"></select>
       <div id="calcOut" class="kpi-row"></div>
-      <h2 style="margin-top:18px;">三、 12/12 解析解 + 变异自证结果</h2>
-      <div id="selfOut" style="font-size:12px;color:#94a3b8;">点击左侧「运行 12/12 解析解与变异自证」按钮即可 3 秒实测。</div>
+      <div id="etchOut" style="font-size:12px;color:#cbd5e1;background:#020617;border:1px solid #1e293b;border-radius:8px;padding:8px 10px;margin-bottom:8px;"></div>
+      <button class="btn sec" id="btn2d" style="margin-top:4px;width:100%;" onclick="runCalc(true)">🧲 运行第一性原理 2D 截面拉普拉斯静电场交叉验证</button>
+      <div id="field2dOut" style="margin-top:10px;"></div>
+      <h2 style="margin-top:18px;">三、 18/18 解析解 + 2D 场解 + 变异自证结果</h2>
+      <div id="selfOut" style="font-size:12px;color:#94a3b8;">点击左侧「运行 18/18 解析解 + 2D场解 + 变异自证」按钮即可 4 秒实测。</div>
     </div>
   </div>
 
@@ -341,7 +436,7 @@ async function init() {
   document.getElementById('stackupSel').innerHTML = stackHtml;
   document.getElementById('cStack').innerHTML = stackHtml;
   if (CASES.length) onSelectCase();
-  runCalc();
+  runCalc(false);
 }
 function onSelectCase() {
   const c = CASES[Number(document.getElementById('caseSelect').value)];
@@ -352,28 +447,58 @@ function onSelectCase() {
   document.getElementById('stackupSel').value = c.stackup_code;
   document.getElementById('chkProbe').checked = !!c.demonstrate_rollback_probe;
 }
-async function runCalc() {
+async function runCalc(run2d) {
   const body = {
     current_a: Number(document.getElementById('cAmp').value),
     temp_rise_c: Number(document.getElementById('cDt').value),
     copper_oz: Number(document.getElementById('cOz').value),
     stackup_code: document.getElementById('cStack').value || 'JLC04161H-7628',
     topology: document.getElementById('cTopo').value,
+    run_2d_field: !!run2d,
   };
+  const btn = document.getElementById('btn2d');
+  if (run2d) { btn.disabled = true; btn.textContent = '正在求解 2D 拉普拉斯静电场矩阵...'; }
   const r = await fetch('/api/calc', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   const d = await r.json();
+  if (run2d) { btn.disabled = false; btn.textContent = '🧲 运行第一性原理 2D 截面拉普拉斯静电场交叉验证'; }
   document.getElementById('calcOut').innerHTML =
     `<div class="kpi"><div class="k">外层 IPC-2152 最小宽</div><div class="v">${d.ipc_external_width_mil} mil<br><span style="font-size:11px;color:#94a3b8;">(${d.ipc_external_width_mm} mm)</span></div></div>` +
     `<div class="kpi"><div class="k">内层 IPC-2152 最小宽</div><div class="v">${d.ipc_internal_width_mil} mil<br><span style="font-size:11px;color:#94a3b8;">(${d.ipc_internal_width_mm} mm)</span></div></div>` +
     `<div class="kpi"><div class="k">50Ω 单端目标线宽</div><div class="v">${d.w50_mil} mil<br><span style="font-size:11px;color:#94a3b8;">校验 ${d.z50_check_ohm} Ω</span></div></div>` +
     `<div class="kpi"><div class="k">90Ω 差分线宽(S=6mil)</div><div class="v">${d.w90_diff_mil} mil<br><span style="font-size:11px;color:#94a3b8;">校验 ${d.z90_check_ohm} Ω</span></div></div>`;
+  document.getElementById('etchOut').innerHTML = `<strong style="color:#7dd3fc;">板厂蚀刻公差预算：</strong>${d.etch_summary}`;
+  if (d.field_2d && d.field_2d.field_svg) {
+    document.getElementById('field2dOut').innerHTML =
+      `<div style="font-size:12px;color:#6ee7b7;margin-bottom:6px;">2D FVM 场解 = <strong>${d.field_2d.z_field_ohm} Ω</strong>（误差 ${d.field_2d.cross_check_err_pct}%，网格 ${d.field_2d.grid_shape.join('×')}，C=${d.field_2d.c_pf_per_m} pF/m，L=${d.field_2d.l_nh_per_m} nH/m）</div>` +
+      d.field_2d.field_svg;
+  }
+}
+async function runEmAudit() {
+  const btn = document.getElementById('btnEm');
+  btn.disabled = true; btn.textContent = '频域 PDN & 串扰求解中...';
+  const body = {
+    project_path: document.getElementById('projPath').value,
+    net_name: document.getElementById('netName').value,
+    load_a: Number(document.getElementById('loadA').value),
+    stackup_code: document.getElementById('stackupSel').value,
+  };
+  const r = await fetch('/api/em-audit', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  const d = await r.json();
+  btn.disabled = false; btn.textContent = '⚡ 频域 PDN & 串扰深度体检';
+  if (d.error) { document.getElementById('emOut').innerHTML = `<div class="rb">${d.error}</div>`; return; }
+  const xtRows = (d.crosstalk.top_pairs || []).map(p => `<tr><td>${p.pair}</td><td>${p.layer}</td><td>${p.len_mil}mil</td><td>${p.gap_mil}mil</td><td class="${p.next_db>-24?'rb':'ok'}">${p.next_db} dB</td><td>${p.fext_db} dB</td></tr>`).join('');
+  document.getElementById('emOut').innerHTML = `
+    <h2 style="margin-top:10px;">⚡ PEEC 频域 PDN 阻抗谱 &amp; 奇偶模平行串扰体检</h2>
+    <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px;">${d.pdn.remediation_note} ｜ 100MHz 趋肤深度 <strong>${d.crosstalk.skin_depth_100mhz_um} μm</strong> ｜ 1GHz 插损 <strong>${d.crosstalk.loss_1ghz_db_per_inch} dB/in</strong></div>
+    ${d.pdn.bode_svg}
+    <table><thead><tr><th>平行耦合对</th><th>层</th><th>并行长</th><th>边间距</th><th>NEXT</th><th>FEXT</th></tr></thead><tbody>${xtRows || '<tr><td colspan="6">未检出超标平行串扰</td></tr>'}</tbody></table>`;
 }
 async function runSelftest() {
   const btn = document.getElementById('btnSelf');
-  btn.disabled = true; btn.textContent = '自检执行中...';
+  btn.disabled = true; btn.textContent = '18 项自检执行中...';
   const r = await fetch('/api/selftest', { method:'POST' });
   const d = await r.json();
-  btn.disabled = false; btn.textContent = '运行 12/12 解析解与变异自证';
+  btn.disabled = false; btn.textContent = '运行 18/18 解析解 + 2D场解 + 变异自证';
   const rows = d.checks.map(c => `<tr><td><code>${c.check_id}</code></td><td>${c.name}</td><td class="${c.passed?'ok':'rb'}">${c.passed?'PASS':'FAIL'} (${c.residual})</td></tr>`).join('');
   document.getElementById('selfOut').innerHTML = `<div class="ok">总计：${d.passed} / ${d.total} 全部通过</div><table><thead><tr><th>ID</th><th>项</th><th>结论</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
