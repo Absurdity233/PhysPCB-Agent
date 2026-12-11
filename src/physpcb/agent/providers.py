@@ -147,20 +147,34 @@ class UnifiedLLMClient:
 
         with httpx.Client(timeout=self.timeout) as client:
             if self.spec.protocol == "anthropic":
-                resp = client.post(
-                    f"{self.spec.base_url}/messages",
-                    headers={
-                        "x-api-key": api_key,
-                        "anthropic-version": "2023-06-01",
-                        "content-type": "application/json",
-                    },
-                    json={
-                        "model": self.spec.model,
-                        "max_tokens": 1024,
-                        "system": system_prompt,
-                        "messages": [{"role": "user", "content": user_prompt}],
-                    },
-                )
+                resp = None
+                for net_attempt in range(5):
+                    try:
+                        resp = client.post(
+                            f"{self.spec.base_url}/messages",
+                            headers={
+                                "x-api-key": api_key,
+                                "anthropic-version": "2023-06-01",
+                                "content-type": "application/json",
+                            },
+                            json={
+                                "model": self.spec.model,
+                                "max_tokens": 2048,
+                                "system": system_prompt,
+                                "messages": [{"role": "user", "content": user_prompt}],
+                            },
+                        )
+                    except httpx.TransportError:
+                        if net_attempt < 4:
+                            time.sleep(2.0 * (net_attempt + 1))
+                            continue
+                        raise
+                    sc = getattr(resp, "status_code", 200)
+                    if sc in (429, 500, 502, 503, 504) and net_attempt < 4:
+                        time.sleep(8.0 * (net_attempt + 1) if sc == 429 else 2.0 * (net_attempt + 1))
+                        continue
+                    break
+                assert resp is not None
                 resp.raise_for_status()
                 data = resp.json()
                 return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
