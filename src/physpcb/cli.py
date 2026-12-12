@@ -19,6 +19,7 @@ from physpcb.lceda_bridge import LcedaBridge
 from physpcb.mcp_server import serve_stdio
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.parser import parse_epcb2
+from physpcb.project_config import ProjectConfig, load_project_config
 from physpcb.report import generate_html_report
 from physpcb.schematic import infer_power_loads_from_project
 from physpcb.selftest import run_full_selftest
@@ -66,6 +67,16 @@ def install_skill_to_target(
     }
 
 
+def _read_project_config(parser: argparse.ArgumentParser, args: argparse.Namespace) -> ProjectConfig | None:
+    try:
+        config = load_project_config(args.path, args.config)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if config is None and not args.net:
+        parser.error(f"{args.cmd} requires --config or --net")
+    return config
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="physpcb", description="PhysPCB-Agent (铜场智修) CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -74,10 +85,13 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_ins = sub.add_parser("inspect", help="Inspect a .eprj3 folder or .epcb2 file (incl. .esch2 load inference)")
     p_ins.add_argument("path")
+    p_ins.add_argument("--pcb-uuid", help="Select a PCB in a multi-board project")
+    p_ins.add_argument("--net", help="List the selectable pads on this net")
 
     p_ana = sub.add_parser("analyze", help="Run 9-engine physics, EM, impedance & DFM analysis")
     p_ana.add_argument("path")
-    p_ana.add_argument("--net", required=True, help="Target power net name (e.g. VCC, +5V, VBUS_PWR)")
+    p_ana.add_argument("--config", help="Use the shared JSON project configuration")
+    p_ana.add_argument("--net", help="Target power net name when no project configuration is provided")
     p_ana.add_argument("--load-a", type=float, default=2.0, help="Total load current in Amps")
     p_ana.add_argument("--voltage", type=float, default=5.0, help="Nominal voltage in Volts")
     p_ana.add_argument("--stackup", default="JLC04161H-7628", help="JLCPCB stackup code")
@@ -87,7 +101,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_heal = sub.add_parser("heal", help="Run closed-loop transactional PCB physical healing")
     p_heal.add_argument("path")
     p_heal.add_argument("--out", required=True, help="Output directory for sandbox .eprj3 and HTML report")
-    p_heal.add_argument("--net", required=True)
+    p_heal.add_argument("--config", help="Use the shared JSON project configuration")
+    p_heal.add_argument("--net", help="Target power net name when no project configuration is provided")
     p_heal.add_argument("--load-a", type=float, default=3.0)
     p_heal.add_argument("--voltage", type=float, default=5.0)
     p_heal.add_argument("--stackup", default="JLC04161H-7628")
@@ -116,6 +131,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Include deterministic baseline reference (use --no-include-baseline to disable)",
     )
     p_eval.add_argument("--verify-cli", action="store_true", help="Run live JLCEDA Pro CLI verification on every case")
+    p_eval.add_argument("--baseline-only", action="store_true", help="Run only the deterministic baseline")
+    p_eval.add_argument("--strict", action="store_true", help="Require all selected runs and cases to pass in this invocation")
 
     sub.add_parser("mcp", help="Start stdio JSON-RPC 2.0 MCP server")
 
@@ -148,12 +165,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "inspect":
-        proj = parse_epcb2(args.path)
+        proj = parse_epcb2(args.path, pcb_uuid=args.pcb_uuid)
         sch = infer_power_loads_from_project(proj)
         print(
             json.dumps(
                 {
                     "epcb2_path": proj.epcb2_path,
+                    "pcb_uuid": proj.pcb_doc_uuid,
+                    **({"power_pads": [asdict(pad) for pad in proj.all_pads() if pad.net_name == args.net]} if args.net else {}),
                     "rule_template": proj.rule_template,
                     "copper_oz": proj.copper_oz,
                     "board_thickness_mm": proj.board_thickness_mm,
@@ -174,20 +193,24 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "analyze":
-        proj = parse_epcb2(args.path)
-        spec = PowerSpec(
+        config = _read_project_config(parser, args)
+        proj = parse_epcb2(args.path, pcb_uuid=config.pcb_uuid if config else None)
+        spec = config.power_spec if config else PowerSpec(
             net_name=args.net,
             nominal_voltage_v=args.voltage,
             max_drop_mv=args.max_drop_mv,
             max_temp_rise_c=args.max_temp_c,
             loads=[{"current_a": args.load_a}],
         )
-        snap = analyze_project(proj, spec, stackup_code=args.stackup, include_schematic=True)
+        options = config.runtime_options if config else {"stackup_code": args.stackup}
+        snap = analyze_project(proj, spec, lock=config.lock if config else None, include_schematic=True, **options)
         print(
             json.dumps(
                 {
                     "metrics": snap.summary_metrics(),
+                    "pcb_uuid": proj.pcb_doc_uuid,
                     "power_connectivity_verified": snap.ir_drop.connectivity_verified,
+                    "power_endpoints": [asdict(endpoint) for endpoint in snap.ir_drop.endpoints],
                     "impedance": [asdict(i) for i in snap.impedance.items],
                     "findings": [asdict(f) for f in snap.all_findings],
                 },
@@ -198,8 +221,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "heal":
+        config = _read_project_config(parser, args)
         prof = ENGINEERING_PROFILES[args.profile]
-        spec = PowerSpec(
+        spec = config.power_spec if config else PowerSpec(
             net_name=args.net,
             nominal_voltage_v=args.voltage,
             max_drop_mv=prof.max_drop_mv,
@@ -207,16 +231,23 @@ def main(argv: Optional[List[str]] = None) -> int:
             loads=[{"current_a": args.load_a}],
         )
         client = UnifiedLLMClient(args.provider, model=args.model) if args.provider else None
+        options = config.runtime_options if config else {
+            "stackup_code": args.stackup,
+            "min_clearance_mil": prof.min_clearance_mil,
+            "min_edge_clearance_mil": prof.min_edge_clearance_mil,
+            "impedance_tolerance_pct": prof.impedance_tolerance_pct,
+        }
         out_dir = Path(args.out)
         res = run_healing_loop(
             args.path,
             out_dir / "healed_project",
             spec,
-            lock=ConstraintLock(),
+            lock=config.lock if config else ConstraintLock(),
             llm_client=client,
-            stackup_code=args.stackup,
+            expected_pcb_uuid=config.pcb_uuid if config else None,
             verify_with_cli_drc=args.verify_cli,
             demonstrate_rollback_probe=args.probe_rollback,
+            **options,
         )
         rep = generate_html_report(res, out_dir / "phys-report.html")
         cert = write_signoff_certificate(res, out_dir / "signoff-certificate.json", profile_name=args.profile)
@@ -230,6 +261,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "before": res.before.summary_metrics(),
                     "after": res.after.summary_metrics(),
                     "power_connectivity_verified": res.after.ir_drop.connectivity_verified,
+                    "power_endpoints": [asdict(endpoint) for endpoint in res.after.ir_drop.endpoints],
+                    "power_findings": [asdict(finding) for finding in res.after.ir_drop.findings],
+                    "effective_limits": res.effective_limits,
                     "pcb_uuid": res.pcb_uuid,
                     "epcb2_path": res.epcb2_path,
                     "cli_verification": summarize_cli_verification(res),
@@ -256,7 +290,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0 if res["valid"] else 1
 
     if args.cmd == "eval":
-        prov_list = [p.strip() for p in args.providers.split(",") if p.strip()] if args.providers else None
+        if args.baseline_only and (args.providers is not None or not args.include_baseline):
+            p_eval.error("--baseline-only cannot be combined with --providers or --no-include-baseline")
+        prov_list = [p.strip() for p in args.providers.split(",") if p.strip()] if args.providers is not None else None
+        if args.providers is not None and not prov_list:
+            p_eval.error("--providers requires at least one provider key")
+        if args.baseline_only:
+            prov_list = []
         summary = run_benchmark_matrix(
             cases_dir=args.cases,
             runs_dir=args.runs,
@@ -264,8 +304,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             providers=prov_list,
             include_baseline=args.include_baseline,
             verify_cli=args.verify_cli,
+            merge_history=not (args.strict or args.baseline_only or args.verify_cli),
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
+        if args.strict or args.verify_cli:
+            required_runs = summary
+            if not args.strict and prov_list is None:
+                required_runs = [run for run in summary if run["status"] != "SKIPPED_NO_KEY"]
+            if not required_runs or any(run["status"] != "PASSED" for run in required_runs):
+                return 1
         return 0
 
     if args.cmd == "mcp":

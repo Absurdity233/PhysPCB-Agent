@@ -38,6 +38,7 @@ class InferredLoadEntry:
     confidence: str  # "HIGH" | "MEDIUM" | "LOW"
     derivation: str
     xy: Optional[Tuple[float, float]] = None
+    pad_id: str = ""
 
 
 @dataclass
@@ -179,12 +180,17 @@ def infer_power_loads_from_project(
 
     power_re = re.compile(r"^(vcc|vdd|vbus|vbat|vin|pvdd|\+?3v3|\+?5v|\+?12v|\+?24v)", re.IGNORECASE)
 
-    for comp in project.components.values():
-        pwr_pads = [p for p in comp.pads if power_re.search(p.net_name or "")]
+    for _, comp in sorted(project.components.items()):
+        pwr_pads = sorted((p for p in comp.pads if power_re.search(p.net_name or "")), key=lambda p: p.pad_id)
         if not pwr_pads:
             continue
-        pnet = pwr_pads[0].net_name
-        pxy = (pwr_pads[0].x, pwr_pads[0].y)
+        if len(pwr_pads) > 1:
+            choices = "、".join(f"{pad.num} ({pad.net_name})" for pad in pwr_pads)
+            mismatches.append(f"请确认 {comp.designator} 的供电焊盘及负载电流，候选为 {choices}")
+            continue
+        pad = pwr_pads[0]
+        pnet = pad.net_name
+        pxy = (pad.x, pad.y)
         text_sig = f"{comp.device_name} {comp.value} {comp.designator}"
 
         matched = False
@@ -197,6 +203,7 @@ def infer_power_loads_from_project(
                     confidence="MEDIUM",
                     derivation=f"Device rule [{comp.device_name or comp.value}]: {desc}",
                     xy=pxy,
+                    pad_id=pad.pad_id,
                 )
                 inferred.append(entry)
                 by_net.setdefault(pnet, []).append(entry)
@@ -216,6 +223,7 @@ def infer_power_loads_from_project(
                         confidence="MEDIUM",
                         derivation=f"Ohm's law I = V/R = {nominal_voltage_v}V / {comp.value} ({ohms:.1f}Ω) = {est_i}A",
                         xy=pxy,
+                        pad_id=pad.pad_id,
                     )
                     inferred.append(entry)
                     by_net.setdefault(pnet, []).append(entry)
@@ -229,7 +237,7 @@ def infer_power_loads_from_project(
                 loads=[
                     {
                         "designator": e.designator,
-                        "xy": e.xy,
+                        "pad_id": e.pad_id,
                         "current_a": e.current_a,
                         "confidence": e.confidence,
                         "reason": e.derivation,

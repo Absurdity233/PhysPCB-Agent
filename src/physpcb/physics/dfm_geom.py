@@ -260,7 +260,7 @@ def analyze_dfm_geometry(
                     code="SILKSCREEN_ON_PAD",
                     title=f"丝印 '{silk.text}' 压覆焊盘 {pad.designator}.{pad.num}",
                     net_name=pad.net_name,
-                    target_ids=[silk.item_id],
+                    target_ids=[silk.item_id, pad.pad_id],
                     location_mil=(silk.x, silk.y),
                     measured_value=round(sbox.intersection(pp).area, 2),
                     limit_value=0.0,

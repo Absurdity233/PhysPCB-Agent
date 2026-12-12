@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from physpcb.agent.runtime import HealingRunResult
+from physpcb.certificate import summarize_delivery_verification
 from physpcb.diff_visual import build_onion_skin_diff
 from physpcb.parser import parse_epcb2
 from physpcb.physics.crosstalk_si import CrosstalkSiReport, analyze_crosstalk_si
@@ -32,12 +33,13 @@ def _build_impedance_section(result: HealingRunResult) -> str:
     if not b_items and not a_items:
         return ""
     rows: List[str] = []
+    tolerance_pct = getattr(result, "effective_limits", {}).get("impedance_tolerance_pct", 10.0)
     for net in sorted(set(b_items) | set(a_items)):
         bi = b_items.get(net)
         ai = a_items.get(net)
         ref = ai or bi
         assert ref is not None
-        ok_cls = "ok-num" if abs(ref.error_pct) <= 10.0 else "warn-num"
+        ok_cls = "ok-num" if abs(ref.error_pct) <= tolerance_pct else "warn-num"
         st_obj = JLCPCB_STACKUPS.get(ref.stackup_code, JLCPCB_STACKUPS["JLC04161H-7628"])
         et = analyze_etch_tolerance(
             ref.current_width_mil,
@@ -107,7 +109,7 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
     output_pcb = Path(result.epcb2_path or result.sandbox_dir)
     if (pdn is None or xtalk is None or result.after.pour_fdm is not None) and output_pcb.exists():
         try:
-            proj = parse_epcb2(output_pcb)
+            proj = parse_epcb2(output_pcb, pcb_uuid=result.pcb_uuid or None)
             if pdn is None and result.after.ir_drop.net_name:
                 pdn = analyze_pdn_peec(
                     proj,
@@ -117,13 +119,15 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
                 )
             if xtalk is None:
                 xtalk = analyze_crosstalk_si(proj, stackup_code=result.after.impedance.stackup_code)
-            if result.after.pour_fdm is not None:
+            if result.after.pour_fdm is not None and result.after.pour_fdm.verified:
                 pf = result.after.pour_fdm
                 tr_res = solve_pour_transient_thermal(
                     proj,
                     net_name=pf.net_name,
-                    source_xy=(150.0, 860.0),
-                    loads=[{"xy": pf.hotspot_xy_mil, "current_a": max(result.after.ir_drop.total_load_a, 5.0)}],
+                    endpoints=pf.endpoints,
+                    layer_id=pf.layer_id,
+                    copper_oz=pf.copper_oz,
+                    target_grid_cells=1600,
                     pulse_duration_ms=200.0,
                     n_steps=16,
                 )
@@ -249,19 +253,22 @@ def _build_cli_drc_section(result: HealingRunResult) -> str:
 
 def _build_schematic_loads_section(result: HealingRunResult) -> str:
     sch = result.before.schematic_info
-    if not sch or not sch.inferred_loads:
+    if not sch or not (sch.inferred_loads or sch.sch_pcb_mismatch_warnings):
         return ""
     rows = [
         f"<tr><td>{html.escape(x.designator)}</td><td>{html.escape(x.net_name)}</td>"
         f"<td>{x.current_a:.3f} A</td><td>{html.escape(x.confidence)}</td><td>{html.escape(x.derivation)}</td></tr>"
         for x in sch.inferred_loads[:12]
     ]
+    warnings = "".join(f"<li>{html.escape(warning)}</li>" for warning in sch.sch_pcb_mismatch_warnings)
+    warning_list = f"<ul>{warnings}</ul>" if warnings else ""
     return f"""
   <h2>原理图（.esch2）与器件元信息负载推导审计</h2>
   <div class="sub">扫描原理图文件：{len(sch.esch2_files)} 个 ｜ 识别器件：{len(sch.components)} 个</div>
+  {warning_list}
   <table>
     <thead><tr><th>位号</th><th>电源网络</th><th>推导电流</th><th>置信度</th><th>物理推导依据</th></tr></thead>
-    <tbody>{''.join(rows)}</tbody>
+    <tbody>{''.join(rows) or '<tr><td colspan="5">没有可列出的负载建议</td></tr>'}</tbody>
   </table>
 """
 
@@ -348,6 +355,18 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   </div>
 """
 
+    pour_verification = ""
+    if result.after.pour_fdm is not None:
+        final_pour = result.after.pour_fdm
+        if final_pour.findings:
+            issues = "".join(f"<li>{html.escape(finding.title)}</li>" for finding in final_pour.findings)
+            status = "超出阈值" if final_pour.verified else "未验证"
+            pour_verification = f"""
+  <h2>交付文件覆铜电热检查</h2>
+  <p class="sub">{status}</p>
+  <ul>{issues}</ul>
+"""
+
     onion_panel = ""
     if result.source_project_dir and Path(result.source_project_dir).exists() and Path(result.sandbox_dir).exists():
         try:
@@ -356,7 +375,10 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
             if result.epcb2_path:
                 after_path = Path(result.epcb2_path)
                 before_path /= after_path.relative_to(result.sandbox_dir)
-            od = build_onion_skin_diff(before_path, after_path)
+            od = build_onion_skin_diff(
+                parse_epcb2(before_path, pcb_uuid=result.pcb_uuid or None),
+                parse_epcb2(after_path, pcb_uuid=result.pcb_uuid or None),
+            )
             tab_buttons += '<button class="tab-btn" id="btnOnion" onclick="switchView(\'onion\')">🔬 洋葱皮微创差异与局部放大</button>'
             onion_panel = f"""
   <div id="viewOnion" style="display:none;">
@@ -385,12 +407,23 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   </div>
 """
 
-    if result.cli_drc_verified:
-        cli_drc_label = "已通过"
-    elif cb or ca:
-        cli_drc_label = "未通过复验"
-    else:
-        cli_drc_label = "未执行"
+    official_drc, file_integrity = summarize_delivery_verification(result)
+    repair_label = {
+        "HEALED": "已达标",
+        "PARTIAL": "未达标或待验证",
+        "REJECTED_INFEASIBLE": "无解并拒绝修改",
+    }.get(getattr(result, "physical_status", "") or result.status, "未记录")
+    cli_drc_label = {
+        "passed": "已通过",
+        "failed": "检查未通过",
+        "unverified": "未验证",
+        "not_requested": "未请求",
+    }[official_drc["status"]]
+    file_integrity_label = {
+        "matched": "哈希已匹配",
+        "mismatch": "哈希不匹配",
+        "unverified": "未验证",
+    }[file_integrity["status"]]
 
     doc = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -443,12 +476,14 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   <div class="sub">状态：<strong>{html.escape(result.status)}</strong> ｜ 决策来源：{html.escape(result.decision_source)} ｜ 耗时：{result.elapsed_s}s ｜ 话题：#嘉立创EDA AI生态热身赛</div>
 
   <div class="kpi-grid">
+    <div class="kpi"><div class="lbl">修复达标</div><div class="val">{repair_label}</div><div class="delta">本地物理检查</div></div>
+    <div class="kpi"><div class="lbl">官方 DRC</div><div class="val">{cli_drc_label}</div><div class="delta">保存并重新打开后的验证</div></div>
+    <div class="kpi"><div class="lbl">文件完整性</div><div class="val">{file_integrity_label}</div><div class="delta">磁盘上的 PCB 与本次记录的 SHA-256 对比</div></div>
     <div class="kpi"><div class="lbl">最大直流压降 (IR-Drop)</div><div class="val">{drop_before} → {drop_after}</div><div class="delta">{drop_delta}</div></div>
     <div class="kpi"><div class="lbl">峰值估算温升 (IPC-2152)</div><div class="val">{temp_before} → {temp_after}</div><div class="delta">{temp_delta}</div></div>
     <div class="kpi"><div class="lbl">受控阻抗最大偏差</div><div class="val">{bm['impedance_max_err_pct']:.1f}% → {am['impedance_max_err_pct']:.1f}%</div><div class="delta">违例: {int(bm['impedance_violations'])} → {int(am['impedance_violations'])}</div></div>
     <div class="kpi"><div class="lbl">嘉立创工艺 DFM 违例</div><div class="val">{int(bm['dfm_violations'])} → {int(am['dfm_violations'])}</div><div class="delta">异网碰撞: {int(am['clearance_violations'])}</div></div>
     <div class="kpi"><div class="lbl">机械约束锁最大位移</div><div class="val">{result.lock_displacement_mm:.4f} mm</div><div class="delta">要求严格 = 0.00 mm</div></div>
-    <div class="kpi"><div class="lbl">官方 CLI DRC 状态</div><div class="val">{cli_drc_label}</div><div class="delta">Append-Only V3 事务闭环</div></div>
   </div>
 
   <h2>多物理场与官方实拍卷帘对比</h2>
@@ -466,6 +501,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
     </div>
   </div>
   {pour_panel}
+  {pour_verification}
   {onion_panel}
   {cli_render_panel}
 

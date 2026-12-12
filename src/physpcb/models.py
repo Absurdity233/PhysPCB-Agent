@@ -235,11 +235,29 @@ class PowerSpec:
     net_name: str
     source_designator: Optional[str] = None
     source_xy: Optional[Tuple[float, float]] = None
-    loads: List[Dict[str, Any]] = field(default_factory=list)  # [{designator/xy, current_a, confidence, reason}]
+    # Each load identifies a pad (pad_id or designator and pin) or a copper
+    # coordinate (xy and optional layer_id), and specifies current_a.
+    loads: List[Dict[str, Any]] = field(default_factory=list)
     max_drop_mv: float = 50.0
     max_temp_rise_c: float = 25.0
     nominal_voltage_v: float = 5.0
     copper_oz: Optional[float] = None
+    source_pin: Optional[str] = None
+    source_pad_id: Optional[str] = None
+    source_layer_id: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class PowerEndpoint:
+    """A terminal resolved to physical copper on the selected PCB."""
+
+    role: Literal["source", "load"]
+    label: str
+    xy_mil: Tuple[float, float]
+    layer_id: int
+    current_a: float
+    pad_id: str = ""
+    heat_w: float = 0.0
 
 
 @dataclass

@@ -18,6 +18,7 @@ import threading
 import time
 import webbrowser
 import zipfile
+from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,6 +31,7 @@ from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
 from physpcb.agent.runtime import run_healing_loop
 from physpcb.certificate import (
     ENGINEERING_PROFILES,
+    summarize_delivery_verification,
     verify_signoff_certificate,
     write_signoff_certificate,
 )
@@ -50,6 +52,7 @@ from physpcb.physics.impedance import (
 )
 from physpcb.physics.ir_drop import ipc_min_width_mil
 from physpcb.physics.pdn_peec import analyze_pdn_peec
+from physpcb.project_config import load_project_config
 from physpcb.report import generate_html_report
 from physpcb.selftest import run_full_selftest
 
@@ -190,14 +193,29 @@ def dispatch_api(
         return HTTPStatus.OK, out
 
     if method == "POST" and path == "/api/em-audit":
-        proj_path = Path(str(payload.get("project_path", "")).strip())
-        if not proj_path.exists():
+        project_path = str(payload.get("project_path", "")).strip()
+        proj_path = Path(project_path)
+        if not project_path or not proj_path.exists():
             return HTTPStatus.BAD_REQUEST, {"error": f"工程目录不存在: {proj_path}"}
-        net_name = str(payload.get("net_name", "5V")).strip() or "5V"
-        stackup_code = str(payload.get("stackup_code", "JLC04161H-7628"))
-        load_a = max(0.5, float(payload.get("load_a", 2.0)))
-        proj = parse_epcb2(proj_path)
-        pdn = analyze_pdn_peec(proj, net_name=net_name, nominal_voltage_v=5.0, transient_current_a=load_a * 0.5)
+        try:
+            config = load_project_config(proj_path, payload.get("config_path"))
+            proj = parse_epcb2(proj_path, pcb_uuid=config.pcb_uuid if config else None)
+            if config:
+                spec = config.power_spec
+                net_name = spec.net_name
+                stackup_code = config.stackup_code
+                nominal_voltage = spec.nominal_voltage_v
+                load_a = sum(load["current_a"] for load in spec.loads)
+            else:
+                net_name = str(payload.get("net_name", "5V")).strip() or "5V"
+                stackup_code = str(payload.get("stackup_code", "JLC04161H-7628"))
+                nominal_voltage = 5.0
+                load_a = float(payload.get("load_a", 2.0))
+        except (OSError, TypeError, ValueError) as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
+        pdn = analyze_pdn_peec(
+            proj, net_name=net_name, nominal_voltage_v=nominal_voltage, transient_current_a=max(load_a, 0.5) * 0.5,
+        )
         xt = analyze_crosstalk_si(proj, stackup_code=stackup_code)
         return HTTPStatus.OK, {
             "pdn": {
@@ -234,86 +252,89 @@ def dispatch_api(
         }
 
     if method == "POST" and path == "/api/heal":
-        proj_path = Path(str(payload.get("project_path", "")).strip())
-        if not proj_path.exists():
+        project_path = str(payload.get("project_path", "")).strip()
+        proj_path = Path(project_path)
+        if not project_path or not proj_path.exists():
             return HTTPStatus.BAD_REQUEST, {"error": f"工程目录不存在: {proj_path}"}
+        try:
+            config = load_project_config(proj_path, payload.get("config_path"))
+        except ValueError as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
         profile_name = str(payload.get("profile", "jlcpcb_standard"))
         prof = ENGINEERING_PROFILES.get(profile_name, ENGINEERING_PROFILES["jlcpcb_standard"])
-        stackup_code = str(payload.get("stackup_code", "JLC04161H-7628"))
-        net_name = str(payload.get("net_name", "VBUS_PWR")).strip() or "VBUS_PWR"
-        load_a = float(payload.get("load_a", 3.5))
         verify_cli = bool(payload.get("verify_cli", False))
         probe_rb = bool(payload.get("probe_rollback", False))
         provider = str(payload.get("provider", "")).strip() or None
 
         # If path belongs to a built-in case_spec.json, reuse its exact source/load coordinates & lock!
-        spec = PowerSpec(
-            net_name=net_name,
-            max_drop_mv=prof.max_drop_mv,
-            max_temp_rise_c=prof.max_temp_rise_c,
-            loads=[{"current_a": load_a}],
-        )
-        lock = ConstraintLock()
-        pour_net = None
-        pour_source_xy = None
-        pour_loads = None
-        spec_json = proj_path.parent / "case_spec.json"
-        if spec_json.exists():
-            try:
-                cdata = json.loads(spec_json.read_text(encoding="utf-8"))
-                ps = cdata["power_spec"]
-                spec = PowerSpec(
-                    net_name=ps["net_name"],
-                    source_xy=tuple(ps["source_xy"]) if ps.get("source_xy") else None,
-                    source_designator=ps.get("source_designator"),
-                    loads=ps.get("loads", []),
-                    max_drop_mv=prof.max_drop_mv,
-                    max_temp_rise_c=prof.max_temp_rise_c,
-                    nominal_voltage_v=float(ps.get("nominal_voltage_v", 5.0)),
-                )
-                lk = cdata.get("lock", {})
-                lock = ConstraintLock(
-                    locked_designators=list(lk.get("locked_designators", [])),
-                    locked_nets=list(lk.get("locked_nets", [])),
-                    forbid_layer_change=bool(lk.get("forbid_layer_change", False)),
-                    forbid_trace_widening=bool(lk.get("forbid_trace_widening", False)),
-                )
-                pour_net = cdata.get("pour_net")
-                pour_source_xy = tuple(cdata["pour_source_xy"]) if cdata.get("pour_source_xy") else None
-                pour_loads = cdata.get("pour_loads")
-            except Exception:
-                pass
+        if config:
+            spec, lock, options = config.power_spec, config.lock, config.runtime_options
+        else:
+            spec = PowerSpec(
+                net_name=str(payload.get("net_name", "VBUS_PWR")).strip() or "VBUS_PWR",
+                max_drop_mv=prof.max_drop_mv,
+                max_temp_rise_c=prof.max_temp_rise_c,
+                loads=[{"current_a": float(payload.get("load_a", 3.5))}],
+            )
+            lock = ConstraintLock()
+            options = {
+                "stackup_code": str(payload.get("stackup_code", "JLC04161H-7628")),
+                "min_clearance_mil": prof.min_clearance_mil,
+                "min_edge_clearance_mil": prof.min_edge_clearance_mil,
+                "impedance_tolerance_pct": prof.impedance_tolerance_pct,
+            }
+            spec_json = proj_path.parent / "case_spec.json"
+            if spec_json.is_file():
+                try:
+                    cdata = json.loads(spec_json.read_text(encoding="utf-8-sig"))
+                    if (spec_json.parent / cdata.get("project_subdir", "project")).resolve() == proj_path.resolve():
+                        spec = PowerSpec(**cdata["power_spec"])
+                        lock = ConstraintLock(**cdata.get("lock", {}))
+                        for key in ("stackup_code", "pour_net", "pour_source_xy", "pour_loads"):
+                            if key in cdata:
+                                options[key] = cdata[key]
+                except (OSError, ValueError, TypeError, KeyError) as exc:
+                    return HTTPStatus.BAD_REQUEST, {"error": f"基准配置无法读取：{exc}"}
 
-        run_id = f"ui_{int(time.time())}"
+        run_id = f"ui_{time.time_ns()}"
         out_dir = root / "tmp_out" / "ui_runs" / run_id
         client = UnifiedLLMClient(provider) if provider else None
-        res = run_healing_loop(
-            proj_path,
-            out_dir / "healed_project",
-            spec,
-            lock=lock,
-            llm_client=client,
-            stackup_code=stackup_code,
-            pour_net=pour_net,
-            pour_source_xy=pour_source_xy,
-            pour_loads=pour_loads,
-            verify_with_cli_drc=verify_cli,
-            validate_v3_format=True,
-            demonstrate_rollback_probe=probe_rb,
-        )
+        try:
+            res = run_healing_loop(
+                proj_path,
+                out_dir / "healed_project",
+                spec,
+                lock=lock,
+                llm_client=client,
+                expected_pcb_uuid=config.pcb_uuid if config else None,
+                verify_with_cli_drc=verify_cli,
+                validate_v3_format=True,
+                demonstrate_rollback_probe=probe_rb,
+                **options,
+            )
+        except (OSError, ValueError) as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
         rep = generate_html_report(res, out_dir / "phys-report.html")
         cert = write_signoff_certificate(res, out_dir / "signoff-certificate.json", profile_name=profile_name)
         epcb2_path = res.epcb2_path
         cert_v = verify_signoff_certificate(cert, epcb2_path)
+        official_drc, file_integrity = summarize_delivery_verification(res, require_official_drc=verify_cli)
         return HTTPStatus.OK, {
             "run_id": run_id,
             "status": res.status,
+            "physical_status": res.physical_status or res.status,
             "decision_source": res.decision_source,
             "elapsed_s": res.elapsed_s,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
             "power_connectivity_before": res.before.ir_drop.connectivity_verified,
             "power_connectivity_after": res.after.ir_drop.connectivity_verified,
+            "power_endpoints": [asdict(endpoint) for endpoint in res.after.ir_drop.endpoints],
+            "power_findings": [asdict(finding) for finding in res.after.ir_drop.findings],
+            "effective_limits": res.effective_limits,
+            "pcb_uuid": res.pcb_uuid,
+            "official_drc": official_drc,
+            "file_integrity": file_integrity,
             "lock_displacement_mm": res.lock_displacement_mm,
             "rounds": len(res.timeline),
             "rollbacks": sum(1 for s in res.timeline if s.status == "ROLLED_BACK"),
@@ -400,6 +421,8 @@ WORKBENCH_HTML = """<!DOCTYPE html>
       <select id="caseSelect" onchange="onSelectCase()"></select>
       <label>目标 .eprj3 工程目录（自动拷贝到安全沙盒，原目录零修改）</label>
       <input id="projPath" placeholder="例如 F:\\PhysPCB-Agent\\cases\\case3_narrow_corridor_rollback\\project" />
+      <label for="projectConfig">工程配置文件</label>
+      <input id="projectConfig" placeholder="留空时读取工程目录中的 physpcb.json" />
       <div class="row2">
         <div><label>供电目标网络</label><input id="netName" value="VBUS_PWR" /></div>
         <div><label>总负载电流 (A)</label><input id="loadA" type="number" step="0.1" value="3.5" /></div>
@@ -506,6 +529,7 @@ async function runEmAudit() {
   btn.disabled = true; btn.textContent = '频域 PDN & 串扰求解中...';
   const body = {
     project_path: document.getElementById('projPath').value,
+    config_path: document.getElementById('projectConfig').value.trim() || undefined,
     net_name: document.getElementById('netName').value,
     load_a: Number(document.getElementById('loadA').value),
     stackup_code: document.getElementById('stackupSel').value,
@@ -513,7 +537,10 @@ async function runEmAudit() {
   const r = await fetch('/api/em-audit', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   const d = await r.json();
   btn.disabled = false; btn.textContent = '⚡ 频域 PDN & 串扰深度体检';
-  if (d.error) { document.getElementById('emOut').innerHTML = `<div class="rb">${d.error}</div>`; return; }
+  if (d.error) {
+    document.getElementById('emOut').textContent = d.error;
+    return;
+  }
   const xtRows = (d.crosstalk.top_pairs || []).map(p => `<tr><td>${p.pair}</td><td>${p.layer}</td><td>${p.len_mil}mil</td><td>${p.gap_mil}mil</td><td class="${p.next_db>-24?'rb':'ok'}">${p.next_db} dB</td><td>${p.fext_db} dB</td></tr>`).join('');
   document.getElementById('emOut').innerHTML = `
     <h2 style="margin-top:10px;">⚡ PEEC 频域 PDN 阻抗谱 &amp; 奇偶模平行串扰体检</h2>
@@ -541,6 +568,7 @@ async function runHeal() {
   document.getElementById('healOut').innerHTML = '<div style="margin-top:10px;color:#7dd3fc;">⏳ 正在沙盒中运行多物理场求解器与安全事务门禁...</div>';
   const body = {
     project_path: document.getElementById('projPath').value,
+    config_path: document.getElementById('projectConfig').value.trim() || undefined,
     net_name: document.getElementById('netName').value,
     load_a: Number(document.getElementById('loadA').value),
     profile: document.getElementById('profileSel').value,
@@ -551,11 +579,25 @@ async function runHeal() {
   const r = await fetch('/api/heal', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   const d = await r.json();
   btn.disabled = false; btn.textContent = '开始多物理场自愈并生成签核证书';
-  if (d.error) { document.getElementById('healOut').innerHTML = `<div class="rb">${d.error}</div>`; return; }
-  const trows = d.timeline.map(t => `<tr><td>R${t.round}</td><td><code>${t.operator}</code></td><td class="${t.status==='COMMITTED'?'ok':'rb'}">${t.status}</td><td>+${t.records}</td><td>${t.reason.slice(0,90)}</td></tr>`).join('');
-  const safeHealed = d.healed_dir.replace(/\\/g, '\\\\');
+  if (d.error) {
+    const out = document.getElementById('healOut');
+    out.replaceChildren();
+    const error = document.createElement('div');
+    error.className = 'rb';
+    error.textContent = d.error;
+    out.append(error);
+    return;
+  }
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+  const trows = d.timeline.map(t => `<tr><td>R${t.round}</td><td><code>${escapeHtml(t.operator)}</code></td><td class="${t.status==='COMMITTED'?'ok':'rb'}">${escapeHtml(t.status)}</td><td>+${t.records}</td><td>${escapeHtml(t.reason.slice(0,90))}</td></tr>`).join('');
   const dropBefore = d.power_connectivity_before ? `${d.before.max_drop_mv} mV` : '未验证';
   const dropAfter = d.power_connectivity_after ? `${d.after.max_drop_mv} mV` : '未验证';
+  const drcLabel = {passed: '通过', failed: '未通过', unverified: '未验证', not_requested: '未请求'}[d.official_drc.status];
+  const endpointRows = d.power_endpoints.map(e => `<tr><td>${e.role === 'source' ? '供电' : '负载'}</td><td>${escapeHtml(e.label)}</td><td>L${e.layer_id}</td><td>${e.current_a} A</td></tr>`).join('');
+  const terminalTable = endpointRows ? `<table><thead><tr><th>端点</th><th>焊盘或坐标</th><th>层</th><th>电流</th></tr></thead><tbody>${endpointRows}</tbody></table>` : '';
+  const powerWarnings = d.power_connectivity_after ? '' : d.power_findings.map(f => `<div class="rb">${escapeHtml(f.title)}</div>`).join('');
   let certificateLabel = '❌ 校验失败';
   if (d.certificate_valid) {
     certificateLabel = d.certificate_file_hash_valid === true ? '✅ 摘要与 PCB 哈希一致' : '✅ 证书摘要一致 · PCB 文件未校验';
@@ -563,16 +605,26 @@ async function runHeal() {
   document.getElementById('healOut').innerHTML = `
     <div class="kpi-row">
       <div class="kpi"><div class="k">最终结论 / 耗时</div><div class="v">${d.status} (${d.elapsed_s}s)</div></div>
+      <div class="kpi"><div class="k">物理修复</div><div class="v">${d.physical_status}</div></div>
       <div class="kpi"><div class="k">直流压降变化</div><div class="v">${dropBefore} → ${dropAfter}</div></div>
+      <div class="kpi"><div class="k">官方 DRC</div><div class="v">${drcLabel}</div></div>
       <div class="kpi"><div class="k">锁定器件位移</div><div class="v">${d.lock_displacement_mm} mm</div></div>
       <div class="kpi"><div class="k">证书完整性校验</div><div class="v">${certificateLabel}</div></div>
     </div>
+    ${powerWarnings}
+    ${terminalTable}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
       <a class="btn" style="text-decoration:none;margin-top:0;" href="${d.zip_url}" download="physpcb_${d.run_id}.zip">📦 下载完整交付 ZIP（.eprj3 + 报告 + 证书）</a>
-      <button class="btn sec" style="margin-top:0;" onclick="navigator.clipboard.writeText('${safeHealed}');this.textContent='已复制沙盒路径 ✓'">📋 复制自愈工程路径</button>
-      <button class="btn sec" style="margin-top:0;" onclick="openInEda('${safeHealed}')">🚀 在嘉立创 EDA 中打开</button>
+      <button class="btn sec" id="copyHealedPath" style="margin-top:0;">📋 复制自愈工程路径</button>
+      <button class="btn sec" id="openHealedPath" style="margin-top:0;">🚀 在嘉立创 EDA 中打开</button>
     </div>
     <table><thead><tr><th>轮次</th><th>算子</th><th>事务状态</th><th>记录</th><th>说明</th></tr></thead><tbody>${trows}</tbody></table>`;
+  document.getElementById('copyHealedPath').onclick = async event => {
+    const copyButton = event.currentTarget;
+    await navigator.clipboard.writeText(d.healed_dir);
+    copyButton.textContent = '已复制沙盒路径 ✓';
+  };
+  document.getElementById('openHealedPath').onclick = () => openInEda(d.healed_dir);
   document.getElementById('reportWrap').style.display = 'block';
   document.getElementById('reportLink').href = d.report_url;
   document.getElementById('reportFrame').src = d.report_url;

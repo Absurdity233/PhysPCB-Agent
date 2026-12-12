@@ -11,7 +11,13 @@ from typing import Any, Dict, List
 from physpcb import __version__
 from physpcb.agent.providers import list_builtin_providers
 from physpcb.agent.runtime import analyze_project, run_healing_loop
-from physpcb.certificate import summarize_cli_verification, verify_signoff_certificate, write_signoff_certificate
+from physpcb.certificate import (
+    ENGINEERING_PROFILES,
+    summarize_cli_verification,
+    summarize_delivery_verification,
+    verify_signoff_certificate,
+    write_signoff_certificate,
+)
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.parser import parse_epcb2
@@ -20,7 +26,9 @@ from physpcb.physics.field_2d_em import solve_2d_cross_section_impedance
 from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_etch_tolerance
 from physpcb.physics.mech_3d import HeightKeepoutZone, analyze_3d_mechanical_clearance
 from physpcb.physics.pdn_peec import analyze_pdn_peec
+from physpcb.project_config import load_project_config
 from physpcb.report import generate_html_report
+from physpcb.schematic import infer_power_loads_from_project
 from physpcb.selftest import run_full_selftest
 
 TOOLS: List[Dict[str, Any]] = [
@@ -29,7 +37,12 @@ TOOLS: List[Dict[str, Any]] = [
         "description": "Parse a JLCEDA Pro .eprj3 folder or .epcb2 file and return counts of components, nets, tracks, vias, pours, stackup, and 3D height profile.",
         "inputSchema": {
             "type": "object",
-            "properties": {"project_path": {"type": "string"}},
+            "properties": {
+                "project_path": {"type": "string"},
+                "pcb_uuid": {"type": "string"},
+                "net_name": {"type": "string", "description": "List pads on this net for terminal selection."},
+                "config_path": {"type": "string", "description": "Shared project configuration JSON path."},
+            },
             "required": ["project_path"],
         },
     },
@@ -40,12 +53,13 @@ TOOLS: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "project_path": {"type": "string"},
+                "config_path": {"type": "string", "description": "Shared project configuration JSON path."},
                 "net_name": {"type": "string"},
                 "load_a": {"type": "number"},
                 "nominal_voltage_v": {"type": "number"},
                 "stackup_code": {"type": "string"},
             },
-            "required": ["project_path", "net_name", "load_a"],
+            "required": ["project_path"],
         },
     },
     {
@@ -56,12 +70,13 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "project_path": {"type": "string"},
                 "output_dir": {"type": "string"},
+                "config_path": {"type": "string", "description": "Shared project configuration JSON path."},
                 "net_name": {"type": "string"},
                 "load_a": {"type": "number"},
                 "profile": {"type": "string"},
                 "verify_cli": {"type": "boolean"},
             },
-            "required": ["project_path", "output_dir", "net_name", "load_a"],
+            "required": ["project_path", "output_dir"],
         },
     },
     {
@@ -194,10 +209,16 @@ TOOLS: List[Dict[str, Any]] = [
 
 def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if name == "inspect_project":
-        proj = parse_epcb2(arguments["project_path"])
+        project_path = arguments["project_path"]
+        config = load_project_config(project_path, arguments.get("config_path"))
+        uuid = arguments.get("pcb_uuid") or (config.pcb_uuid if config else None)
+        net_name = arguments.get("net_name") or (config.power_spec.net_name if config else None)
+        proj = parse_epcb2(project_path, pcb_uuid=uuid)
         m3d = analyze_3d_mechanical_clearance(proj)
+        schematic = infer_power_loads_from_project(proj)
         payload = {
             "epcb2_path": proj.epcb2_path,
+            "pcb_uuid": proj.pcb_doc_uuid,
             "copper_oz": proj.copper_oz,
             "board_thickness_mm": proj.board_thickness_mm,
             "components": len(proj.components),
@@ -208,47 +229,82 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "max_ticket": proj.max_ticket,
             "max_top_height_mm": m3d.max_top_height_mm,
             "max_bottom_height_mm": m3d.max_bottom_height_mm,
+            "schematic_warnings": schematic.sch_pcb_mismatch_warnings,
         }
+        if net_name:
+            payload["power_pads"] = [asdict(pad) for pad in proj.all_pads() if pad.net_name == net_name]
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
 
     if name == "analyze_physics":
-        proj = parse_epcb2(arguments["project_path"])
-        spec = PowerSpec(
+        project_path = arguments["project_path"]
+        config = load_project_config(project_path, arguments.get("config_path"))
+        if config is None and not arguments.get("net_name"):
+            raise ValueError("analyze_physics requires a project configuration or net_name")
+        proj = parse_epcb2(project_path, pcb_uuid=config.pcb_uuid if config else None)
+        spec = config.power_spec if config else PowerSpec(
             net_name=arguments["net_name"],
             nominal_voltage_v=float(arguments.get("nominal_voltage_v", 5.0)),
-            loads=[{"current_a": float(arguments["load_a"])}],
+            loads=[{"current_a": float(arguments.get("load_a", 2.0))}],
         )
-        snap = analyze_project(proj, spec, stackup_code=str(arguments.get("stackup_code", "JLC04161H-7628")))
+        options = config.runtime_options if config else {"stackup_code": arguments.get("stackup_code", "JLC04161H-7628")}
+        snap = analyze_project(proj, spec, lock=config.lock if config else None, **options)
         payload = {
             "metrics": snap.summary_metrics(),
+            "pcb_uuid": proj.pcb_doc_uuid,
             "power_connectivity_verified": snap.ir_drop.connectivity_verified,
+            "power_endpoints": [asdict(endpoint) for endpoint in snap.ir_drop.endpoints],
             "findings": [asdict(f) for f in snap.all_findings],
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
 
     if name == "heal_pcb":
-        spec = PowerSpec(
+        project_path = arguments["project_path"]
+        config = load_project_config(project_path, arguments.get("config_path"))
+        if config is None and not arguments.get("net_name"):
+            raise ValueError("heal_pcb requires a project configuration or net_name")
+        profile_name = str(arguments.get("profile", "jlcpcb_standard"))
+        if profile_name not in ENGINEERING_PROFILES:
+            raise ValueError(f"Unknown profile: {profile_name}")
+        profile = ENGINEERING_PROFILES[profile_name]
+        spec = config.power_spec if config else PowerSpec(
             net_name=arguments["net_name"],
-            loads=[{"current_a": float(arguments["load_a"])}],
+            loads=[{"current_a": float(arguments.get("load_a", 3.0))}],
+            max_drop_mv=profile.max_drop_mv,
+            max_temp_rise_c=profile.max_temp_rise_c,
         )
+        options = config.runtime_options if config else {
+            "min_clearance_mil": profile.min_clearance_mil,
+            "min_edge_clearance_mil": profile.min_edge_clearance_mil,
+            "impedance_tolerance_pct": profile.impedance_tolerance_pct,
+        }
+        verify_cli = bool(arguments.get("verify_cli", False))
         out_dir = Path(arguments["output_dir"])
         res = run_healing_loop(
-            arguments["project_path"],
+            project_path,
             out_dir / "healed_project",
             spec,
-            lock=ConstraintLock(),
-            verify_with_cli_drc=bool(arguments.get("verify_cli", False)),
+            lock=config.lock if config else ConstraintLock(),
+            expected_pcb_uuid=config.pcb_uuid if config else None,
+            verify_with_cli_drc=verify_cli,
+            **options,
         )
         rep = generate_html_report(res, out_dir / "phys-report.html")
-        cert = write_signoff_certificate(res, out_dir / "signoff-certificate.json", profile_name=str(arguments.get("profile", "jlcpcb_standard")))
+        cert = write_signoff_certificate(res, out_dir / "signoff-certificate.json", profile_name=profile_name)
+        official_drc, file_integrity = summarize_delivery_verification(res, require_official_drc=verify_cli)
         payload = {
             "status": res.status,
+            "physical_status": res.physical_status or res.status,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
             "power_connectivity_verified": res.after.ir_drop.connectivity_verified,
+            "power_endpoints": [asdict(endpoint) for endpoint in res.after.ir_drop.endpoints],
+            "power_findings": [asdict(finding) for finding in res.after.ir_drop.findings],
+            "effective_limits": res.effective_limits,
             "pcb_uuid": res.pcb_uuid,
             "epcb2_path": res.epcb2_path,
             "cli_verification": summarize_cli_verification(res),
+            "official_drc": official_drc,
+            "file_integrity": file_integrity,
             "rounds": len(res.timeline),
             "report_html": str(rep),
             "certificate_json": str(cert),

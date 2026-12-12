@@ -13,19 +13,33 @@ and renders a true 2D pixel-grid thermal & current-density field SVG overlay.
 from __future__ import annotations
 
 import math
+import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from html import escape
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from scipy.sparse import lil_matrix
-from scipy.sparse.linalg import spsolve
+from scipy.sparse import csc_matrix, diags, lil_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import MatrixRankWarning, splu, spsolve
 from shapely import contains_xy as shapely_contains_xy
-from shapely.geometry import Point, Polygon
+from shapely import covers, linestrings
+from shapely.geometry import LineString, Point
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
-from shapely.prepared import prep
 
-from physpcb.models import MIL_TO_MM, PcbProjectModel, PhysicsFinding
-from physpcb.physics.ir_drop import OZ_TO_M, RHO_CU_20C, _color_for_ratio, track_resistance_ohm, via_resistance_ohm
+from physpcb.models import LAYER_MULTI, PcbProjectModel, PhysicsFinding, PowerEndpoint
+from physpcb.physics.ir_drop import (
+    OZ_TO_M,
+    RHO_CU_20C,
+    _color_for_ratio,
+    _pad_shape,
+    _poured_copper,
+    _solid_components,
+    track_resistance_ohm,
+    via_resistance_ohm,
+)
 
 K_CU_W_MK = 385.0  # Thermal conductivity of copper [W/(m*K)]
 H_CONV_W_M2K = 14.0  # Natural convection + radiation heat transfer coeff per face [W/(m^2*K)]
@@ -43,10 +57,10 @@ class PourFdmResult:
     copper_oz: float
     grid_step_mil: float
     active_cells: int
-    max_drop_mv: float
-    peak_current_density_a_mm2: float
-    peak_temp_rise_c: float
-    hotspot_xy_mil: Tuple[float, float]
+    max_drop_mv: Optional[float]
+    peak_current_density_a_mm2: Optional[float]
+    peak_temp_rise_c: Optional[float]
+    hotspot_xy_mil: Optional[Tuple[float, float]]
     findings: List[PhysicsFinding] = field(default_factory=list)
     field_svg: str = ""
     pde_constants: Dict[str, Any] = field(
@@ -56,57 +70,54 @@ class PourFdmResult:
             "h_conv_w_m2k": H_CONV_W_M2K,
         }
     )
+    verified: bool = True
+    endpoints: List[PowerEndpoint] = field(default_factory=list)
 
 
-def _build_pour_geometry(project: PcbProjectModel, net_name: str, layer_id: Optional[int] = None) -> Tuple[Optional[Polygon], int]:
-    """Assemble shapely copper polygon (with inner holes/cutouts preserved) for target pour."""
-    chosen_layer = layer_id
-    candidates = [p for p in project.pours.values() if p.net_name == net_name and (layer_id is None or p.layer_id == layer_id)]
-    if not candidates:
-        return None, (layer_id or 1)
+def _build_pour_geometry(
+    project: PcbProjectModel, net_name: str, layer_id: Optional[int] = None,
+) -> Tuple[Optional[BaseGeometry], int]:
+    """Build the field domain from the same actual copper contours as DC IR."""
+    layers = sorted({p.layer_id for p in project.pours.values() if p.net_name == net_name})
+    resolved_layer = layer_id if layer_id is not None else (layers[0] if layers else 1)
+    copper = unary_union([
+        _poured_copper(p.filled_polygons if p.connectivity_polygons is None else p.connectivity_polygons)
+        for p in project.pours.values()
+        if p.net_name == net_name and p.layer_id == resolved_layer
+    ])
+    return (None if copper.is_empty else copper), resolved_layer
 
-    if chosen_layer is None:
-        chosen_layer = candidates[0].layer_id
-        candidates = [p for p in candidates if p.layer_id == chosen_layer]
 
-    polys: List[Polygon] = []
-    for pour in candidates:
-        rings = pour.filled_polygons or pour.outline_polygons
-        if not rings:
-            continue
-        # Separate outer shells and cutout holes using containment
-        valid_rings: List[Polygon] = []
-        for r in rings:
-            if len(r) >= 4:
-                poly = Polygon(r)
-                if not poly.is_valid:
-                    poly = poly.buffer(0)
-                if not poly.is_empty and poly.area > 5.0:
-                    valid_rings.append(poly)
-        if not valid_rings:
-            continue
-        valid_rings.sort(key=lambda g: g.area, reverse=True)
-        base = valid_rings[0]
-        base_prep = prep(base)
-        holes: List[Polygon] = []
-        extras: List[Polygon] = []
-        for other in valid_rings[1:]:
-            if base_prep.contains(other):
-                holes.append(other)
-            else:
-                extras.append(other)
-        if holes:
-            base = base.difference(unary_union(holes))
-        if extras:
-            base = unary_union([base, *extras])
-        polys.append(base)
-
-    if not polys:
-        return None, chosen_layer
-    merged = unary_union(polys)
-    if merged.is_empty:
-        return None, chosen_layer
-    return merged, chosen_layer
+def unverified_pour_fdm(
+    net_name: str,
+    reason: str,
+    *,
+    layer_id: int = 1,
+    copper_oz: float = 1.0,
+    endpoints: Sequence[PowerEndpoint] = (),
+) -> PourFdmResult:
+    return PourFdmResult(
+        net_name=net_name,
+        layer_id=layer_id,
+        copper_oz=copper_oz,
+        grid_step_mil=0.0,
+        active_cells=0,
+        max_drop_mv=None,
+        peak_current_density_a_mm2=None,
+        peak_temp_rise_c=None,
+        hotspot_xy_mil=None,
+        findings=[PhysicsFinding(
+            finding_id=f"POUR_FDM_{net_name}_L{layer_id}_UNVERIFIED",
+            engine="IR_DROP",
+            severity="CRITICAL",
+            code="POUR_FDM_UNVERIFIED",
+            title=f"覆铜 {net_name}(L{layer_id}) 电热未验证：{reason}",
+            net_name=net_name,
+            evidence=reason,
+        )],
+        verified=False,
+        endpoints=list(endpoints),
+    )
 
 
 def _render_fdm_svg(
@@ -147,7 +158,7 @@ def _render_fdm_svg(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w} {svg_h}" '
         'style="width:100%;height:auto;background:#0f172a;border-radius:10px;font-family:system-ui,sans-serif;">',
         f'<text x="20" y="26" fill="#f8fafc" font-size="13.5" font-weight="600">'
-        f'2D Copper Pour FDM Field ({net_name} L{layer_id}) | Drop: {max_drop_mv:.1f} mV | '
+        f'2D Copper Pour FDM Field ({escape(net_name)} L{layer_id}) | Drop: {max_drop_mv:.1f} mV | '
         f'Peak J: {peak_j:.1f} A/mm² | Peak dT: +{peak_dt:.1f} °C</text>',
     ]
 
@@ -195,22 +206,87 @@ def solve_pour_fdm_2d(
     project: PcbProjectModel,
     *,
     net_name: str,
-    source_xy: Tuple[float, float],
-    loads: List[Dict[str, Any]],  # [{"xy": (x, y), "current_a": float, "heat_w": optional float}]
+    source_xy: Optional[Tuple[float, float]] = None,
+    loads: Optional[List[Dict[str, Any]]] = None,
+    endpoints: Optional[Sequence[PowerEndpoint]] = None,
     layer_id: Optional[int] = None,
     copper_oz: Optional[float] = None,
     target_grid_cells: int = 1600,
     max_j_a_mm2: float = 35.0,
     max_drop_mv: float = 40.0,
     max_temp_rise_c: float = 30.0,
-) -> Optional[PourFdmResult]:
+) -> PourFdmResult:
     """Solve 2D coupled electrical potential & thermal conduction PDE on irregular copper pours."""
-    max_drop_limit_mv = float(max_drop_mv)
-    copper_geom, resolved_layer = _build_pour_geometry(project, net_name, layer_id=layer_id)
-    if copper_geom is None:
-        return None
+    result, _ = _solve_pour_fields(
+        project,
+        net_name=net_name,
+        source_xy=source_xy,
+        loads=loads,
+        endpoints=endpoints,
+        layer_id=layer_id,
+        copper_oz=copper_oz,
+        target_grid_cells=target_grid_cells,
+        max_j_a_mm2=max_j_a_mm2,
+        max_drop_mv=max_drop_mv,
+        max_temp_rise_c=max_temp_rise_c,
+        render_field=True,
+    )
+    return result
 
-    oz = copper_oz or project.copper_oz or 1.0
+
+@dataclass
+class _ThermalField:
+    conductance: csc_matrix
+    heat_w: np.ndarray
+    cell_area_m2: float
+    copper_thickness_m: float
+    heat_loss_w_k: float
+
+
+def _solve_pour_fields(
+    project: PcbProjectModel,
+    *,
+    net_name: str,
+    source_xy: Optional[Tuple[float, float]],
+    loads: Optional[List[Dict[str, Any]]],
+    endpoints: Optional[Sequence[PowerEndpoint]],
+    layer_id: Optional[int],
+    copper_oz: Optional[float],
+    target_grid_cells: int,
+    max_j_a_mm2: float = 35.0,
+    max_drop_mv: float = 40.0,
+    max_temp_rise_c: float = 30.0,
+    render_field: bool = False,
+) -> Tuple[PourFdmResult, Optional[_ThermalField]]:
+    oz = project.copper_oz if copper_oz is None else copper_oz
+    terminal_list = list(endpoints or ())
+    resolved_layer = layer_id if layer_id is not None else 1
+
+    def fail(reason: str) -> Tuple[PourFdmResult, None]:
+        return unverified_pour_fdm(
+            net_name, reason, layer_id=resolved_layer, copper_oz=oz, endpoints=terminal_list,
+        ), None
+
+    if layer_id is None:
+        pour_layers = {
+            pour.layer_id for pour in project.pours.values() if pour.net_name == net_name
+        }
+        source_layers = {terminal.layer_id for terminal in terminal_list if terminal.role == "source"}
+        source_pour_layers = pour_layers & source_layers
+        if len(source_pour_layers) == 1:
+            resolved_layer = next(iter(source_pour_layers))
+        elif len(pour_layers) == 1:
+            resolved_layer = next(iter(pour_layers))
+        elif len(pour_layers) > 1:
+            return fail("目标网具有多层覆铜，请指定用于电热验证的目标层")
+    copper_geom, _ = _build_pour_geometry(project, net_name, layer_id=resolved_layer)
+    if copper_geom is None:
+        return fail("缺少可验证的已铺铜几何")
+    if not math.isfinite(oz) or oz <= 0:
+        return fail("铜厚必须为有限正数")
+    if not all(math.isfinite(limit) and limit > 0 for limit in (max_drop_mv, max_j_a_mm2, max_temp_rise_c)):
+        return fail("压降、电流密度和温升上限必须为有限正数")
+
     thick_m = oz * OZ_TO_M
     r_sheet = RHO_CU_20C / thick_m  # Ohm / square
     g_sheet = 1.0 / r_sheet  # Siemens * square
@@ -225,7 +301,7 @@ def solve_pour_fdm_2d(
     ys = np.arange(miny + step / 2.0, maxy, step)
     nx, ny = len(xs), len(ys)
     if nx < 2 or ny < 2:
-        return None
+        return fail("覆铜尺寸不足，无法建立有效网格")
 
     xx, yy = np.meshgrid(xs, ys)
     cell_mask = np.asarray(shapely_contains_xy(copper_geom, xx, yy), dtype=bool)
@@ -240,49 +316,133 @@ def solve_pour_fdm_2d(
 
     n_active = len(active_coords)
     if n_active < 4:
-        return None
+        return fail("覆铜有效单元不足")
 
-    def nearest_active(xy: Tuple[float, float]) -> int:
-        best_i = 0
-        best_d = 1e18
-        px, py = xy
-        for i, (_, _, cx, cy) in enumerate(active_coords):
-            d = (cx - px) ** 2 + (cy - py) ** 2
-            if d < best_d:
-                best_d = d
-                best_i = i
-        return best_i
+    coords = np.asarray([(x, y) for _, _, x, y in active_coords])
+    copper_islands = _solid_components(copper_geom)
+    island_labels = np.full(n_active, -1, dtype=int)
+    for island_index, island in enumerate(copper_islands):
+        island_labels[shapely_contains_xy(island, coords[:, 0], coords[:, 1])] = island_index
 
-    def cells_within_radius(xy: Tuple[float, float], radius_mil: float = 38.0) -> List[int]:
-        px, py = xy
-        r2 = radius_mil * radius_mil
-        hits = [i for i, (_, _, cx, cy) in enumerate(active_coords) if (cx - px) ** 2 + (cy - py) ** 2 <= r2]
-        return hits if hits else [nearest_active(xy)]
+    def contact_cells(contact: BaseGeometry) -> List[int]:
+        if contact.is_empty:
+            return []
+        return np.flatnonzero(shapely_contains_xy(contact, coords[:, 0], coords[:, 1])).tolist()
+
+    def point_contact(xy: Tuple[float, float]) -> List[int]:
+        if len(xy) != 2 or not all(map(math.isfinite, xy)):
+            return []
+        point = Point(xy)
+        islands_at_point = [index for index, island in enumerate(copper_islands) if island.covers(point)]
+        if len(islands_at_point) != 1:
+            return []
+        island_index = islands_at_point[0]
+        hits = contact_cells(point.buffer(42.0))
+        hits = [cell for cell in hits if island_labels[cell] == island_index]
+        if not hits:
+            return []
+        rays = linestrings(np.stack([np.broadcast_to(xy, (len(hits), 2)), coords[hits]], axis=1))
+        visible = covers(copper_islands[island_index], rays) | np.all(coords[hits] == xy, axis=1)
+        return [cell for cell, covered in zip(hits, visible) if covered]
+
+    pads_by_id = {pad.pad_id: pad for pad in project.all_pads() if pad.net_name == net_name}
+
+    def endpoint_cells(terminal: PowerEndpoint) -> List[int]:
+        if not terminal.pad_id:
+            return point_contact(terminal.xy_mil) if terminal.layer_id == resolved_layer else []
+        pad = pads_by_id.get(terminal.pad_id)
+        if pad is None or (pad.layer_id != resolved_layer and (pad.layer_id != LAYER_MULTI or pad.hole_diameter <= 0)):
+            return []
+        return contact_cells(_pad_shape(pad))
+
+    if endpoints is None:
+        try:
+            if source_xy is None or len(source_xy) != 2 or not all(map(math.isfinite, source_xy)):
+                return fail("缺少供电端坐标")
+            terminal_list.append(PowerEndpoint("source", "供电端", tuple(source_xy), resolved_layer, 0.0))
+            for index, load in enumerate(loads or (), 1):
+                current = float(load.get("current_a", 0.0))
+                heat = float(load.get("heat_w", 0.0))
+                if not all(math.isfinite(value) and value >= 0.0 for value in (current, heat)):
+                    return fail(f"负载 {index} 电流和耗散功率必须为有限非负数")
+                if current == heat == 0:
+                    continue
+                xy = tuple(map(float, load["xy"]))
+                if len(xy) != 2 or not all(map(math.isfinite, xy)):
+                    return fail(f"负载 {index} 坐标无效")
+                terminal_list.append(PowerEndpoint("load", str(index), xy, resolved_layer, current, heat_w=heat))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return fail("供电端或负载坐标无效")
+
+    sources = [terminal for terminal in terminal_list if terminal.role == "source"]
+    if len(sources) != 1:
+        return fail("需要一个已解析的供电端")
+    source = sources[0]
+    source_xy = source.xy_mil
+    src_cells = set(endpoint_cells(source))
+    if not src_cells:
+        return fail(f"供电端 {source.label} 未接触目标层实际覆铜或接触区域未被网格解析")
+
+    # Verify each copper link across the full center-to-center span. A void
+    # smaller than a grid interval can separate two otherwise active cells.
+    sheet_edges: list[tuple[int, int, int]] = []
+    for cell, (iy, ix, _, _) in enumerate(active_coords):
+        if ix + 1 < nx and cell_id[iy, ix + 1] >= 0:
+            sheet_edges.append((cell, int(cell_id[iy, ix + 1]), 0))
+        if iy + 1 < ny and cell_id[iy + 1, ix] >= 0:
+            sheet_edges.append((cell, int(cell_id[iy + 1, ix]), 1))
+    if sheet_edges:
+        pairs = np.asarray([edge[:2] for edge in sheet_edges])
+        connected = (
+            (island_labels[pairs[:, 0]] == island_labels[pairs[:, 1]])
+            & covers(copper_geom, linestrings(coords[pairs]))
+        )
+        sheet_edges = [edge for edge, same_copper in zip(sheet_edges, connected) if same_copper]
 
     # 1. Assemble 2.5D Hybrid Nodal-FDM electrical matrix G * V = I
     #    - 2D sheet cells (0..n_active-1) solve div(sigma*t*grad(V)) = -j_z
     #    - Each opposite-layer parallel bridge strap adds 2 explicit bridge-end nodes coupled to
     #      landing via-array footprints via distributed via conductance + connected by exact track R
-    net_vias = [v for v in project.vias.values() if v.net_name == net_name]
-    r_via_single = via_resistance_ohm(12.0, project.board_thickness_mm, 45.0)
+    net_vias = [
+        v for _, v in sorted(project.vias.items())
+        if v.net_name == net_name and v.via_type.upper() == "NORMAL" and v.via_diameter > v.hole_diameter > 0
+    ]
     active_bridges: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
     bridge_specs: List[Tuple[List[int], List[int], float, float, float]] = []
-    for tr in project.tracks.values():
-        if tr.net_name != net_name or tr.length_mil < 25.0:
+    for _, tr in sorted(project.tracks.items()):
+        if tr.net_name != net_name or tr.length_mil <= 0 or tr.width <= 0:
             continue
         p0 = (tr.start_x, tr.start_y)
         p1 = (tr.end_x, tr.end_y)
+        trace = LineString([p0, p1]).buffer(tr.width / 2.0)
         if tr.layer_id != resolved_layer:
-            n_va = sum(1 for v in net_vias if math.hypot(v.x - p0[0], v.y - p0[1]) <= 70.0)
-            n_vb = sum(1 for v in net_vias if math.hypot(v.x - p1[0], v.y - p1[1]) <= 70.0)
-            if n_va == 0 or n_vb == 0:
-                continue
-            g_va_total = n_va / max(r_via_single, 1e-5)
-            g_vb_total = n_vb / max(r_via_single, 1e-5)
+            landings: list[set[int]] = [set(), set()]
+            via_conductances = [0.0, 0.0]
+            for via in net_vias:
+                unused = {str(layer) for layer in via.raw.get("unusedInnerLayers") or []}
+                if str(tr.layer_id) in unused or str(resolved_layer) in unused:
+                    continue
+                center = Point(via.x, via.y)
+                annulus = center.buffer(via.via_diameter / 2).difference(center.buffer(via.hole_diameter / 2))
+                if not trace.intersection(annulus).area > 0:
+                    continue
+                distances = [math.dist((via.x, via.y), point) for point in (p0, p1)]
+                side = min(range(2), key=distances.__getitem__)
+                if distances[side] > 70.0:
+                    continue
+                cells = contact_cells(annulus)
+                if cells:
+                    landings[side].update(cells)
+                    via_conductances[side] += 1.0 / via_resistance_ohm(via.hole_diameter, project.board_thickness_mm, 45.0)
+            ca, cb = (sorted(cells) for cells in landings)
+            g_va_total, g_vb_total = via_conductances
         else:
+            ca = contact_cells(Point(p0).buffer(tr.width / 2.0))
+            cb = contact_cells(Point(p1).buffer(tr.width / 2.0))
             g_va_total = g_vb_total = 1e4
-        ca = cells_within_radius(p0, radius_mil=max(42.0, tr.width * 0.5))
-        cb = [c for c in cells_within_radius(p1, radius_mil=max(42.0, tr.width * 0.5)) if c not in ca]
+        common_cells = set(ca).intersection(cb)
+        ca = [cell for cell in ca if cell not in common_cells]
+        cb = [cell for cell in cb if cell not in common_cells]
         if not ca or not cb:
             continue
         r_tr = track_resistance_ohm(tr.length_mil, tr.width, oz, temp_c=45.0)
@@ -293,23 +453,19 @@ def solve_pour_fdm_2d(
     n_total = n_active + 2 * len(bridge_specs)
     G = lil_matrix((n_total, n_total), dtype=float)
     I_vec = np.zeros(n_total, dtype=float)
-    for i, (iy, ix, _, _) in enumerate(active_coords):
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            ny_i, nx_i = iy + dy, ix + dx
-            if 0 <= ny_i < ny and 0 <= nx_i < nx:
-                j = int(cell_id[ny_i, nx_i])
-                if j >= 0:
-                    G[i, i] += g_sheet
-                    G[i, j] -= g_sheet
-        G[i, i] += 1e-10  # weak regularization for disconnected islands
+    for a, b, _ in sheet_edges:
+        G[a, a] += g_sheet
+        G[b, b] += g_sheet
+        G[a, b] -= g_sheet
+        G[b, a] -= g_sheet
 
     bridge_thermal_links: List[Tuple[List[int], List[int], float]] = []
     for b_idx, (ca, cb, g_tr, g_va_tot, g_vb_tot) in enumerate(bridge_specs):
         na = n_active + 2 * b_idx
         nb = na + 1
         # Bridge copper strap conductance between node na and nb
-        G[na, na] += g_tr + 1e-10
-        G[nb, nb] += g_tr + 1e-10
+        G[na, na] += g_tr
+        G[nb, nb] += g_tr
         G[na, nb] -= g_tr
         G[nb, na] -= g_tr
         # Distributed stitching-via conductance into landing pour cells
@@ -332,26 +488,44 @@ def solve_pour_fdm_2d(
         bridge_thermal_links.append((ca[:n_pairs], cb[:n_pairs], k_bridge / max(n_pairs, 1)))
 
     # Distribute source & load currents over realistic pad footprint areas (avoids 2D point-source singularity)
-    src_cells = set(cells_within_radius(source_xy, radius_mil=42.0))
+    _, component_labels = connected_components(G.tocsr(), directed=False)
+    source_components = {component_labels[cell] for cell in src_cells}
+    if len(source_components) != 1:
+        return fail(f"供电端 {source.label} 的网格无法解析为同一导通区域")
+    connected_nodes = np.flatnonzero(component_labels == next(iter(source_components)))
+    source_component = set(connected_nodes)
     load_indices: List[int] = []
     comp_heat_w = np.zeros(n_active, dtype=float)
-    for ld in loads:
-        lxy = ld.get("xy")
-        if lxy is None:
+    for terminal in terminal_list:
+        if terminal.role != "load":
             continue
-        l_cells = [c for c in cells_within_radius((float(lxy[0]), float(lxy[1])), radius_mil=42.0) if c not in src_cells]
+        curr = terminal.current_a
+        if not math.isfinite(curr) or curr < 0:
+            return fail(f"负载 {terminal.label} 电流必须为有限非负数")
+        heat = terminal.heat_w
+        if not math.isfinite(heat) or heat < 0:
+            return fail(f"负载 {terminal.label} 耗散功率必须为有限非负数")
+        if curr == heat == 0:
+            continue
+        contacting = endpoint_cells(terminal)
+        if not contacting:
+            return fail(f"负载 {terminal.label} 未接触目标层实际覆铜或接触区域未被网格解析")
+        if not source_component.issuperset(contacting):
+            return fail(f"负载 {terminal.label} 所在铜岛与供电端缺少可验证的导通路径")
+        l_cells = [cell for cell in contacting if cell not in src_cells]
         if not l_cells:
-            continue
-        curr = float(ld.get("current_a", 0.0))
+            return fail(f"负载 {terminal.label} 与供电端重合，当前网格无法分辨")
         if curr > 0:
             per_cell_i = curr / len(l_cells)
             for li in l_cells:
                 I_vec[li] -= per_cell_i
                 load_indices.append(li)
-        if ld.get("heat_w"):
-            per_cell_q = float(ld["heat_w"]) / len(l_cells)
+        if heat:
+            per_cell_q = heat / len(l_cells)
             for li in l_cells:
                 comp_heat_w[li] += per_cell_q
+    if not load_indices:
+        return fail("缺少正电流负载")
 
     # Dirichlet voltage boundary across source pad footprint (V = 0 reference; negative V = drop)
     for s_idx in src_cells:
@@ -359,40 +533,46 @@ def solve_pour_fdm_2d(
         G[s_idx, s_idx] = 1.0
         I_vec[s_idx] = 0.0
 
-    V = spsolve(G.tocsr(), I_vec)
+    V = np.zeros(n_total, dtype=float)
+    connected_matrix = G.tocsr()[connected_nodes, :][:, connected_nodes]
+    connected_current = I_vec[connected_nodes]
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", MatrixRankWarning)
+            V[connected_nodes] = spsolve(connected_matrix, connected_current)
+    except (MatrixRankWarning, RuntimeError, ValueError):
+        return fail("电势方程无有效解")
+    if not np.isfinite(V).all():
+        return fail("电势方程无有限解")
+    if not np.allclose(connected_matrix @ V[connected_nodes], connected_current, rtol=1e-7, atol=1e-9):
+        return fail("电势方程解未满足电流守恒")
 
     # Compute current density |J| [A/mm^2] and Joule heat per cell [W]
     dx_m = step * MIL_TO_M
     cell_area_m2 = dx_m * dx_m
     sigma = 1.0 / RHO_CU_20C
     j_grid = np.zeros((ny, nx), dtype=float)
+
     q_joule = np.zeros(n_active, dtype=float)
+    gradient_sums = np.zeros((n_active, 2), dtype=float)
+    gradient_counts = np.zeros((n_active, 2), dtype=int)
+    for a, b, axis in sheet_edges:
+        dv = float(V[b] - V[a])
+        q_joule[a] += 0.5 * g_sheet * dv * dv
+        q_joule[b] += 0.5 * g_sheet * dv * dv
+        gradient_sums[a, axis] += abs(dv) / dx_m
+        gradient_sums[b, axis] += abs(dv) / dx_m
+        gradient_counts[a, axis] += 1
+        gradient_counts[b, axis] += 1
 
     peak_j = 0.0
     hotspot_xy = source_xy
     for i, (iy, ix, cx, cy) in enumerate(active_coords):
-        vi = float(V[i])
-        ex_list: List[float] = []
-        ey_list: List[float] = []
-        p_cell = 0.0
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            ny_i, nx_i = iy + dy, ix + dx
-            if 0 <= ny_i < ny and 0 <= nx_i < nx:
-                nb = int(cell_id[ny_i, nx_i])
-                if nb >= 0:
-                    dv = float(V[nb]) - vi
-                    p_cell += 0.5 * g_sheet * (dv * dv)
-                    if dx != 0:
-                        ex_list.append(abs(dv) / dx_m)
-                    else:
-                        ey_list.append(abs(dv) / dx_m)
-        ex = float(np.mean(ex_list)) if ex_list else 0.0
-        ey = float(np.mean(ey_list)) if ey_list else 0.0
+        ex, ey = gradient_sums[i] / np.maximum(gradient_counts[i], 1)
         e_mag = math.hypot(ex, ey)
         j_a_m2 = sigma * e_mag
         j_a_mm2 = j_a_m2 * 1e-6
         j_grid[iy, ix] = j_a_mm2
-        q_joule[i] = p_cell
         if j_a_mm2 > peak_j:
             peak_j = j_a_mm2
             hotspot_xy = (round(cx, 2), round(cy, 2))
@@ -404,15 +584,13 @@ def solve_pour_fdm_2d(
 
     K_mat = lil_matrix((n_active, n_active), dtype=float)
     Q_vec = q_joule + comp_heat_w
-    for i, (iy, ix, _, _) in enumerate(active_coords):
+    for i in range(n_active):
         K_mat[i, i] += h_loss
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            ny_i, nx_i = iy + dy, ix + dx
-            if 0 <= ny_i < ny and 0 <= nx_i < nx:
-                nb = int(cell_id[ny_i, nx_i])
-                if nb >= 0:
-                    K_mat[i, i] += k_cond
-                    K_mat[i, nb] -= k_cond
+    for a, b, _ in sheet_edges:
+        K_mat[a, a] += k_cond
+        K_mat[b, b] += k_cond
+        K_mat[a, b] -= k_cond
+        K_mat[b, a] -= k_cond
 
     for ca_sub, cb_sub, k_pair in bridge_thermal_links:
         for idx_a, idx_b in zip(ca_sub, cb_sub):
@@ -421,7 +599,17 @@ def solve_pour_fdm_2d(
             K_mat[idx_a, idx_b] -= k_pair
             K_mat[idx_b, idx_a] -= k_pair
 
-    dT = spsolve(K_mat.tocsr(), Q_vec)
+    K_connected = K_mat.tocsc()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", MatrixRankWarning)
+            dT = spsolve(K_connected, Q_vec)
+    except (MatrixRankWarning, RuntimeError, ValueError):
+        return fail("稳态热方程无有效解")
+    if not np.isfinite(dT).all():
+        return fail("稳态热方程无有限解")
+    if not np.allclose(K_connected @ dT, Q_vec, rtol=1e-7, atol=1e-9):
+        return fail("稳态热方程解未满足热量平衡")
     t_grid = np.zeros((ny, nx), dtype=float)
     peak_dt = 0.0
     for i, (iy, ix, _, _) in enumerate(active_coords):
@@ -433,36 +621,50 @@ def solve_pour_fdm_2d(
     measured_drop_mv = max((abs(float(V[i])) * 1000.0 for i in load_indices), default=0.0)
 
     findings: List[PhysicsFinding] = []
-    if peak_j > max_j_a_mm2 or measured_drop_mv > max_drop_limit_mv or peak_dt > max_temp_rise_c:
+    target_ids = sorted(p.pour_id for p in project.pours.values() if p.net_name == net_name and p.layer_id == resolved_layer)
+    hottest_cell = int(np.argmax(dT))
+    worst_load_cell = max(load_indices, key=lambda i: abs(V[i]))
+    limits = [
+        ("POUR_CURRENT_CROWDING", "峰值电流密度", peak_j, max_j_a_mm2, "A/mm²", hotspot_xy),
+        ("POUR_FDM_VOLTAGE_DROP", "压降", measured_drop_mv, max_drop_mv, "mV", tuple(coords[worst_load_cell])),
+        ("POUR_FDM_TEMPERATURE_RISE", "峰值温升", peak_dt, max_temp_rise_c, "°C", tuple(coords[hottest_cell])),
+    ]
+    for code, metric, value, limit, unit, location in limits:
+        if value <= limit:
+            continue
         findings.append(
             PhysicsFinding(
-                finding_id=f"POUR_FDM_{net_name}_L{resolved_layer}",
+                finding_id=f"POUR_FDM_{net_name}_L{resolved_layer}_{code}",
                 engine="IR_DROP",
-                severity="CRITICAL" if (peak_j > max_j_a_mm2 * 1.5 or peak_dt > max_temp_rise_c * 1.5) else "HIGH",
-                code="POUR_CURRENT_CROWDING",
+                severity="CRITICAL" if value > limit * 1.5 else "HIGH",
+                code=code,
                 title=(
-                    f"覆铜 {net_name}(L{resolved_layer}) 2D 缩颈电流拥挤："
-                    f"峰值 {peak_j:.1f} A/mm²，压降 {measured_drop_mv:.1f} mV，温升 +{peak_dt:.1f}°C"
+                    f"覆铜 {net_name}(L{resolved_layer}) {metric}超限（{value:.2f} / {limit:.2f} {unit}）"
                 ),
                 net_name=net_name,
-                target_ids=[p.pour_id for p in project.pours.values() if p.net_name == net_name and p.layer_id == resolved_layer],
-                location_mil=hotspot_xy,
-                measured_value=round(peak_j, 2),
-                limit_value=max_j_a_mm2,
-                unit="A/mm²",
+                target_ids=target_ids,
+                location_mil=tuple(float(value) for value in location),
+                measured_value=round(value, 2),
+                limit_value=limit,
+                unit=unit,
                 evidence=(
                     f"2D FDM PDE ({n_active} cells, step={step}mil, {oz}oz Cu): "
-                    f"max_drop={measured_drop_mv:.2f}mV (limit={max_drop_limit_mv:.2f}mV), peak_J={peak_j:.2f}A/mm^2 at {hotspot_xy}, peak_dT=+{peak_dt:.2f}C"
+                    f"max_drop={measured_drop_mv:.2f}mV, peak_J={peak_j:.2f}A/mm^2, peak_dT=+{peak_dt:.2f}C"
                 ),
                 recommended_ops=["bridge_pour_neck", "add_via_array"],
             )
         )
 
+    connected_cells = np.asarray([node for node in connected_nodes if node < n_active], dtype=int)
+    display_mask = np.zeros_like(cell_mask)
+    for cell in connected_cells:
+        iy, ix, _, _ = active_coords[cell]
+        display_mask[iy, ix] = True
     svg = _render_fdm_svg(
         copper_geom=copper_geom,
         xs=xs,
         ys=ys,
-        cell_mask=cell_mask,
+        cell_mask=display_mask,
         j_grid=j_grid,
         t_grid=t_grid,
         grid_step_mil=step,
@@ -473,21 +675,22 @@ def solve_pour_fdm_2d(
         peak_dt=peak_dt,
         hotspot_xy=hotspot_xy,
         bridges=active_bridges,
-    )
+    ) if render_field else ""
 
     return PourFdmResult(
         net_name=net_name,
         layer_id=resolved_layer,
         copper_oz=oz,
         grid_step_mil=step,
-        active_cells=n_active,
+        active_cells=len(connected_cells),
         max_drop_mv=round(measured_drop_mv, 2),
         peak_current_density_a_mm2=round(peak_j, 2),
         peak_temp_rise_c=round(peak_dt, 2),
         hotspot_xy_mil=hotspot_xy,
         findings=findings,
         field_svg=svg,
-    )
+        endpoints=terminal_list,
+    ), _ThermalField(K_connected, Q_vec, cell_area_m2, thick_m, h_loss)
 
 
 @dataclass
@@ -506,141 +709,64 @@ def solve_pour_transient_thermal(
     project: PcbProjectModel,
     *,
     net_name: str,
-    source_xy: Tuple[float, float],
-    loads: List[Dict[str, Any]],
+    source_xy: Optional[Tuple[float, float]] = None,
+    loads: Optional[List[Dict[str, Any]]] = None,
+    endpoints: Optional[Sequence[PowerEndpoint]] = None,
     pulse_duration_ms: float = 200.0,
     n_steps: int = 20,
     copper_oz: Optional[float] = None,
     layer_id: Optional[int] = None,
     target_grid_cells: int = 900,
 ) -> Optional[TransientThermalResult]:
-    """ElmerFEM-inspired 2D Crank-Nicolson implicit transient pulse thermal PDE solver.
-
-    Solves: (C_th / dt + 0.5 * K) * T^{n+1} = (C_th / dt - 0.5 * K) * T^n + Q_pulse
-    for motor-stall / inrush current pulses where steady-state IPC-2152 over/under-estimates peak dT.
-    """
-    from scipy.sparse import diags
-    from scipy.sparse.linalg import splu
-
-    copper_geom, _ = _build_pour_geometry(project, net_name, layer_id=layer_id)
-    if copper_geom is None:
+    """Solve a Crank-Nicolson transient with heat from the verified field."""
+    if not math.isfinite(pulse_duration_ms) or pulse_duration_ms <= 0 or n_steps < 1:
         return None
-    oz = copper_oz or project.copper_oz or 1.0
-    thick_m = oz * OZ_TO_M
-    r_sheet = RHO_CU_20C / thick_m
-    g_sheet = 1.0 / r_sheet
-
-    minx, miny, maxx, maxy = copper_geom.bounds
-    span_x, span_y = max(maxx - minx, 20.0), max(maxy - miny, 20.0)
-    step = round(max(10.0, min(40.0, math.sqrt((span_x * span_y) / max(target_grid_cells, 200)))), 1)
-    xs = np.arange(minx + step / 2.0, maxx, step)
-    ys = np.arange(miny + step / 2.0, maxy, step)
-    nx, ny = len(xs), len(ys)
-    if nx < 2 or ny < 2:
+    steady, thermal = _solve_pour_fields(
+        project,
+        net_name=net_name,
+        source_xy=source_xy,
+        loads=loads,
+        endpoints=endpoints,
+        copper_oz=copper_oz,
+        layer_id=layer_id,
+        target_grid_cells=target_grid_cells,
+    )
+    if thermal is None or steady.peak_temp_rise_c is None:
         return None
 
-    xx, yy = np.meshgrid(xs, ys)
-    cell_mask = np.asarray(shapely_contains_xy(copper_geom, xx, yy), dtype=bool)
-    cell_id = np.full((ny, nx), -1, dtype=int)
-    active_coords: List[Tuple[int, int, float, float]] = []
-    ys_idx, xs_idx = np.nonzero(cell_mask)
-    for idx, (iy_np, ix_np) in enumerate(zip(ys_idx, xs_idx)):
-        iy, ix = int(iy_np), int(ix_np)
-        cell_id[iy, ix] = idx
-        active_coords.append((iy, ix, float(xs[ix]), float(ys[iy])))
-    n_active = len(active_coords)
-    if n_active < 4:
-        return None
+    # Include the thermal capacity of copper and 0.15 mm of adjacent FR-4.
+    c_cell_j_k = thermal.cell_area_m2 * (
+        RHO_CU_KG_M3 * CP_CU_J_KGK * thermal.copper_thickness_m
+        + RHO_FR4_KG_M3 * CP_FR4_J_KGK * 0.15e-3
+    )
+    dt_s = pulse_duration_ms * 1e-3 / n_steps
+    n_active = len(thermal.heat_w)
+    capacity = diags([c_cell_j_k / dt_s] * n_active, format="csc")
+    lhs = (capacity + 0.5 * thermal.conductance).tocsc()
+    rhs_mat = capacity - 0.5 * thermal.conductance
 
-    def cells_within(xy: Tuple[float, float], r_mil: float = 42.0) -> List[int]:
-        px, py = xy
-        r2 = r_mil * r_mil
-        hits = [i for i, (_, _, cx, cy) in enumerate(active_coords) if (cx - px) ** 2 + (cy - py) ** 2 <= r2]
-        if hits:
-            return hits
-        best = min(range(n_active), key=lambda i: (active_coords[i][2] - px) ** 2 + (active_coords[i][3] - py) ** 2)
-        return [best]
-
-    G = lil_matrix((n_active, n_active), dtype=float)
-    I_vec = np.zeros(n_active, dtype=float)
-    for i, (iy, ix, _, _) in enumerate(active_coords):
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            ny_i, nx_i = iy + dy, ix + dx
-            if 0 <= ny_i < ny and 0 <= nx_i < nx:
-                j = int(cell_id[ny_i, nx_i])
-                if j >= 0:
-                    G[i, i] += g_sheet
-                    G[i, j] -= g_sheet
-        G[i, i] += 1e-10
-
-    src_cells = set(cells_within(source_xy))
-    total_i = 0.0
-    for ld in loads:
-        lxy = ld.get("xy")
-        curr = float(ld.get("current_a", 0.0))
-        if lxy is None or curr <= 0:
-            continue
-        total_i += curr
-        lc = [c for c in cells_within((float(lxy[0]), float(lxy[1]))) if c not in src_cells]
-        for li in lc:
-            I_vec[li] -= curr / max(len(lc), 1)
-    for s_idx in src_cells:
-        G[s_idx, :] = 0.0
-        G[s_idx, s_idx] = 1.0
-        I_vec[s_idx] = 0.0
-    V = spsolve(G.tocsr(), I_vec)
-
-    # Assemble per-cell Joule heat Q [W] and spatial thermal conductance matrix K [W/K]
-    dx_m = step * MIL_TO_M
-    cell_area_m2 = dx_m * dx_m
-    q_vec = np.zeros(n_active, dtype=float)
-    K_mat = lil_matrix((n_active, n_active), dtype=float)
-    k_cond = K_CU_W_MK * thick_m
-    h_loss = 2.0 * H_CONV_W_M2K * cell_area_m2
-    for i, (iy, ix, _, _) in enumerate(active_coords):
-        vi = float(V[i])
-        K_mat[i, i] += h_loss
-        p_cell = 0.0
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            ny_i, nx_i = iy + dy, ix + dx
-            if 0 <= ny_i < ny and 0 <= nx_i < nx:
-                nb = int(cell_id[ny_i, nx_i])
-                if nb >= 0:
-                    dv = float(V[nb]) - vi
-                    p_cell += 0.5 * g_sheet * (dv * dv)
-                    K_mat[i, i] += k_cond
-                    K_mat[i, nb] -= k_cond
-        q_vec[i] = p_cell
-
-    K_csc = K_mat.tocsc()
-    dt_steady = float(np.max(spsolve(K_csc, q_vec)))
-
-    # Thermal capacitance per cell: copper layer + effective 0.15mm adjacent FR-4 boundary layer
-    c_cell_j_k = cell_area_m2 * (RHO_CU_KG_M3 * CP_CU_J_KGK * thick_m + RHO_FR4_KG_M3 * CP_FR4_J_KGK * 0.15e-3)
-    dt_s = max(pulse_duration_ms, 1.0) * 1e-3 / max(n_steps, 4)
-    c_over_dt = diags([c_cell_j_k / dt_s] * n_active, format="csc")
-    lhs = (c_over_dt + 0.5 * K_csc).tocsc()
-    rhs_mat = (c_over_dt - 0.5 * K_csc).tocsc()
-    solver = splu(lhs)
-
-    T = np.zeros(n_active, dtype=float)
+    temp = np.zeros(n_active, dtype=float)
     times_ms: List[float] = [0.0]
     curve_c: List[float] = [0.0]
-    for step_i in range(1, n_steps + 1):
-        rhs = rhs_mat.dot(T) + q_vec
-        T = solver.solve(rhs)
-        times_ms.append(round(step_i * dt_s * 1e3, 2))
-        curve_c.append(round(max(0.0, float(np.max(T))), 3))
+    try:
+        solver = splu(lhs)
+        for step_index in range(1, n_steps + 1):
+            temp = solver.solve(rhs_mat.dot(temp) + thermal.heat_w)
+            if not np.isfinite(temp).all():
+                return None
+            times_ms.append(round(step_index * dt_s * 1e3, 2))
+            curve_c.append(round(max(0.0, float(np.max(temp))), 3))
+    except (RuntimeError, ValueError):
+        return None
 
-    # Effective lumped thermal time constant tau ~ C_cell / h_loss [ms]
-    tau_ms = round((c_cell_j_k / max(h_loss, 1e-9)) * 1e3, 1)
+    total_current = sum(terminal.current_a for terminal in steady.endpoints if terminal.role == "load")
     return TransientThermalResult(
         net_name=net_name,
         pulse_duration_ms=pulse_duration_ms,
-        pulse_current_a=round(total_i, 2),
+        pulse_current_a=round(total_current, 2),
         time_ms=times_ms,
         peak_dt_curve_c=curve_c,
-        peak_pulse_dt_c=round(max(curve_c), 3),
-        steady_state_dt_c=round(dt_steady, 3),
-        thermal_time_constant_ms=tau_ms,
+        peak_pulse_dt_c=max(curve_c),
+        steady_state_dt_c=steady.peak_temp_rise_c,
+        thermal_time_constant_ms=round(c_cell_j_k / thermal.heat_loss_w_k * 1e3, 1),
     )

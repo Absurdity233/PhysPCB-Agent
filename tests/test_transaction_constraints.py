@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from physpcb.models import ConstraintLock
+from physpcb.agent.runtime import _new_findings
+from physpcb.models import ConstraintLock, PhysicsFinding
 from physpcb.lceda_bridge import resolve_eprj3_manifest
 from physpcb.tx_engine import HardwareTransactionManager, make_line_payload
 
@@ -72,3 +73,12 @@ def test_board_outline_lock_is_checked(tmp_path: Path) -> None:
     ok, _disp, violations = tx.verify_lock_integrity(cp)
     assert not ok
     assert any("outline" in item.lower() for item in violations)
+
+
+def test_new_violation_is_detected_even_when_the_count_stays_the_same() -> None:
+    old_overlap = PhysicsFinding(
+        finding_id="silk", engine="DFM_GEOM", severity="MEDIUM",
+        code="SILKSCREEN_ON_PAD", title="Silkscreen overlap", target_ids=["silk", "pad1"],
+    )
+    new_overlap = replace(old_overlap, target_ids=["silk", "pad2"])
+    assert _new_findings([old_overlap], [new_overlap]) == [new_overlap]

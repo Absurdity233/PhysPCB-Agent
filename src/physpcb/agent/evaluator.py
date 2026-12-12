@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 from physpcb import __version__
 from physpcb.agent.providers import BUILTIN_PROVIDERS, UnifiedLLMClient
 from physpcb.agent.runtime import HealingRunResult, run_healing_loop
+from physpcb.certificate import summarize_delivery_verification
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.report import generate_html_report
 
@@ -39,16 +40,22 @@ class CaseEvalOutcome:
     failure_reasons: List[str]
     power_connectivity_before: bool
     power_connectivity_after: bool
+    physical_status: str
+    repair_contract_passed: bool
+    pour_findings_after: List[str]
+    official_drc: Dict[str, Any]
+    file_integrity: Dict[str, Any]
 
 
 def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str]:
     reasons: List[str] = []
     bm = res.before.summary_metrics()
     am = res.after.summary_metrics()
+    physical_status = getattr(res, "physical_status", "") or res.status
 
     if contract.get("expect_infeasible"):
-        if res.status != "REJECTED_INFEASIBLE":
-            reasons.append(f"Expected REJECTED_INFEASIBLE, got {res.status}")
+        if physical_status != "REJECTED_INFEASIBLE":
+            reasons.append(f"Expected REJECTED_INFEASIBLE, got {physical_status}")
         if res.sha256_before != res.sha256_after:
             reasons.append("Infeasible board was modified (SHA-256 mismatch)")
         return reasons
@@ -58,8 +65,12 @@ def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str
             reasons.append("Expected at least 1 O(1) rollback step")
 
     if contract.get("expect_unverified_power"):
-        if res.after.ir_drop.connectivity_verified or res.status != "PARTIAL":
+        if res.after.ir_drop.connectivity_verified or physical_status != "PARTIAL":
             reasons.append("Expected PARTIAL because the available copper geometry cannot verify the power path")
+    elif contract.get("expect_residual_pour_findings"):
+        reasons.extend(_check_partial_pour_repair(res, contract, physical_status))
+    elif physical_status != "HEALED":
+        reasons.append(f"Expected HEALED on the physical checks, got {physical_status}")
 
     min_drop_pct = contract.get("min_drop_reduction_pct")
     if min_drop_pct is not None:
@@ -89,6 +100,45 @@ def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str
     if res.lock_displacement_mm > 0.001:
         reasons.append(f"Constraint lock displaced by {res.lock_displacement_mm} mm")
 
+    return reasons
+
+
+def _check_partial_pour_repair(
+    res: HealingRunResult, contract: Dict[str, Any], physical_status: str
+) -> List[str]:
+    reasons = []
+    before = res.before.pour_fdm
+    after = res.after.pour_fdm
+    if physical_status != "PARTIAL":
+        reasons.append(f"Expected PARTIAL with documented residual copper pour violations, got {physical_status}")
+    if not before or not after or not before.verified or not after.verified:
+        reasons.append("Copper pour baseline and repaired board must both have verified FDM solutions")
+        return reasons
+
+    expected = set(contract["expect_residual_pour_findings"])
+    actual = {finding.code for finding in after.findings}
+    if actual != expected:
+        reasons.append(f"Expected residual copper pour findings {sorted(expected)}, got {sorted(actual)}")
+
+    before_j = before.peak_current_density_a_mm2
+    after_j = after.peak_current_density_a_mm2
+    target_pct = float(contract["min_pour_current_density_reduction_pct"])
+    if before_j is None or before_j <= 0 or after_j is None:
+        reasons.append("Copper pour peak current density reduction could not be verified")
+    else:
+        reduction_pct = (before_j - after_j) / before_j * 100.0
+        if reduction_pct < target_pct:
+            reasons.append(f"Copper pour current density reduction {reduction_pct:.1f}% < required {target_pct:g}%")
+
+    # A PARTIAL run should pass this case for the expected pour findings alone.
+    power = res.after.ir_drop
+    limits = res.effective_limits
+    if (
+        not power.connectivity_verified
+        or power.max_drop_mv > limits["max_drop_mv"]
+        or power.max_temp_rise_c > limits["max_temp_rise_c"]
+    ):
+        reasons.append("The independently checked power traces did not meet their electrical and thermal limits")
     return reasons
 
 
@@ -140,6 +190,9 @@ def evaluate_provider_on_bench(
             net_name=ps["net_name"],
             source_xy=tuple(ps["source_xy"]) if ps.get("source_xy") else None,
             source_designator=ps.get("source_designator"),
+            source_pin=ps.get("source_pin"),
+            source_pad_id=ps.get("source_pad_id"),
+            source_layer_id=ps.get("source_layer_id"),
             loads=ps.get("loads", []),
             max_drop_mv=float(ps.get("max_drop_mv", 50.0)),
             max_temp_rise_c=float(ps.get("max_temp_rise_c", 25.0)),
@@ -155,6 +208,7 @@ def evaluate_provider_on_bench(
         )
 
         case_out = out_root / cid
+        case_out.mkdir(parents=True, exist_ok=True)
         res = run_healing_loop(
             proj_src,
             case_out / "healed_project",
@@ -169,8 +223,19 @@ def evaluate_provider_on_bench(
             validate_v3_format=True,
             demonstrate_rollback_probe=bool(c.get("demonstrate_rollback_probe", False)),
         )
-        generate_html_report(res, case_out / "phys-report.html")
         reasons = _check_contract(res, c.get("contract", {}))
+        repair_contract_passed = not reasons
+        physical_status = getattr(res, "physical_status", "") or res.status
+        final_pour = getattr(res.after, "pour_fdm", None)
+        pour_findings_after = sorted({finding.code for finding in final_pour.findings}) if final_pour else []
+        official_drc, file_integrity = summarize_delivery_verification(res, require_official_drc=verify_cli)
+        if official_drc["status"] == "failed":
+            reasons.append(f"Official DRC reported {official_drc['total_drc_errors']} errors")
+        elif official_drc["status"] == "unverified":
+            reasons.append("Required official DRC was not verified on the final saved PCB")
+        if file_integrity["status"] != "matched":
+            reasons.append(f"Final PCB SHA-256 check: {file_integrity['status']}")
+        generate_html_report(res, case_out / "phys-report.html")
         am = res.after.summary_metrics()
         outcomes.append(
             CaseEvalOutcome(
@@ -188,6 +253,11 @@ def evaluate_provider_on_bench(
                 failure_reasons=reasons,
                 power_connectivity_before=res.before.ir_drop.connectivity_verified,
                 power_connectivity_after=res.after.ir_drop.connectivity_verified,
+                physical_status=physical_status,
+                repair_contract_passed=repair_contract_passed,
+                pour_findings_after=pour_findings_after,
+                official_drc=official_drc,
+                file_integrity=file_integrity,
             )
         )
         # Save sanitized trace JSON (never contains API keys)
@@ -198,6 +268,11 @@ def evaluate_provider_on_bench(
             "status": res.status,
             "passed": len(reasons) == 0,
             "failure_reasons": reasons,
+            "physical_status": physical_status,
+            "repair_contract_passed": repair_contract_passed,
+            "pour_findings_after": pour_findings_after,
+            "official_drc": official_drc,
+            "file_integrity": file_integrity,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
             "power_connectivity_before": res.before.ir_drop.connectivity_verified,
@@ -213,15 +288,15 @@ def evaluate_provider_on_bench(
         "provider_key": provider_key or "baseline",
         "vendor": client.spec.vendor if client else "Deterministic Physics Baseline",
         "model": client.spec.model if client else f"physpcb-engine-v{__version__}",
-        "status": "PASSED" if passed_cnt == len(cases) and cases else "PARTIAL",
+        "status": "NO_CASES" if not cases else ("PASSED" if passed_cnt == len(cases) else "PARTIAL"),
         "passed_cases": passed_cnt,
         "total_cases": len(cases),
         "total_elapsed_s": round(time.perf_counter() - t0, 3),
         "repro_cmd": (
             f"physpcb eval --providers {provider_key} --cases {cases_dir}"
             if provider_key
-            else f"physpcb eval --include-baseline --cases {cases_dir}"
-        ),
+            else f"physpcb eval --baseline-only --cases {cases_dir}"
+        ) + (" --verify-cli" if verify_cli else ""),
         "trace_dir": str(out_root),
         "outcomes": [asdict(o) for o in outcomes],
     }
@@ -245,7 +320,7 @@ def write_model_matrix_md(results: List[Dict[str, Any]], output_md: str | Path) 
             cmd = f"`export {r.get('api_key_env')}=<KEY> && physpcb eval --providers {r['provider_key']}`"
             lines.append(f"| {r['vendor']} | `{r['model']}` | — | ⬜ 待配置 Key 实测 | — | {cmd} |")
         else:
-            badge = "✅ 全通" if r["status"] == "PASSED" else "🟡 部分通过"
+            badge = {"PASSED": "✅ 全通", "NO_CASES": "❌ 未找到案例"}.get(r["status"], "🟡 部分通过")
             lines.append(
                 f"| {r['vendor']} | `{r['model']}` | **{r['passed_cases']} / {r['total_cases']}** | {badge} | {r.get('total_elapsed_s', 0)}s | `{r['repro_cmd']}` |"
             )
@@ -256,15 +331,33 @@ def write_model_matrix_md(results: List[Dict[str, Any]], output_md: str | Path) 
             continue
         lines.append(f"### {r['vendor']} (`{r['model']}`)")
         lines.append("")
-        lines.append("| 案例 ID | 结论 | 状态 | 压降变化 (mV) | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |")
-        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: |")
+        lines.append("| 案例 ID | 基准结果 | 运行状态 | 修复达标¹ | 官方 DRC | 文件完整性 | 压降变化 (mV) | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
         for o in r.get("outcomes", []):
             ok_str = "✅ PASS" if o["passed"] else "❌ FAIL"
+            repair = {True: "通过", False: "失败"}.get(o.get("repair_contract_passed"), "未记录")
+            drc = o.get("official_drc") or {}
+            integrity = o.get("file_integrity") or {}
+            drc_label = {
+                "not_requested": "未请求", "passed": "已通过", "failed": "检查未通过", "unverified": "未验证",
+            }.get(drc.get("status"), "未记录")
+            file_label = {"matched": "哈希匹配", "mismatch": "哈希不匹配", "unverified": "未验证"}.get(
+                integrity.get("status"), "未记录"
+            )
+            before_drop = "未验证" if o.get("power_connectivity_before") is False else f"{o['before_drop_mv']:.1f}"
+            after_drop = "未验证" if o.get("power_connectivity_after") is False else f"{o['after_drop_mv']:.1f}"
             lines.append(
-                f"| `{o['case_id']}` | {ok_str} | `{o['status']}` | {o['before_drop_mv']:.1f} → {o['after_drop_mv']:.1f} | "
+                f"| `{o['case_id']}` | {ok_str} | `{o['status']}` | {repair} | {drc_label} | {file_label} | "
+                f"{before_drop} → {after_drop} | "
                 f"{o['rounds']} / {o['rollbacks']} | {o['dfm_after']} / {o['imp_viols_after']} | {o['lock_disp_mm']:.4f} mm |"
             )
         lines.append("")
+        for o in r.get("outcomes", []):
+            for reason in o.get("failure_reasons", []):
+                lines.append(f"- `{o['case_id']}` · {reason}")
+        lines.append("")
+
+    lines.append("¹ 按案例验收约定判定，也包含预期保留指定覆铜告警、拒绝修改或无法验证电源路径的案例。")
 
     out = Path(output_md)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -310,6 +403,10 @@ def run_benchmark_matrix(
         if res_pk.get("status") != "SKIPPED_NO_KEY":
             merged_by_key[pk] = res_pk
 
+    if not merge_history:
+        write_model_matrix_md(current_run, matrix_path)
+        return current_run
+
     # Assemble canonical full matrix order: baseline + all built-in providers + any custom providers
     ordered_keys: List[str] = []
     if "baseline" in merged_by_key or include_baseline:
@@ -340,10 +437,9 @@ def run_benchmark_matrix(
                 }
             )
 
-    if merge_history:
-        registry_path.parent.mkdir(parents=True, exist_ok=True)
-        verified_only = [r for r in final_results if r.get("status") != "SKIPPED_NO_KEY"]
-        registry_path.write_text(json.dumps(verified_only, ensure_ascii=False, indent=2), encoding="utf-8")
+    registry_path.parent.mkdir(parents=True, exist_ok=True)
+    verified_only = [r for r in final_results if r.get("status") != "SKIPPED_NO_KEY"]
+    registry_path.write_text(json.dumps(verified_only, ensure_ascii=False, indent=2), encoding="utf-8")
 
     write_model_matrix_md(final_results, matrix_path)
     return final_results

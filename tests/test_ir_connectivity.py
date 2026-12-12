@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from physpcb.models import FillRegionModel, PcbProjectModel, PourModel, PowerSpec, TrackModel
+from physpcb.models import ComponentModel, FillRegionModel, PadModel, PcbProjectModel, PourModel, PowerSpec, TrackModel
 from physpcb.parser import _extract_closed_copper_rings
 from physpcb.physics.ir_drop import solve_ir_drop
+from physpcb.schematic import infer_power_loads_from_project
 
 
 def _track(track_id, start_x, end_x, *, layer=1):
@@ -112,3 +113,88 @@ def test_unmodelled_drill_type_does_not_connect_layers() -> None:
     assert solve_ir_drop(project, spec).findings[-1].code == "POWER_LOAD_DISCONNECTED"
     via.via_type = "NORMAL"
     assert solve_ir_drop(project, spec).connectivity_verified
+
+
+@pytest.mark.parametrize("connected", [False, True])
+def test_terminal_resolution_and_solution_ignore_trace_record_order(connected: bool) -> None:
+    tracks = [_track("upstream", 0, 100), _track("downstream", 200, 300)]
+    if connected:
+        tracks.append(_track("bridge", 100, 200))
+    source = PadModel("source-pad", None, "J1", "1", "VCC", 1, 0, 0, 10, 10)
+    load = PadModel("load-pad", None, "U1", "2", "VCC", 1, 300, 0, 10, 10)
+    explicit = PowerSpec(net_name="VCC", source_pad_id=source.pad_id, loads=[{
+        "pad_id": load.pad_id, "current_a": 1.0,
+    }])
+    unspecified_source = PowerSpec(net_name="VCC", loads=[{"current_a": 1.0}])
+    unspecified_load = PowerSpec(net_name="VCC", source_pad_id=source.pad_id, loads=[{"current_a": 1.0}])
+    results = []
+
+    for sequence in (tracks, list(reversed(tracks))):
+        project = PcbProjectModel(project_dir="", epcb2_path="",
+                                  tracks={t.line_id: t for t in sequence}, free_pads=[source, load])
+        for spec, code in (
+            (unspecified_source, "POWER_SOURCE_CONFIRMATION_REQUIRED"),
+            (unspecified_load, "POWER_LOAD_CONFIRMATION_REQUIRED"),
+        ):
+            result = solve_ir_drop(project, spec)
+            assert not result.connectivity_verified
+            assert result.findings[-1].code == code
+        results.append(solve_ir_drop(project, explicit))
+
+    assert [r.connectivity_verified for r in results] == [connected, connected]
+    assert results[0].max_drop_mv == results[1].max_drop_mv
+    assert results[0].branch_metrics == results[1].branch_metrics
+    assert results[0].endpoints == results[1].endpoints
+    assert [endpoint.pad_id for endpoint in results[0].endpoints] == [source.pad_id, load.pad_id]
+    assert "供电" in results[0].heatmap_svg
+    assert "负载" in results[0].heatmap_svg
+    if not connected:
+        assert all(r.findings[-1].code == "POWER_LOAD_DISCONNECTED" for r in results)
+        assert "未验证" in results[0].heatmap_svg
+
+
+def test_designator_requires_pin_confirmation_even_on_connected_copper() -> None:
+    track = _track("bus", 0, 300)
+    source = PadModel("j1-1", "j1", "J1", "1", "VCC", 1, 0, 0, 10, 10)
+    alternate = PadModel("j1-2", "j1", "J1", "2", "VCC", 1, 60, 0, 10, 10)
+    project = PcbProjectModel(project_dir="", epcb2_path="", tracks={track.line_id: track},
+                              free_pads=[alternate, source])
+    spec = PowerSpec(net_name="VCC", source_designator="J1", loads=[{"xy": (300, 0), "current_a": 1.0}])
+
+    ambiguous = solve_ir_drop(project, spec)
+    assert not ambiguous.connectivity_verified
+    assert ambiguous.findings[-1].code == "POWER_SOURCE_CONFIRMATION_REQUIRED"
+    assert "J1.1" in ambiguous.findings[-1].evidence and "J1.2" in ambiguous.findings[-1].evidence
+    spec.source_pin = "1"
+    confirmed = solve_ir_drop(project, spec)
+    assert confirmed.connectivity_verified
+    assert confirmed.endpoints[0].pad_id == source.pad_id
+
+
+def test_coordinate_on_multiple_copper_layers_requires_layer_confirmation() -> None:
+    tracks = [_track("top", 0, 300), _track("bottom", 0, 300, layer=2)]
+    project = PcbProjectModel(project_dir="", epcb2_path="", tracks={t.line_id: t for t in tracks})
+    spec = PowerSpec(net_name="VCC", source_xy=(0, 0), loads=[{"xy": (300, 0), "current_a": 1.0}])
+    assert solve_ir_drop(project, spec).findings[-1].code == "POWER_SOURCE_CONFIRMATION_REQUIRED"
+    spec.source_layer_id = 1
+    assert solve_ir_drop(project, spec).findings[-1].code == "POWER_LOAD_CONFIRMATION_REQUIRED"
+    spec.loads[0]["layer_id"] = 1
+    assert solve_ir_drop(project, spec).connectivity_verified
+
+
+def test_schematic_multiple_supply_pads_remain_unconfirmed(tmp_path) -> None:
+    first = PadModel("u1-1", "u1", "U1", "1", "VCC", 1, 0, 0, 10, 10)
+    second = PadModel("u1-2", "u1", "U1", "2", "VCC", 1, 60, 0, 10, 10)
+    chip = ComponentModel(
+        comp_id="u1", designator="U1", value="STM32", device_name="STM32",
+        device_uuid="", footprint_uuid="", footprint_name="", lcsc_part="", jlc_part_class="",
+        x=0, y=0, angle=0, layer_id=1, pads=[second, first],
+    )
+    project = PcbProjectModel(project_dir=str(tmp_path), epcb2_path="", components={"u1": chip})
+    ambiguous = infer_power_loads_from_project(project)
+    assert not ambiguous.inferred_loads
+    assert "请确认 U1" in ambiguous.sch_pcb_mismatch_warnings[0]
+
+    chip.pads.remove(second)
+    unique = infer_power_loads_from_project(project)
+    assert unique.recommended_specs[0].loads[0]["pad_id"] == first.pad_id

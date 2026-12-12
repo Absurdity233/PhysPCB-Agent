@@ -79,7 +79,7 @@ def test_2d_irregular_pour_fdm_detects_slotted_neck_crowding() -> None:
     )
     assert drop_only is not None
     assert drop_only.max_drop_mv > 0.01
-    assert any(f.code == "POUR_CURRENT_CROWDING" for f in drop_only.findings)
+    assert {finding.code for finding in drop_only.findings} == {"POUR_FDM_VOLTAGE_DROP"}
 
 
 def test_jlcpcb_stackup_impedance_accuracy_and_synthesis() -> None:

@@ -91,6 +91,49 @@ def summarize_cli_verification(result: HealingRunResult) -> Dict[str, Any]:
     }
 
 
+def summarize_file_integrity(result: HealingRunResult) -> Dict[str, Any]:
+    """Compare the saved PCB's bytes with the final hash recorded by the run."""
+    from physpcb.tx_engine import sha256_file
+
+    expected = result.sha256_after or None
+    actual = None
+    status = "unverified"
+    epcb2_path = getattr(result, "epcb2_path", "")
+    if epcb2_path and expected:
+        try:
+            actual = sha256_file(epcb2_path)
+        except OSError:
+            pass
+        else:
+            status = "matched" if actual == expected else "mismatch"
+    return {"status": status, "expected_sha256": expected, "actual_sha256": actual}
+
+
+def summarize_delivery_verification(
+    result: HealingRunResult,
+    *,
+    require_official_drc: bool = False,
+) -> tuple[Dict[str, Any], Dict[str, Any]]:
+    """Compare final DRC evidence with the hash of the PCB on disk."""
+    official = summarize_cli_verification(result)
+    integrity = summarize_file_integrity(result)
+    official["requested"] = require_official_drc or official["requested"]
+    if not official["requested"]:
+        official["status"] = "not_requested"
+    elif (
+        official["verified"]
+        and official["post_save_verified"] is True
+        and official["verified_epcb2_sha256"]
+        and official["verified_epcb2_sha256"] == integrity["actual_sha256"]
+    ):
+        official["status"] = "passed"
+    elif official["drc_state"] == "failed":
+        official["status"] = "failed"
+    else:
+        official["status"] = "unverified"
+    return official, integrity
+
+
 def build_signoff_certificate(
     result: HealingRunResult,
     *,
@@ -148,7 +191,9 @@ def build_signoff_certificate(
         "issued_at_utc": datetime.now(timezone.utc).isoformat(),
         "project_name": result.project_name,
         "profile": asdict(ENGINEERING_PROFILES.get(profile_name, ENGINEERING_PROFILES["jlcpcb_standard"])),
+        "effective_limits": getattr(result, "effective_limits", {}),
         "verdict": result.status,
+        "physical_verdict": getattr(result, "physical_status", "") or result.status,
         "decision_source": result.decision_source,
         "fingerprints": {
             "pcb_uuid": result.pcb_uuid or (result.cli_after or {}).get("expected_pcb_uuid"),
@@ -161,6 +206,10 @@ def build_signoff_certificate(
         "power_connectivity_verified": {
             "before": result.before.ir_drop.connectivity_verified,
             "after": result.after.ir_drop.connectivity_verified,
+        },
+        "power_endpoints": {
+            "before": [asdict(endpoint) for endpoint in getattr(result.before.ir_drop, "endpoints", [])],
+            "after": [asdict(endpoint) for endpoint in getattr(result.after.ir_drop, "endpoints", [])],
         },
         "cli_verification": cli,
         "transaction_chain": tx_chain,

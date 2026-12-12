@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 from collections import deque
 from dataclasses import dataclass, field
+from html import escape
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -33,6 +34,7 @@ from physpcb.models import (
     PadModel,
     PcbProjectModel,
     PhysicsFinding,
+    PowerEndpoint,
     PowerSpec,
     TrackModel,
 )
@@ -85,6 +87,7 @@ class IrDropReport:
         }
     )
     connectivity_verified: bool = True
+    endpoints: List[PowerEndpoint] = field(default_factory=list)
 
 
 def ipc_min_width_mil(current_a: float, max_temp_rise_c: float, copper_oz: float, external: bool = True) -> float:
@@ -209,13 +212,13 @@ def _ordered_active_copper_layers(project: PcbProjectModel, layer_ids: set[int])
     """Order copper layers by stack position, falling back to layer IDs."""
     active = set(layer_ids) | {LAYER_TOP, LAYER_BOTTOM}
 
-    def stack_key(layer_id: int) -> Tuple[int, int]:
+    def stack_key(layer_id: int) -> Tuple[int, int, int]:
         if layer_id == LAYER_TOP:
-            return (0, 0)
+            return (0, 0, layer_id)
         if layer_id == LAYER_BOTTOM:
-            return (2, 0)
+            return (2, 0, layer_id)
         layer = project.layers.get(layer_id)
-        return (1, int(layer.z_index) if layer is not None else int(layer_id))
+        return (1, int(layer.z_index) if layer is not None else int(layer_id), layer_id)
 
     return sorted(active, key=stack_key)
 
@@ -227,6 +230,9 @@ def render_ir_heatmap_svg(
     max_drop_mv: float,
     max_temp_c: float,
     limit_temp_c: float,
+    endpoints: Optional[List[PowerEndpoint]] = None,
+    *,
+    verified: bool = True,
 ) -> str:
     """Render an inline self-contained SVG overlay of board outline, pads, and thermal/IR branches."""
     xs: List[float] = [p[0] for p in project.board_outline]
@@ -234,6 +240,9 @@ def render_ir_heatmap_svg(
     for b in branches:
         xs.extend([b.start_xy[0], b.end_xy[0]])
         ys.extend([b.start_xy[1], b.end_xy[1]])
+    for endpoint in endpoints or ():
+        xs.append(endpoint.xy_mil[0])
+        ys.append(endpoint.xy_mil[1])
     if not xs or not ys:
         return "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='300'></svg>"
 
@@ -252,11 +261,12 @@ def render_ir_heatmap_svg(
         # Flip Y so EasyEDA Y-up renders naturally top-to-bottom
         return svg_h - pad_b - (y - min_y) * scale
 
+    subtitle = f"Max Drop: {max_drop_mv:.1f} mV | Peak dT: +{max_temp_c:.1f} C" if verified else "未验证"
     parts: List[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w} {svg_h}" '
         'style="width:100%;height:auto;background:#0f172a;border-radius:10px;font-family:system-ui,sans-serif;">',
-        f'<text x="20" y="26" fill="#f8fafc" font-size="14" font-weight="600">{title} '
-        f'| Max Drop: {max_drop_mv:.1f} mV | Peak dT: +{max_temp_c:.1f} C</text>',
+        f'<text x="20" y="26" fill="#f8fafc" font-size="14" font-weight="600">{escape(title)} '
+        f'| {subtitle}</text>',
     ]
 
     # Board outline
@@ -321,6 +331,23 @@ def render_ir_heatmap_svg(
             f'HOTSPOT +{hottest.temp_rise_c:.1f}C ({hottest.width_mil:.0f}mil, {hottest.current_a:.2f}A)</text>'
         )
 
+    # Terminal labels use the confirmed contact location, including when
+    # contacts are known and the path between them is open.
+    for terminal in endpoints or ():
+        x, y = tx(terminal.xy_mil[0]), ty(terminal.xy_mil[1])
+        role = "供电" if terminal.role == "source" else "负载"
+        color = "#60a5fa" if terminal.role == "source" else "#fbbf24"
+        label = escape(f"{role} {terminal.label} · {terminal.current_a:g} A")
+        align_to_right = x <= svg_w * 0.6
+        label_x = x + 9 if align_to_right else x - 9
+        anchor = "start" if align_to_right else "end"
+        parts.append(
+            f'<g><title>{label} · L{terminal.layer_id}</title>'
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{color}" stroke="#0f172a" stroke-width="1.5"/>'
+            f'<text x="{label_x:.1f}" y="{y-8:.1f}" text-anchor="{anchor}" fill="{color}" font-size="11">'
+            f'{label}</text></g>'
+        )
+
     # Legend gradient bar
     bar_x, bar_y, bar_w = 20, svg_h - 24, 200
     for i in range(20):
@@ -340,14 +367,18 @@ def solve_ir_drop(
 ) -> IrDropReport:
     """Solve 2D DC IR-Drop & steady-state IPC-2152 thermal profile on target power net."""
     copper_oz = spec.copper_oz or project.copper_oz or 1.0
-    net_tracks = [t for t in project.tracks.values() if t.net_name == spec.net_name]
-    net_vias = [v for v in project.vias.values() if v.net_name == spec.net_name]
-    net_pads = [p for p in project.all_pads() if p.net_name == spec.net_name]
+    net_tracks = sorted((t for t in project.tracks.values() if t.net_name == spec.net_name),
+                        key=lambda t: t.line_id)
+    net_vias = sorted((v for v in project.vias.values() if v.net_name == spec.net_name),
+                      key=lambda v: v.via_id)
+    net_pads = sorted((p for p in project.all_pads() if p.net_name == spec.net_name), key=lambda p: p.pad_id)
+    endpoints: list[PowerEndpoint] = []
 
     try:
         load_currents = [float(ld.get("current_a", 0.0)) for ld in spec.loads]
+        load_heat = [float(ld.get("heat_w", 0.0)) for ld in spec.loads]
     except (TypeError, ValueError, OverflowError):
-        load_currents = [math.nan]
+        load_currents, load_heat = [math.nan], [math.nan]
     valid_currents = all(math.isfinite(current) and current >= 0.0 for current in load_currents)
     total_load_a = sum(load_currents) if valid_currents else 0.0
 
@@ -406,20 +437,26 @@ def solve_ir_drop(
             feasible=feasible,
             connectivity_verified=False,
             feasibility_notes=feas_notes,
+            endpoints=endpoints,
+            heatmap_svg=render_ir_heatmap_svg(
+                project, [], f"DC IR-Drop ({spec.net_name})", 0, 0, spec.max_temp_rise_c, endpoints, verified=False,
+            ) if endpoints else "",
         )
 
     if not valid_currents:
         return unverified_report("POWER_LOAD_INVALID", "负载电流必须为有限的非负数")
+    if not all(math.isfinite(heat) and heat >= 0.0 for heat in load_heat):
+        return unverified_report("POWER_LOAD_INVALID", "负载耗散功率必须为有限的非负数")
 
     net_planes = [
         (pour.pour_id, pour.layer_id, poly)
-        for pour in project.pours.values() if pour.net_name == spec.net_name
+        for _, pour in sorted(project.pours.items()) if pour.net_name == spec.net_name
         for poly in _solid_components(_poured_copper(
             pour.filled_polygons if pour.connectivity_polygons is None else pour.connectivity_polygons,
         ))
     ] + [
         (fill.fill_id, fill.layer_id, poly)
-        for fill in project.fill_regions.values() if fill.net_name == spec.net_name
+        for _, fill in sorted(project.fill_regions.items()) if fill.net_name == spec.net_name
         for poly in _solid_components(_poured_copper(
             fill.polygons if fill.connectivity_polygons is None else fill.connectivity_polygons,
         ))
@@ -474,6 +511,7 @@ def solve_ir_drop(
     elements_by_layer: dict[int, list[int]] = {lid: [] for lid in active_layers}
     element_nodes: dict[int, set[int]] = {}
     pad_elements: dict[str, list[int]] = {}
+    plated_contacts: dict[tuple[float, float], list[set[int]]] = {}
 
     def add_element(element: _CopperElement) -> int:
         idx = len(elements)
@@ -493,13 +531,11 @@ def solve_ir_drop(
         element_nodes[idx].add(node)
         return node
 
-    track_elements: dict[str, int] = {}
     for tr in net_tracks:
         line = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
-        track_elements[tr.line_id] = add_element(
+        idx = add_element(
             _CopperElement(tr.line_id, "TRACK", tr.layer_id, line.buffer(tr.width / 2), (tr.start_x, tr.start_y), tr)
         )
-        idx = track_elements[tr.line_id]
         attach(idx, Point(tr.start_x, tr.start_y))
         attach(idx, Point(tr.end_x, tr.end_y))
 
@@ -514,6 +550,8 @@ def solve_ir_drop(
                 continue
             nums.append(add_element(_CopperElement(pad.pad_id, "PAD", lid, shape, (pad.x, pad.y))))
         pad_elements[pad.pad_id] = nums
+        if len(nums) > 1:
+            plated_contacts.setdefault((pad.x, pad.y), []).append({elements[idx].layer_id for idx in nums})
         for a, b in zip(nums, nums[1:]):
             p = Point(pad.x, pad.y)
             add_branch("VIA", elements[a], attach(a, p), attach(b, p), width_mil=pad.hole_diameter)
@@ -527,6 +565,8 @@ def solve_ir_drop(
         ring = center.buffer(via.via_diameter / 2).difference(center.buffer(via.hole_diameter / 2))
         attachable = [lid for lid in active_layers if str(lid) not in unused]
         nums = [add_element(_CopperElement(via.via_id, "VIA", lid, ring, (via.x, via.y))) for lid in attachable]
+        if len(nums) > 1 and not ring.is_empty:
+            plated_contacts.setdefault((via.x, via.y), []).append(set(attachable))
         for a, b in zip(nums, nums[1:]):
             add_branch("VIA", elements[a], attach(a, center), attach(b, center), width_mil=via.hole_diameter)
 
@@ -584,54 +624,85 @@ def solve_ir_drop(
             nodes.extend(attach(idx, pt) for idx in sorted(intersecting))
         return nodes
 
-    def designator_nodes(designator: str, pin: str | None = None) -> list[int]:
-        comp = project.component_by_designator(designator)
-        if comp is None:
-            return []
-        return [
-            attach(idx, Point(pad.x, pad.y))
-            for pad in comp.pads
-            if pad.net_name == spec.net_name and (pin is None or pad.num == pin)
-            for idx in pad_elements.get(pad.pad_id, [])
-        ]
+    def resolve_terminal(
+        role: str, current: float, *, xy: tuple[float, float] | None = None, layer_id: int | None = None,
+        designator: str | None = None, pin: str | None = None, pad_id: str | None = None,
+        heat_w: float = 0.0,
+    ) -> tuple[list[int], tuple[str, str] | None]:
+        role_name = "供电端" if role == "source" else "负载端"
+        code_prefix = f"POWER_{role.upper()}"
+        label = str(pad_id or designator or xy or "")
+        pad = None
+        if xy is not None and (pad_id or designator or pin is not None):
+            return [], (f"{code_prefix}_CONFIRMATION_REQUIRED",
+                        f"电源网 {spec.net_name} 的{role_name}同时指定了焊盘与坐标，请保留一种")
+        if pad_id or designator:
+            # A designator can identify the terminal only when it has a
+            # unique matching pad on this net. Routing order carries no role.
+            matches = [
+                candidate for candidate in net_pads
+                if (not pad_id or candidate.pad_id == pad_id)
+                and (not designator or candidate.designator.strip().upper() == str(designator).strip().upper())
+                and (pin is None or candidate.num == str(pin))
+            ]
+            if len(matches) > 1:
+                choices = "、".join(f"{p.designator}.{p.num} [{p.pad_id}]" for p in matches[:8])
+                if len(matches) > 8:
+                    choices += f" 等 {len(matches)} 项"
+                return [], (f"{code_prefix}_CONFIRMATION_REQUIRED",
+                            f"请确认电源网 {spec.net_name} 的{role_name}焊盘，候选为 {choices}")
+            if matches:
+                pad = matches[0]
+            nodes = [
+                attach(idx, Point(pad.x, pad.y))
+                for idx in pad_elements.get(pad.pad_id, [])
+                if layer_id is None or elements[idx].layer_id == layer_id
+            ] if pad else []
+        elif xy is not None:
+            nodes = coord_nodes(xy, layer_id)
+            layers = sorted({node_list[node][0] for node in nodes})
+            if len(layers) > 1:
+                contacts = plated_contacts.get(tuple(map(float, xy)), [])
+                if len(contacts) != 1 or not set(layers) <= contacts[0]:
+                    return [], (f"{code_prefix}_CONFIRMATION_REQUIRED",
+                                f"电源网 {spec.net_name} 的{role_name}坐标 {label} 命中多个铜层 {layers}，请指定层或焊盘")
+        else:
+            return [], (f"{code_prefix}_CONFIRMATION_REQUIRED",
+                        f"请确认电源网 {spec.net_name} 的{role_name}焊盘或铜坐标")
+        if not nodes:
+            return [], (f"{code_prefix}_UNRESOLVED", f"找不到电源网 {spec.net_name} 上{role_name} {label} 的铜接点")
+        if pad:
+            label = f"{pad.designator}.{pad.num}" if pad.component_id else pad.pad_id
+            terminal_xy = (pad.x, pad.y)
+        else:
+            terminal_xy = (float(xy[0]), float(xy[1]))
+            label = f"({terminal_xy[0]:g}, {terminal_xy[1]:g}) mil"
+        endpoint_role = "source" if role == "source" else "load"
+        endpoints.append(PowerEndpoint(endpoint_role, label, terminal_xy, node_list[nodes[0]][0], current,
+                                       pad.pad_id if pad else "", heat_w))
+        return nodes, None
 
-    if spec.source_xy is not None:
-        source_nodes = coord_nodes(spec.source_xy)
-    elif spec.source_designator:
-        source_nodes = designator_nodes(spec.source_designator)
-    elif net_tracks:
-        first_track = net_tracks[0]
-        source_nodes = [attach(track_elements[first_track.line_id], Point(first_track.start_x, first_track.start_y))]
-    else:
-        source_nodes = []
-    if not source_nodes:
-        return unverified_report(
-            "POWER_SOURCE_UNRESOLVED",
-            f"找不到电源网 {spec.net_name} 的供电起点 {spec.source_designator or spec.source_xy or ''}",
-        )
+    source_nodes, error = resolve_terminal(
+        "source", total_load_a, xy=spec.source_xy, layer_id=spec.source_layer_id,
+        designator=spec.source_designator, pin=spec.source_pin, pad_id=spec.source_pad_id,
+    )
+    if error is not None:
+        return unverified_report(*error)
     src_node = source_nodes[0]
     src_xy = node_list[src_node][1:]
 
     load_targets: list[tuple[str, float, list[int]]] = []
-    for idx, (ld, current) in enumerate(zip(spec.loads, load_currents), 1):
-        if current == 0:
+    for ld, current, heat in zip(spec.loads, load_currents, load_heat):
+        if current == heat == 0:
             continue
-        designator = ld.get("designator")
-        pin = ld.get("pin")
-        xy = ld.get("xy")
-        label = str(designator or xy or idx)
-        if xy is not None:
-            targets = coord_nodes(xy, ld.get("layer_id"))
-        elif designator:
-            targets = designator_nodes(str(designator), str(pin) if pin is not None else None)
-        elif net_tracks:
-            last_track = net_tracks[-1]
-            targets = [attach(track_elements[last_track.line_id], Point(last_track.end_x, last_track.end_y))]
-        else:
-            targets = []
-        if not targets:
-            return unverified_report("POWER_LOAD_UNRESOLVED", f"找不到电源网 {spec.net_name} 上负载 {label} 的铜连接")
-        load_targets.append((label, current, targets))
+        targets, error = resolve_terminal(
+            "load", current, xy=ld.get("xy"), layer_id=ld.get("layer_id"), designator=ld.get("designator"),
+            pin=ld.get("pin"), pad_id=ld.get("pad_id"), heat_w=heat,
+        )
+        if error is not None:
+            return unverified_report(*error)
+        if current > 0:
+            load_targets.append((endpoints[-1].label, current, targets))
     if not load_targets:
         return unverified_report("POWER_LOAD_UNSPECIFIED", f"电源网 {spec.net_name} 缺少正电流负载")
 
@@ -845,6 +916,7 @@ def solve_ir_drop(
         max_drop_mv=max_drop_mv,
         max_temp_c=max_temp_c,
         limit_temp_c=spec.max_temp_rise_c,
+        endpoints=endpoints,
     )
 
     return IrDropReport(
@@ -861,4 +933,5 @@ def solve_ir_drop(
         feasible=feasible,
         feasibility_notes=feas_notes,
         heatmap_svg=svg,
+        endpoints=endpoints,
     )

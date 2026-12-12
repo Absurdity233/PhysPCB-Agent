@@ -30,6 +30,11 @@ jobs:
         run: pytest -v
 
       - name: Run PhysPCB-Bench deterministic gate on cases/
+        run: physpcb eval --cases cases --runs tmp_out/ci_runs --matrix-out tmp_out/ci_matrix.md --baseline-only --strict
+
+      - name: Show PhysPCB-Bench case results
+        if: always()
         run: |
-          physpcb eval --cases cases --runs tmp_out/ci_runs --matrix-out tmp_out/ci_matrix.md --include-baseline
-          cat tmp_out/ci_matrix.md
+          if [ -f tmp_out/ci_matrix.md ]; then
+            cat tmp_out/ci_matrix.md
+          fi

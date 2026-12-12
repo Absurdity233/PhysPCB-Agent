@@ -45,7 +45,7 @@
 
 ### 视觉实证 2：洋葱皮微创差异最小扰动证明 & 2.5D Hybrid Nodal-FDM 覆铜缩颈跨桥闭环
 
-| 洋葱皮微创差异图（开源机器人电源板 `93.6%` 原铜未动 · 精准定位加宽与过孔手术区） | 2.5D 覆铜缩颈跨桥自愈后（`bridge_pour_neck`，峰值 `200.5 → 84.2 A/mm² / -58.0%`） |
+| 洋葱皮微创差异图（开源机器人电源板 `93.6%` 原铜未动 · 精准定位加宽与过孔手术区） | 2.5D 覆铜缩颈跨桥后（峰值 `200.5 → 114.0 A/mm²`，下降 `43.2%`，仍超限） |
 | :---: | :---: |
 | ![洋葱皮微创差异图](docs/assets/onion_diff_robot.svg) | ![2D 不规则覆铜跨桥自愈后云图](docs/assets/pour_fdm_healed.svg) |
 
@@ -83,7 +83,7 @@ flowchart LR
 1. **官方 V3 Append-Only 增量内存折叠事务引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠，支持静态铜填充区 `FILL` 解析避障、全钻孔 `Hole vs Hole` 与铺铜 SMD 焊盘呼吸走廊防封堵门禁；支持原地增量折叠与 $O(1)$ 内存+磁盘同步回滚，机械锁位移严格 `= 0.0000 mm`。
 2. **九大纯 Python 确定性物理、电磁、热与微创工艺内核（零商业软件依赖）**：
    - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降、多层内电层 2D 扩散电阻桥接、IPC-2152 温升；
-   - `pour_fdm.py`：2.5D Hybrid Nodal-FDM 不规则挖空覆铜跨桥 PDE（峰值 `200.5 → 84.2 A/mm²`）+ Crank-Nicolson 2D 瞬态脉冲热 PDE；
+   - `pour_fdm.py` 提供 2.5D Hybrid Nodal-FDM 覆铜跨桥及 Crank-Nicolson 2D 瞬态热求解。只有确认端点联通后才报告数值，任一覆铜电热指标超限都会阻止放行。
    - `field_2d_em.py` + `impedance.py`：第一性原理 2D 截面变介电常数拉普拉斯静电场 FVM 求解器（交叉验证微带 `+0.59%`、带状线 `+1.80%`、CPWG `-1.60%`、奇偶模差分 `+1.95%`）+ 16 套嘉立创标准叠层 + 椭圆积分 CPWG + `±0.02mm` 蚀刻公差灵敏度；
    - `pdn_peec.py` + `crosstalk_si.py`：FastHenry2 风格 PEEC 频域 PDN 反谐振扫频与双曲线优化对比（官方 4 层板峰值压低 `-27.95 dB`）+ openEMS/Wadell 奇偶模平行串扰与趋肤损耗；
    - `loop_return.py` + `diff_visual.py`：**3D 过孔缝合地平面悬空孤岛识别（`GND_FLOATING_ISLAND`）+ 8 邻域 C 形割槽测地回流绕行路径与电感估算** + **改版前后洋葱皮微创差异图 & 热点高倍局部显微放大（定量证明原铜未动占比）**；
@@ -92,7 +92,7 @@ flowchart LR
    - `physpcb selftest`：**11 项解析/2D场解/3D回流校验 + 9 类致命变异与洋葱皮最小扰动自证 = `20/20` 全通**；
    - `physpcb install-skill --target claude|codex|antigravity|cursor`：一键挂载为任何画板 Agent 下游的物理精修终审技能；
    - `physpcb mcp`（13 工具）+ `physpcb ui`（中文工作台支持 2D 场解、PDN/串扰体检、**一键下载完整交付 ZIP** 与**一键在嘉立创 EDA 中打开**）。
-4. **Multi-Agent 三阶段显式推理链 + 海内外十大真实云端大模型全线 5/5 大满贯（50/50 · 三大原生协议全真机实测）**：
+4. **Multi-Agent 三阶段显式推理链及十家云模型的历史评测（50/50，按当时的判据）**
    - 每轮修复记录结构化 `reasoning_trace`（根因诊断 → 备选策略权衡 → 选定算子与回滚反思），内置 `HTTP 429/5xx` 退避重试、推理模型非思考/`reasoning_effort`/温度自适应与长十六进制走线 ID 唯一模糊纠偏；
    - **海外四大旗舰实测全通（覆盖 OpenAI / Anthropic 原生 / Gemini 原生三大底层协议）**：
      - **`OpenAI (gpt-6.2-sol)` `5 / 5` 全通**：**18 / 18 步零降级（创全榜最少总步数纪录）**，`case1` 仅 5 轮 0 回滚 `HEALED`（覆铜 `75.3 A/mm²`），`case2`/`case5` 均 3 轮 0 回滚，`case3` `HEALED`；
@@ -132,21 +132,29 @@ physpcb doctor
 # 5. 运行全部自动化回归测试（含实机 JLCEDA Pro 重铺铜与 checkDetailed DRC 闭环）
 pytest -v
 
-# 5. 运行 5 块独立 .eprj3 基准工程（含嘉立创官方 5MB 4层 295 器件实板）并生成 evals/MODEL_MATRIX.md
-physpcb eval --cases cases --runs tmp_out/bench_runs --matrix-out evals/MODEL_MATRIX.md --include-baseline
+# 5. 运行 5 块独立 .eprj3 离线基准工程
+physpcb eval --cases cases --runs tmp_out/bench_runs --matrix-out tmp_out/bench_matrix.md --baseline-only --strict
 
-# 6. 单板自愈（带严格功率档位、实机 CLI 验证与签核证书验真）
-physpcb heal cases/case3_narrow_corridor_rollback/project --out tmp_out/demo --net VBUS_PWR --load-a 3.5 --profile power_strict --probe-rollback --verify-cli
+# 6. 使用工程配置自愈并核验交付文件
+physpcb heal cases/case3_narrow_corridor_rollback/project --config docs/physpcb.case3.json --out tmp_out/demo --probe-rollback
 physpcb verify-cert tmp_out/demo/signoff-certificate.json --epcb2 tmp_out/demo/healed_project/pcb/PCB1.epcb2
 ```
 
+### 共享工程配置
+
+CLI、MCP 和工作台默认读取工程目录内的 `physpcb.json`。也可通过 CLI 的 `--config`、MCP 的 `config_path` 或工作台的「工程配置文件」指定同一份 JSON。指定配置后，板号、端点、电流、锁区和阈值以文件为准。
+
+[窄走廊配置示例](docs/physpcb.case3.json)使用顶层铜坐标，坐标单位为 mil。实际工程可用 `physpcb inspect <工程路径> --net <电源网名>` 查找 PCB UUID 和焊盘。供电端可填 `source_pad_id` 或 `source_designator` 与 `source_pin`，各负载可填 `pad_id` 或 `designator` 与 `pin`，并分别提供 `current_a`。端点缺失或存在多个候选时，分析会提示确认。HTML 报告在板图上标出已解析的端点。需要本机嘉立创 EDA 复验时，在 `heal` 命令上加 `--verify-cli`。
+
 ## `PhysPCB-Bench` 独立基准测试工程集（`cases/`）
+
+CI 使用 `physpcb eval --baseline-only --strict --matrix-out tmp_out/ci_matrix.md --runs tmp_out/ci_runs`。空案例目录或任一案例未达到验收约定时退出码为 1。指定 `--verify-cli` 时，最终 PCB 的官方 DRC 复验也必须通过。评测矩阵和 JSON 记录分别列出修复达标、官方 DRC 与磁盘文件哈希核验结果。
 
 每块基准工程均包含完整 `.eprj3` 目录与 `case_spec.json`，已全部通过官方 `lceda-pro format validate`（`0 ERROR`）：
 
 | 基准案例 | 类型 | 核心验证能力 | 关键验收断言 |
 | :--- | :---: | :--- | :--- |
-| `cases/case1_power_pour_neck` | 正常 | 功率走线压降 + **2D 异形挖空覆铜缩颈 FDM 云图** + 丝印 DFM | 压降降幅 ≥ 60%、定位缩颈热点（`J > 45 A/mm²`）、DFM 归零、锁区位移 `0.00 mm` |
+| `cases/case1_power_pour_neck` | 部分修复 | 功率走线压降 + **2D 异形挖空覆铜缩颈 FDM 云图** + 丝印 DFM | 压降降幅 ≥ 60%、覆铜峰值电流密度降幅 ≥ 40%、DFM 归零、锁区位移 `0.00 mm`。覆铜电流密度与温升仍超限，板级状态为 `PARTIAL` |
 | `cases/case2_highspeed_impedance_astar` | 正常 | **嘉立创叠层 USB 90Ω 差分阻抗自洽调宽** + **45° A* 绕障重布线** | `SPI_CLK` 绕避 `GND` 过孔碰撞清零、USB 差分阻抗收敛进 `±10%` 且间距 ≥ 5 mil |
 | `cases/case3_narrow_corridor_rollback` | 异常 A | **窄走廊碰撞 DRC → $O(1)$ 回滚 → Tier 2 异层并联分流自愈** | 必现 `ROLLED_BACK` 与 `add_parallel_layer_shunt COMMITTED`、压降降幅 ≥ 80% |
 | `cases/case4_infeasible_lock` | 异常 B | **物理极限无解硬锁拒止**（20A 走 10mil 1oz 锁死加宽换层） | 返回 `REJECTED_INFEASIBLE`、原工程 SHA-256 0 字节改动、输出 3 套折中方案 |

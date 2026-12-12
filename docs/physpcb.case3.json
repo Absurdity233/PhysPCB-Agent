@@ -1,0 +1,24 @@
+{
+  "pcb_uuid": "31fcc6617aca97ff",
+  "stackup_code": "JLC04161H-7628",
+  "power_spec": {
+    "net_name": "VBUS_PWR",
+    "source_xy": [150, 860],
+    "source_layer_id": 1,
+    "loads": [
+      {"xy": [1050, 860], "layer_id": 1, "current_a": 3.5}
+    ],
+    "nominal_voltage_v": 12,
+    "max_drop_mv": 60,
+    "max_temp_rise_c": 30
+  },
+  "lock": {
+    "locked_designators": ["C1", "R1"]
+  },
+  "thresholds": {
+    "min_clearance_mil": 5,
+    "min_edge_clearance_mil": 12,
+    "impedance_tolerance_pct": 10,
+    "pour_max_j_a_mm2": 35
+  }
+}

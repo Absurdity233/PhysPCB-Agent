@@ -47,7 +47,7 @@ def _copy_real_cli_renders() -> Dict[str, bool]:
     return copied
 
 
-def _export_pour_fdm_svgs() -> Tuple[Path, Path, float, float]:
+def _export_pour_fdm_svgs() -> Tuple[Path, Path, float, float, str]:
     from physpcb.agent.runtime import run_healing_loop
     from physpcb.models import PowerSpec
 
@@ -68,12 +68,14 @@ def _export_pour_fdm_svgs() -> Tuple[Path, Path, float, float]:
         pour_loads=[{"xy": (1040.0, 860.0), "current_a": 5.0, "heat_w": 0.8}],
         validate_v3_format=False,
     )
-    assert res.before.pour_fdm is not None and res.after.pour_fdm is not None
+    before, after = res.before.pour_fdm, res.after.pour_fdm
+    assert before and before.verified and before.peak_current_density_a_mm2 is not None
+    assert after and after.verified and after.peak_current_density_a_mm2 is not None
     out_before = ASSETS_DIR / "pour_fdm_neck.svg"
     out_after = ASSETS_DIR / "pour_fdm_healed.svg"
-    out_before.write_text(res.before.pour_fdm.field_svg, encoding="utf-8")
-    out_after.write_text(res.after.pour_fdm.field_svg, encoding="utf-8")
-    return out_before, out_after, res.before.pour_fdm.peak_current_density_a_mm2, res.after.pour_fdm.peak_current_density_a_mm2
+    out_before.write_text(before.field_svg, encoding="utf-8")
+    out_after.write_text(after.field_svg, encoding="utf-8")
+    return out_before, out_after, before.peak_current_density_a_mm2, after.peak_current_density_a_mm2, res.status
 
 
 def _export_pdn_bode_svg() -> Tuple[Path, Dict[str, Any]]:
@@ -151,6 +153,13 @@ def _benchmark_drop(outcome: Dict[str, Any]) -> str:
     return f"{before} → {after}"
 
 
+def _benchmark_delivery(outcome: Dict[str, Any]) -> tuple[str, str, str]:
+    repair = "通过" if outcome["repair_contract_passed"] else "失败"
+    drc = {"not_requested": "未请求", "passed": "通过", "failed": "失败", "unverified": "未验证"}
+    integrity = {"matched": "哈希匹配", "mismatch": "哈希不匹配", "unverified": "未验证"}
+    return repair, drc[outcome["official_drc"]["status"]], integrity[outcome["file_integrity"]["status"]]
+
+
 def _load_llm_traces() -> List[Dict[str, Any]]:
     tdir = ROOT / "evals" / "traces"
     if not tdir.exists():
@@ -186,7 +195,7 @@ def write_facts_md(
         f"| 核心源码规模 | **{stats['py_modules']} 个 Python 模块 / {stats['src_loc']} 行代码** | `python scripts/build_showcase_and_facts.py` |",
         f"| 自动化测试套数 | **{stats['test_files']} 个测试文件 / {stats['test_functions']} 项测试函数** | `pytest -v` |",
         f"| 解析解 + 2D 场解 + 3D 回流 + 9 类变异自证 | **{selftest['passed']} / {selftest['total']} 全部通过**（含 2D 静电场、3D 地孤岛与 8 邻域测地回流、洋葱皮最小扰动、PNS 推挤与 2.5D FDM 跨桥） | `physpcb selftest` |",
-        f"| `PhysPCB-Bench` 独立基准工程 | **{bench['passed_cases']} / {bench['total_cases']} 符合各自判据**（`{bench['total_elapsed_s']}s`） | `physpcb eval --cases cases --include-baseline` |",
+        f"| `PhysPCB-Bench` 独立基准工程 | **{bench['passed_cases']} / {bench['total_cases']} 符合各自判据**（`{bench['total_elapsed_s']}s`） | `physpcb eval --cases cases --baseline-only --strict` |",
         "| 官方 DRC 联调 | 窄走廊样例有剩余官方 DRC 违规，预期返回 `PARTIAL` | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` |",
         "| 多形态接入与九大物理/EM 内核 | **CLI (含 `install-skill`) + 13 MCP + `SKILL.md` + `AGENTS.md` + 中文工作台 (支持下载 ZIP / 唤起 EDA) + 六视图展台** | `physpcb ui --port 8765` |",
         f"| 社区真实开源板卡试修 | **{len(community)} / {len(community)} 块真实第三方开源 `.eprj3` 实板**（前/后 `format validate 0 ERROR` + 防篡改证书 VERIFIED） | `python scripts/run_community_trials.py` |",
@@ -208,14 +217,17 @@ def write_facts_md(
             "",
             f"## 三、 `PhysPCB-Bench` {bench['total_cases']} 案端到端实时战报（含官方 5MB 4层 295 器件实板）",
             "",
-            "| 案例 ID | 结论 | 状态 | 压降变化 (mV) | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |",
-            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+            "修复达标按案例约定判定。案例可以要求验证拒绝放行，例如覆铜超限或锁区约束无解。",
+            "",
+            "| 案例 ID | 基准结果 | 状态 | 修复达标 | 官方 DRC | 文件完整性 | 压降变化 | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |",
+            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
         ]
     )
     for o in bench["outcomes"]:
         mark = "✅ PASS" if o["passed"] else "❌ FAIL"
+        repair, drc, integrity = _benchmark_delivery(o)
         lines.append(
-            f"| `{o['case_id']}` | {mark} | `{o['status']}` | {_benchmark_drop(o)} | "
+            f"| `{o['case_id']}` | {mark} | `{o['status']}` | {repair} | {drc} | {integrity} | {_benchmark_drop(o)} | "
             f"{o['rounds']} / {o['rollbacks']} | {o['dfm_after']} / {o['imp_viols_after']} | {o['lock_disp_mm']:.4f} mm |"
         )
 
@@ -243,7 +255,7 @@ def write_facts_md(
         lines.extend(
             [
                 "",
-                "## 五、 真实云端大模型端到端实测战报（[`evals/MODEL_MATRIX.md`](../evals/MODEL_MATRIX.md)）",
+                "## 五、 历史云模型评测记录（[`evals/MODEL_MATRIX.md`](../evals/MODEL_MATRIX.md)）",
                 "",
                 "| 云端厂商 / 模型 | 5 案基准通过 | 真实 LLM 决策步数 | 代表性自主优化亮点 | 脱敏 Trace 证据 |",
                 "| :--- | :---: | :---: | :--- | :--- |",
@@ -286,6 +298,7 @@ def write_showcase_index_html(
     pour_after_path: Path,
     pour_j_before: float,
     pour_j_after: float,
+    pour_status: str,
     pdn_svg_path: Path,
     pdn_meta: Dict[str, Any],
     field2d_svg_path: Path,
@@ -317,7 +330,9 @@ def write_showcase_index_html(
     )
     bench_rows = "".join(
         f"<tr><td><code>{html.escape(o['case_id'])}</code></td><td class='ok'>{'✅ PASS' if o['passed'] else '❌ FAIL'}</td>"
-        f"<td><code>{html.escape(o['status'])}</code></td><td>{_benchmark_drop(o)}</td>"
+        f"<td><code>{html.escape(o['status'])}</code></td>"
+        + "".join(f"<td>{column}</td>" for column in _benchmark_delivery(o))
+        + f"<td>{_benchmark_drop(o)}</td>"
         f"<td>{o['rounds']} / {o['rollbacks']}</td><td>{o['dfm_after']} / {o['imp_viols_after']}</td><td>{o['lock_disp_mm']:.4f} mm</td></tr>"
         for o in bench["outcomes"]
     )
@@ -452,7 +467,7 @@ def write_showcase_index_html(
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
       <span class="pill green">嘉立创 DRC 保存后复验</span>
-      <span class="pill green">OpenAI · Claude · Gemini · Grok · DeepSeek · Qwen · GLM · Kimi · MiniMax · Doubao 十云端 50/50 通关</span>
+      <span class="pill green">十家云模型历史评测 50/50</span>
       <span class="pill">20 / 20 解析 + 2D场解 + 3D回流 + 变异自证</span>
       <span class="pill">13 MCP · 16 叠层 · 洋葱皮微创差异</span>
       <span class="pill"><a href="https://github.com/Absurdity233/PhysPCB-Agent" target="_blank">GitHub 开源仓库 ↗</a></span>
@@ -463,7 +478,7 @@ def write_showcase_index_html(
     <div class="kpi"><div class="k">解析 + 2D场解 + 变异自证</div><div class="v">{selftest['passed']} / {selftest['total']} PASS</div><div class="s">2D FVM · 3D地孤岛 · 洋葱皮 · PNS</div></div>
     <div class="kpi"><div class="k">USB Hub 历史模型温升</div><div class="v">+86.8 → +14.1°C</div><div class="s">降幅 -83.8% · 归档数据</div></div>
     <div class="kpi"><div class="k">机器人电源板历史模型压降</div><div class="v">235.0 → 88.2 mV</div><div class="s">93.6% 原铜未动 · 归档数据</div></div>
-    <div class="kpi"><div class="k">2.5D 覆铜缩颈跨桥自愈</div><div class="v">{pour_j_before:.1f} → {pour_j_after:.1f}</div><div class="s">峰值电流密度 A/mm² (-{pour_drop_pct:.1f}%)</div></div>
+    <div class="kpi"><div class="k">2.5D 覆铜跨桥</div><div class="v">{pour_j_before:.1f} → {pour_j_after:.1f}</div><div class="s">峰值电流密度 A/mm² (-{pour_drop_pct:.1f}%) · {html.escape(pour_status)}</div></div>
     <div class="kpi"><div class="k">十家云模型历史评测</div><div class="v">十家全 5 / 5</div><div class="s">50/50 全通 · 232 步 · 三大原生协议</div></div>
     <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">{stats['src_loc']} LOC / 13 MCP</div><div class="s">{stats['test_functions']} 项测试 · 16 套嘉立创叠层</div></div>
   </div>
@@ -481,7 +496,7 @@ def write_showcase_index_html(
     <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 渲染 1：开源 USB Hub</button>
     <button class="tab-btn" id="tabBtnRob" onclick="switchCurtainTab('rob')">🤖 渲染 2：开源机器人 4A 电源板</button>
     <button class="tab-btn" id="tabBtnOnion" onclick="switchCurtainTab('onion')">🔬 微创 3：洋葱皮差异 + 局部显微（93.6% 未动）</button>
-    <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 物理场 4：2.5D 覆铜跨桥 FDM（-58.0%）</button>
+    <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 2.5D 覆铜跨桥 FDM（-{pour_drop_pct:.1f}%）</button>
     <button class="tab-btn" id="tabBtnPdn" onclick="switchCurtainTab('pdn')">⚡ 频域 5：4 层板 PEEC PDN 双曲线（-27.95dB）</button>
     <button class="tab-btn" id="tabBtnF2d" onclick="switchCurtainTab('f2d')">🧲 电磁场 6：2D 静电场奇偶模差分 90Ω</button>
   </div>
@@ -549,6 +564,7 @@ def write_showcase_index_html(
     <div class="caption-bar">
       <span class="caption-chip">求解器：<strong>2.5D Hybrid Nodal-FDM（增广跨桥节点稀疏矩阵 spsolve）</strong></span>
       <span class="caption-chip">峰值电流密度：<strong>{pour_j_before:.1f} → {pour_j_after:.1f} A/mm² (-{pour_drop_pct:.1f}%)</strong></span>
+      <span class="caption-chip">交付判定 <strong>{html.escape(pour_status)}</strong></span>
     </div>
   </div>
 
@@ -603,8 +619,9 @@ def write_showcase_index_html(
   </table>
 
   <h2 id="bench">五、 <code>PhysPCB-Bench</code> {bench['total_cases']} 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
+  <p>修复达标按案例约定判定。案例可以要求验证拒绝放行，例如覆铜超限或锁区约束无解。</p>
   <table>
-    <thead><tr><th>案例 ID</th><th>结论</th><th>状态</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
+    <thead><tr><th>案例 ID</th><th>基准结果</th><th>状态</th><th>修复达标</th><th>官方 DRC</th><th>文件完整性</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
     <tbody>{bench_rows}</tbody>
   </table>
 
@@ -621,7 +638,7 @@ physpcb selftest                              # 20/20 解析解 + 2D 场解 + 3D
 physpcb install-skill --target claude         # 一键挂载为 Claude/Codex/Antigravity/Cursor 下游技能
 physpcb ui --port 8765                        # 打开本地中文工作台（支持下载完整交付 ZIP / 唤起 EDA）
 pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
-physpcb eval --cases cases --include-baseline # 5 块独立 .eprj3 基准工程一键复现
+physpcb eval --cases cases --baseline-only --strict # 复现离线基准并检查退出码
 python scripts/run_community_trials.py        # 3 块真实社区开源板一键从上游拉取复现</code></pre>
 </div>
 
@@ -759,7 +776,7 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
 
 def main() -> None:
     copied = _copy_real_cli_renders()
-    pour_before, pour_after, jb, ja = _export_pour_fdm_svgs()
+    pour_before, pour_after, jb, ja, pour_status = _export_pour_fdm_svgs()
     pdn_svg_path, pdn_meta = _export_pdn_bode_svg()
     field2d_svg_path, field2d_meta = _export_field_2d_svg()
     selftest = run_full_selftest(ROOT / "tests" / "fixtures" / "official_example")
@@ -769,7 +786,7 @@ def main() -> None:
     llm_traces = _load_llm_traces()
     facts_path = write_facts_md(selftest, bench, stats, community, llm_traces)
     showcase_path = write_showcase_index_html(
-        selftest, bench, stats, pour_before, pour_after, jb, ja, pdn_svg_path, pdn_meta, field2d_svg_path, field2d_meta, community, llm_traces
+        selftest, bench, stats, pour_before, pour_after, jb, ja, pour_status, pdn_svg_path, pdn_meta, field2d_svg_path, field2d_meta, community, llm_traces
     )
     print(
         json.dumps(
@@ -792,7 +809,7 @@ def main() -> None:
             indent=2,
         )
     )
-    if not (selftest["ok"] and bench["passed_cases"] == bench["total_cases"]):
+    if not (selftest["ok"] and bench["total_cases"] and bench["passed_cases"] == bench["total_cases"]):
         sys.exit(1)
 
 

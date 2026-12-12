@@ -11,12 +11,14 @@
       150.0,
       860.0
     ],
+    "source_layer_id": 1,
     "loads": [
       {
         "xy": [
           1050.0,
           860.0
         ],
+        "layer_id": 1,
         "current_a": 3.5
       }
     ],

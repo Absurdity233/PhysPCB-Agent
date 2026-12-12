@@ -216,9 +216,29 @@ def discover_project_files(project_or_epcb2: str | Path) -> Tuple[Path, Path, Li
     return proj_dir, epcb2, esch2_files
 
 
-def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
+def _pcb_doc_uuids(path: Path) -> set[str]:
+    uuids = set()
+    with path.open(encoding="utf-8-sig") as stream:
+        for line_no, raw in enumerate(stream, 1):
+            if '"DOCHEAD"' in raw.split("||", 1)[0]:
+                record = _parse_v3_line(raw.strip(), line_no, 0, "DOCHEAD")
+                if record and record.rec_type == "DOCHEAD" and (record.inner or {}).get("docType") == "PCB":
+                    uuids.add(str((record.inner or {}).get("uuid") or ""))
+    return uuids
+
+
+def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None) -> PcbProjectModel:
     """Parse an EasyEDA Pro .eprj3 directory or .epcb2 file into PcbProjectModel."""
     proj_dir, epcb2_path, esch2_files = discover_project_files(project_or_epcb2)
+    input_path = Path(project_or_epcb2)
+    candidates = [epcb2_path] if input_path.suffix.lower() == ".epcb2" and input_path.is_file() else sorted(proj_dir.rglob("*.epcb2"))
+    if pcb_uuid is not None:
+        matches = [path for path in candidates if pcb_uuid in _pcb_doc_uuids(path)]
+        if not pcb_uuid or len(matches) != 1:
+            raise ValueError(f"PCB UUID {pcb_uuid!r} must identify exactly one .epcb2 file in {proj_dir}")
+        epcb2_path = matches[0]
+    elif len(candidates) != 1:
+        raise ValueError("工程包含多块 PCB，请在工程配置中指定 pcb_uuid")
     text = epcb2_path.read_text(encoding="utf-8-sig")
     raw_lines = text.splitlines()
 
@@ -249,6 +269,9 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
             if rec is not None:
                 cur_section["records"].append(rec)
 
+    board_sections = {sec["uuid"] for sec in sections if sec["doc_type"] == "PCB"}
+    if pcb_uuid is None and len(board_sections) > 1:
+        raise ValueError("板文件包含多个 PCB 文档，请指定 pcb_uuid")
     # Index embedded DEVICE metadata and FOOTPRINT pads by doc UUID
     devices_by_uuid: Dict[str, Dict[str, Any]] = {}
     footprints_by_uuid: Dict[str, List[Dict[str, Any]]] = {}
@@ -267,13 +290,16 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
                 if rtype == "PAD" and rec.inner:
                     fp_pads.append({"id": rid, **rec.inner})
             footprints_by_uuid[sec["uuid"]] = fp_pads
-        elif dt == "PCB":
+        elif dt == "PCB" and (pcb_uuid is None or sec["uuid"] == pcb_uuid):
             pcb_section = sec
 
     if pcb_section is None:
         raise ValueError(f"No docType='PCB' DOCHEAD section found in {epcb2_path}")
 
-    pcb_records: List[V3Record] = pcb_section["records"]
+    pcb_records = [
+        record for sec in sections if sec["doc_type"] == "PCB" and sec["uuid"] == pcb_section["uuid"]
+        for record in sec["records"]
+    ]
     max_ticket = max((r.ticket for r in pcb_records), default=0)
     folded_pcb = _fold_section_records(pcb_records)
 

@@ -15,10 +15,12 @@ from physpcb.report import _build_cli_drc_section
 def _result(cli_after: dict | None = None, *, verified: bool = False) -> SimpleNamespace:
     snapshot = SimpleNamespace(
         summary_metrics=lambda: {"max_drop_mv": 27.4},
-        ir_drop=SimpleNamespace(connectivity_verified=True),
+        ir_drop=SimpleNamespace(connectivity_verified=True, endpoints=[], findings=[]),
     )
     return SimpleNamespace(
         status="HEALED" if verified else "PARTIAL",
+        physical_status="",
+        effective_limits={},
         project_name="Sample PCB",
         pcb_uuid="selected-board",
         decision_source="deterministic_planner",
@@ -123,8 +125,8 @@ def test_report_reanalysis_uses_selected_pcb(tmp_path: Path, monkeypatch: pytest
     result.after.impedance = SimpleNamespace(stackup_code="JLC04161H-7628")
     result.before.loop_return = SimpleNamespace(floating_gnd_islands=[], geodesic_detours=[])
     parsed = []
-    monkeypatch.setattr(report, "parse_epcb2", parsed.append)
+    monkeypatch.setattr(report, "parse_epcb2", lambda path, *, pcb_uuid: parsed.append((path, pcb_uuid)))
     monkeypatch.setattr(report, "analyze_crosstalk_si", lambda *args, **kwargs: None)
 
     report._build_em_pdn_crosstalk_section(result)
-    assert parsed == [output]
+    assert parsed == [(output, result.pcb_uuid or None)]

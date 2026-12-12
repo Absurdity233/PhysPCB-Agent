@@ -23,6 +23,7 @@ import re
 import shutil
 import tempfile
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -57,7 +58,7 @@ from physpcb.physics.impedance import ImpedanceReport, analyze_controlled_impeda
 from physpcb.physics.ir_drop import IrDropReport, ipc_min_width_mil, solve_ir_drop
 from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_return
 from physpcb.physics.pdn_peec import PdnImpedanceReport, analyze_pdn_peec
-from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d
+from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d, unverified_pour_fdm
 from physpcb.schematic import SchematicInferenceReport, infer_power_loads_from_project
 from physpcb.tx_engine import HardwareTransactionManager, sha256_file
 
@@ -103,13 +104,13 @@ class FullAnalysisSnapshot:
     pdn: Optional[PdnImpedanceReport] = None
     all_findings: List[PhysicsFinding] = field(default_factory=list)
 
-    def summary_metrics(self) -> Dict[str, float]:
+    def summary_metrics(self) -> Dict[str, Optional[float]]:
         max_imp_err = max((abs(i.error_pct) for i in self.impedance.items), default=0.0)
         return {
             "max_drop_mv": self.ir_drop.max_drop_mv,
             "max_temp_rise_c": self.ir_drop.max_temp_rise_c,
-            "pour_peak_j_a_mm2": self.pour_fdm.peak_current_density_a_mm2 if self.pour_fdm else 0.0,
-            "pour_peak_dt_c": self.pour_fdm.peak_temp_rise_c if self.pour_fdm else 0.0,
+            "pour_peak_j_a_mm2": self.pour_fdm.peak_current_density_a_mm2 if self.pour_fdm else None,
+            "pour_peak_dt_c": self.pour_fdm.peak_temp_rise_c if self.pour_fdm else None,
             "avg_loop_area_mm2": self.loop_return.avg_loop_area_mm2,
             "split_crossings": float(self.loop_return.split_crossing_count),
             "impedance_max_err_pct": round(max_imp_err, 2),
@@ -145,6 +146,8 @@ class HealingRunResult:
     source_project_dir: str = ""
     pcb_uuid: str = ""
     epcb2_path: str = ""
+    physical_status: str = ""
+    effective_limits: Dict[str, float] = field(default_factory=dict)
 
 
 def _official_drc_passed(result: Dict[str, Any], expected_uuid: str) -> bool:
@@ -188,7 +191,7 @@ def _verify_saved_project(
         stage_path = Path(temp_dir) / tx.project_dir.name
         original_path = tx.epcb2_path.relative_to(tx.project_dir)
         try:
-            stage = HardwareTransactionManager.create_sandbox(tx.project_dir, stage_path, lock=tx.lock)
+            stage = HardwareTransactionManager.create_sandbox(tx.project_dir, stage_path, lock=tx.lock, pcb_uuid=expected_uuid)
             result.update(bridge.verify_and_render_with_cli(
                 stage.project_dir, expected_pcb_uuid=expected_uuid,
                 rebuild_pour=True, save_after_rebuild=True, headless=True,
@@ -237,7 +240,7 @@ def _verify_saved_project(
         delivery_path = Path(temp_dir) / "delivery" / tx.project_dir.name
         delivery_path.parent.mkdir()
         try:
-            HardwareTransactionManager.create_sandbox(stage.project_dir, delivery_path, lock=tx.lock)
+            HardwareTransactionManager.create_sandbox(stage.project_dir, delivery_path, lock=tx.lock, pcb_uuid=expected_uuid)
             if saved_hashes != _project_file_hashes(delivery_path):
                 raise ValueError("Delivery copy differs from the verified project")
         except (OSError, ValueError) as exc:
@@ -280,37 +283,43 @@ def analyze_project(
     pour_net: Optional[str] = None,
     pour_source_xy: Optional[tuple[float, float]] = None,
     pour_loads: Optional[List[Dict[str, Any]]] = None,
+    min_clearance_mil: float = 5.0,
+    min_edge_clearance_mil: float = 12.0,
+    impedance_tolerance_pct: float = 10.0,
+    pour_max_j_a_mm2: float = 35.0,
     include_schematic: bool = False,
     include_crosstalk: bool = False,
     include_pdn: bool = False,
 ) -> FullAnalysisSnapshot:
     ir = solve_ir_drop(project, power_spec, lock=lock)
     lr = analyze_loop_and_return(project)
-    dfm = analyze_dfm_geometry(project)
-    imp = analyze_controlled_impedance(project, stackup_code=stackup_code)
+    dfm = analyze_dfm_geometry(
+        project, min_clearance_mil=min_clearance_mil, min_edge_clearance_mil=min_edge_clearance_mil,
+    )
+    imp = analyze_controlled_impedance(project, stackup_code=stackup_code, tolerance_pct=impedance_tolerance_pct)
 
     p_fdm: Optional[PourFdmResult] = None
     target_pour_net = pour_net or (
         power_spec.net_name
-        if (pour_source_xy is not None and any(p.net_name == power_spec.net_name for p in project.pours.values()))
+        if (pour_source_xy is not None or pour_loads is not None)
         else None
     )
     if target_pour_net:
-        src_xy = pour_source_xy or power_spec.source_xy
-        if src_xy is None and power_spec.source_designator:
-            c_src = project.component_by_designator(power_spec.source_designator)
-            if c_src:
-                mp = [p for p in c_src.pads if p.net_name == target_pour_net]
-                src_xy = (mp[0].x, mp[0].y) if mp else (c_src.x, c_src.y)
-        src_xy = src_xy or (100.0, 100.0)
-        p_loads = pour_loads or power_spec.loads
-        p_fdm = solve_pour_fdm_2d(
-            project,
-            net_name=target_pour_net,
-            source_xy=src_xy,
-            loads=p_loads,
-            copper_oz=power_spec.copper_oz or project.copper_oz,
-        )
+        copper_oz = power_spec.copper_oz or project.copper_oz
+        endpoints = None
+        if target_pour_net == power_spec.net_name and pour_source_xy is None and pour_loads is None:
+            endpoints = ir.endpoints
+            if not ir.connectivity_verified:
+                p_fdm = unverified_pour_fdm(
+                    target_pour_net, "供电端或负载连通性未验证", copper_oz=copper_oz, endpoints=endpoints,
+                )
+        if p_fdm is None:
+            p_fdm = solve_pour_fdm_2d(
+                project, net_name=target_pour_net, endpoints=endpoints,
+                source_xy=pour_source_xy, loads=pour_loads, copper_oz=copper_oz,
+                max_j_a_mm2=pour_max_j_a_mm2, max_drop_mv=power_spec.max_drop_mv,
+                max_temp_rise_c=power_spec.max_temp_rise_c,
+            )
 
     sch_info = infer_power_loads_from_project(project, nominal_voltage_v=power_spec.nominal_voltage_v) if include_schematic else None
     xtalk = analyze_crosstalk_si(project, stackup_code=stackup_code) if include_crosstalk else None
@@ -355,6 +364,7 @@ def _deterministic_choose_next(
     tried_ops: List[str],
     last_rollback: Optional[TxActionResult],
     allow_probe_rollback: bool = False,
+    impedance_tolerance_pct: float = 10.0,
 ) -> Dict[str, Any]:
     """Deterministic multi-objective policy (also serves as offline CI & reflection baseline)."""
     req_w = max(
@@ -475,8 +485,9 @@ def _deterministic_choose_next(
             }
 
     # 3. 2D pour necking current crowding -> opposite-layer copper bridge; Via overload -> parallel tied via array
-    pour_findings = [f for f in snap.all_findings if f.code == "POUR_CURRENT_CROWDING"]
-    if pour_findings and not lock.forbid_layer_change:
+    pour = snap.pour_fdm
+    pour_findings = [f for f in pour.findings if f.code == "POUR_CURRENT_CROWDING"] if pour and pour.verified else []
+    if pour and pour_findings and not lock.forbid_layer_change:
         pf = pour_findings[0]
         bkey = f"bridge:{pf.net_name}"
         if bkey not in tried_ops:
@@ -484,7 +495,10 @@ def _deterministic_choose_next(
                 "diagnostics_summary": f"2D 覆铜 {pf.net_name} 在 {pf.location_mil} 出现缩颈电流拥挤（{pf.measured_value} A/mm²）",
                 "alternatives_considered": ["Tier 2 异层宽幅跨桥铜带 + 对称过孔阵列", "仅在热点打散点过孔"],
                 "operator": "bridge_pour_neck",
-                "params": {"net_name": pf.net_name, "hotspot_xy": list(pf.location_mil), "bridge_width_mil": 120.0, "span_mil": 190.0},
+                "params": {
+                    "net_name": pf.net_name, "pour_layer_id": pour.layer_id,
+                    "hotspot_xy": list(pf.location_mil), "bridge_width_mil": 120.0, "span_mil": 190.0,
+                },
                 "rationale": f"检测到覆铜缩颈电流拥挤（{pf.title}），跨槽铺设异层宽幅并联跨桥铜带与过孔阵列解除缩颈。",
             }
 
@@ -506,7 +520,7 @@ def _deterministic_choose_next(
     for item in snap.impedance.items:
         key = f"imp:{item.net_name}"
         unlocked_tids = [tid for tid in item.track_ids if tid in project.tracks and not project.tracks[tid].locked]
-        if abs(item.error_pct) > 10.0 and unlocked_tids and key not in tried_ops:
+        if abs(item.error_pct) > impedance_tolerance_pct and unlocked_tids and key not in tried_ops:
             return {
                 "operator": "tune_impedance_width",
                 "params": {"track_ids": unlocked_tids, "target_width_mil": item.recommended_width_mil},
@@ -574,6 +588,21 @@ def _dfm_cleanup_key(snapshot: FullAnalysisSnapshot) -> str:
     return f"fix_silkscreen_and_dfm:{findings!r}"
 
 
+def _new_findings(before: List[PhysicsFinding], after: List[PhysicsFinding]) -> List[PhysicsFinding]:
+    def identity(finding: PhysicsFinding) -> tuple[str, tuple[str, ...]]:
+        return finding.code, tuple(sorted(finding.target_ids))
+
+    existing = Counter(identity(finding) for finding in before)
+    added = []
+    for finding in after:
+        key = identity(finding)
+        if existing[key]:
+            existing[key] -= 1
+        else:
+            added.append(finding)
+    return added
+
+
 def _resolve_track_id(project: PcbProjectModel, raw_id: Any) -> str:
     """Resolve an exact track ID, or unambiguously recover from LLM long-zero-run / prefix slips."""
     tid = str(raw_id or "").strip()
@@ -636,10 +665,14 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
         )
     if op_name == "bridge_pour_neck":
         hxy = params.get("hotspot_xy", [0.0, 0.0])
+        layer_id = params.get("pour_layer_id")
+        if layer_id is None:
+            return OperatorOutput(False, op_name, 0, [], "缺少覆铜求解验证的目标层", {})
         return op_bridge_pour_neck(
             tx,
             net_name=str(params.get("net_name", "")),
             hotspot_xy=(float(hxy[0]), float(hxy[1])),
+            pour_layer_id=layer_id,
             bridge_width_mil=float(params.get("bridge_width_mil", 120.0)),
             span_mil=float(params.get("span_mil", 190.0)),
             vias_per_end=int(params.get("vias_per_end", 6)),
@@ -708,6 +741,11 @@ def run_healing_loop(
     pour_net: Optional[str] = None,
     pour_source_xy: Optional[tuple[float, float]] = None,
     pour_loads: Optional[List[Dict[str, Any]]] = None,
+    expected_pcb_uuid: Optional[str] = None,
+    min_clearance_mil: float = 5.0,
+    min_edge_clearance_mil: float = 12.0,
+    impedance_tolerance_pct: float = 10.0,
+    pour_max_j_a_mm2: float = 35.0,
     verify_with_cli_drc: bool = False,
     validate_v3_format: bool = True,
     max_rounds: int = 10,
@@ -716,22 +754,29 @@ def run_healing_loop(
     """Execute full closed-loop Diagnose -> Plan -> Mutate -> Verify -> Rollback/Reflect cycle."""
     t0 = time.perf_counter()
     active_lock = lock or ConstraintLock()
-    tx = HardwareTransactionManager.create_sandbox(src_project_dir, sandbox_dir, lock=active_lock)
+    tx = HardwareTransactionManager.create_sandbox(src_project_dir, sandbox_dir, lock=active_lock, pcb_uuid=expected_pcb_uuid)
     eda_bridge = bridge or LcedaBridge()
     pcb_uuid = tx.project.pcb_doc_uuid
     initial_lock_checkpoint = tx.begin(label="initial_locks") if verify_with_cli_drc else None
 
     sha_before = sha256_file(tx.epcb2_path)
-    before_snap = analyze_project(
-        tx.project,
-        power_spec,
-        lock=active_lock,
-        stackup_code=stackup_code,
-        pour_net=pour_net,
-        pour_source_xy=pour_source_xy,
-        pour_loads=pour_loads,
-        include_schematic=True,
-    )
+    effective_limits = {
+        "min_clearance_mil": min_clearance_mil,
+        "min_edge_clearance_mil": min_edge_clearance_mil,
+        "impedance_tolerance_pct": impedance_tolerance_pct,
+        "pour_max_j_a_mm2": pour_max_j_a_mm2,
+    }
+
+    def analyze_board(project: PcbProjectModel, *, include_schematic: bool = False) -> FullAnalysisSnapshot:
+        return analyze_project(
+            project, power_spec, lock=active_lock, stackup_code=stackup_code, pour_net=pour_net,
+            pour_source_xy=pour_source_xy, pour_loads=pour_loads, include_schematic=include_schematic,
+            **effective_limits,
+        )
+
+    effective_power_limits = {**effective_limits, "max_drop_mv": power_spec.max_drop_mv,
+                              "max_temp_rise_c": power_spec.max_temp_rise_c}
+    before_snap = analyze_board(tx.project, include_schematic=True)
 
     cli_before_info: Optional[Dict[str, Any]] = None
     cli_after_info: Optional[Dict[str, Any]] = None
@@ -739,7 +784,7 @@ def run_healing_loop(
     if verify_with_cli_drc and eda_bridge.available and pcb_uuid:
         with tempfile.TemporaryDirectory(prefix=".physpcb-before-", dir=artifacts_dir, ignore_cleanup_errors=True) as temp_dir:
             before_copy = HardwareTransactionManager.create_sandbox(
-                tx.project_dir, Path(temp_dir) / tx.project_dir.name, lock=active_lock,
+                tx.project_dir, Path(temp_dir) / tx.project_dir.name, lock=active_lock, pcb_uuid=pcb_uuid,
             )
             cli_before_info = eda_bridge.verify_and_render_with_cli(
                 before_copy.project_dir,
@@ -789,10 +834,17 @@ def run_healing_loop(
             timeline=timeline,
             feasibility_notes=before_snap.ir_drop.feasibility_notes,
             cli_before=cli_before_info,
-            cli_after=None,
+            cli_after={
+                "requested": True,
+                "expected_pcb_uuid": pcb_uuid,
+                "post_save_verified": False,
+                "reason": "Final official DRC was skipped because the feasibility guard rejected the repair",
+            } if verify_with_cli_drc else None,
             source_project_dir=str(Path(src_project_dir).resolve()),
             pcb_uuid=pcb_uuid,
             epcb2_path=str(tx.epcb2_path),
+            physical_status="REJECTED_INFEASIBLE",
+            effective_limits=effective_power_limits,
         )
 
     current_snap = before_snap
@@ -822,7 +874,8 @@ def run_healing_loop(
                     "unlocked_track_count": sum(1 for tid in it.track_ids if tid in tx.project.tracks and not tx.project.tracks[tid].locked),
                 }
                 for it in current_snap.impedance.items
-                if abs(it.error_pct) > 10.0 and any(tid in tx.project.tracks and not tx.project.tracks[tid].locked for tid in it.track_ids)
+                if abs(it.error_pct) > impedance_tolerance_pct
+                and any(tid in tx.project.tracks and not tx.project.tracks[tid].locked for tid in it.track_ids)
             ]
             severe_clr = [
                 {
@@ -884,6 +937,7 @@ def run_healing_loop(
                 tried_ops,
                 last_rollback,
                 allow_probe_rollback=demonstrate_rollback_probe,
+                impedance_tolerance_pct=impedance_tolerance_pct,
             )
             if not step_source.startswith("fallback:"):
                 step_source = "deterministic_planner"
@@ -927,6 +981,10 @@ def run_healing_loop(
             gx, gy = round(float(axy[0]) / 30.0) * 30, round(float(axy[1]) / 30.0) * 30
             tried_ops.append(f"via_array:{gx},{gy}")
         elif op_name == "bridge_pour_neck":
+            pour = current_snap.pour_fdm
+            params["pour_layer_id"] = (
+                pour.layer_id if pour and pour.verified and params.get("net_name") == pour.net_name else None
+            )
             tried_ops.append(f"bridge:{params.get('net_name', '')}")
         elif op_name == "push_shove_corridor":
             if params.get("required_width_mil") is not None:
@@ -974,29 +1032,26 @@ def run_healing_loop(
         lock_ok, disp_mm, lock_viols = tx.verify_lock_integrity(cp)
         max_lock_disp_mm = max(max_lock_disp_mm, disp_mm)
 
-        after_snap = analyze_project(
-            tx.project,
-            power_spec,
-            lock=active_lock,
-            stackup_code=stackup_code,
-            pour_net=pour_net,
-            pour_source_xy=pour_source_xy,
-            pour_loads=pour_loads,
+        after_snap = analyze_board(tx.project)
+        new_findings = _new_findings(current_snap.dfm.findings, after_snap.dfm.findings)
+        new_pour_findings = _new_findings(
+            current_snap.pour_fdm.findings if current_snap.pour_fdm else [],
+            after_snap.pour_fdm.findings if after_snap.pour_fdm else [],
         )
-        new_clearance_viols = after_snap.dfm.clearance_violations - current_snap.dfm.clearance_violations
-
-        drc_ok = new_clearance_viols <= 0
+        drc_ok = not new_findings and not new_pour_findings
         connectivity_ok = not current_snap.ir_drop.connectivity_verified or after_snap.ir_drop.connectivity_verified
+        if current_snap.pour_fdm and current_snap.pour_fdm.verified:
+            connectivity_ok = connectivity_ok and bool(after_snap.pour_fdm and after_snap.pour_fdm.verified)
         round_drc_errs: Optional[int] = after_snap.dfm.clearance_violations
         drc_detail = ""
-        if not drc_ok:
-            clr_f = [f for f in after_snap.dfm.findings if f.code == "CLEARANCE_VIOLATION"]
-            drc_detail = f"Clearance DRC violation (+{new_clearance_viols}): " + (clr_f[0].evidence if clr_f else "spacing breach")
+        if new_findings:
+            drc_detail = f"New DFM violation (+{len(new_findings)}): " + new_findings[0].evidence
+        pour_detail = " | ".join(f"新增覆铜检查问题 {f.code} · {f.title}" for f in new_pour_findings)
 
         if not (fmt_ok and lock_ok and drc_ok and connectivity_ok):
             tx.rollback(cp)
             connectivity_detail = "" if connectivity_ok else "修复后电源路径无法验证"
-            fail_reason = " | ".join(x for x in [fmt_msg, "; ".join(lock_viols), drc_detail, connectivity_detail] if x)
+            fail_reason = " | ".join(x for x in [fmt_msg, "; ".join(lock_viols), drc_detail, pour_detail, connectivity_detail] if x)
             rb = TxActionResult(
                 round_index=round_idx,
                 tx_id=cp.tx_id,
@@ -1041,10 +1096,7 @@ def run_healing_loop(
     if initial_lock_checkpoint is not None:
         cli_after_info, saved_snapshot = _verify_saved_project(
             tx, eda_bridge, pcb_uuid, initial_lock_checkpoint,
-            lambda project: analyze_project(
-                project, power_spec, lock=active_lock, stackup_code=stackup_code,
-                pour_net=pour_net, pour_source_xy=pour_source_xy, pour_loads=pour_loads,
-            ),
+            analyze_board,
             artifacts_dir / "cli_after_render.png",
         )
         cli_drc_errors = cli_after_info.get("total_drc_errors")
@@ -1056,14 +1108,17 @@ def run_healing_loop(
         f for f in current_snap.impedance.findings
         if any(tid in tx.project.tracks and not tx.project.tracks[tid].locked for tid in f.target_ids)
     ]
-    final_status = "HEALED" if (
+    pour = getattr(current_snap, "pour_fdm", None)
+    pour_ok = pour is None or (pour.verified and not pour.findings)
+    physical_status = "HEALED" if (
         current_snap.ir_drop.connectivity_verified
         and current_snap.ir_drop.max_drop_mv <= power_spec.max_drop_mv
         and current_snap.ir_drop.max_temp_rise_c <= power_spec.max_temp_rise_c
         and current_snap.dfm.total_violations == 0
         and len(actionable_imp_viols) == 0
-        and (not verify_with_cli_drc or cli_drc_verified)
+        and pour_ok
     ) else "PARTIAL"
+    final_status = "PARTIAL" if verify_with_cli_drc and not cli_drc_verified else physical_status
 
     return HealingRunResult(
         status=final_status,
@@ -1084,4 +1139,6 @@ def run_healing_loop(
         source_project_dir=str(Path(src_project_dir).resolve()),
         pcb_uuid=pcb_uuid,
         epcb2_path=str(tx.epcb2_path),
+        physical_status=physical_status,
+        effective_limits=effective_power_limits,
     )

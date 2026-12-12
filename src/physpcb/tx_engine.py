@@ -119,10 +119,11 @@ def make_via_payload(
 class HardwareTransactionManager:
     """Manages atomic append-only mutations and O(1) rollback on a sandbox .eprj3 copy."""
 
-    def __init__(self, project_dir: str | Path, lock: Optional[ConstraintLock] = None) -> None:
+    def __init__(self, project_dir: str | Path, lock: Optional[ConstraintLock] = None, *, pcb_uuid: Optional[str] = None) -> None:
         self.project_dir = Path(project_dir).resolve()
-        self.project = parse_epcb2(self.project_dir)
+        self.project = parse_epcb2(self.project_dir, pcb_uuid=pcb_uuid)
         self.epcb2_path = Path(self.project.epcb2_path)
+        self._pcb_uuid = self.project.pcb_doc_uuid or None
         self.lock = lock or ConstraintLock()
         self._ticket_cursor = self.project.max_ticket
         self._tx_counter = 0
@@ -135,6 +136,8 @@ class HardwareTransactionManager:
         src_project_dir: str | Path,
         sandbox_dir: str | Path,
         lock: Optional[ConstraintLock] = None,
+        *,
+        pcb_uuid: Optional[str] = None,
     ) -> "HardwareTransactionManager":
         src = Path(src_project_dir).resolve()
         dst = Path(sandbox_dir).resolve()
@@ -150,6 +153,7 @@ class HardwareTransactionManager:
             )
         if not src.is_dir():
             raise NotADirectoryError(f"Source project directory not found: {src}")
+        selected = parse_epcb2(src, pcb_uuid=pcb_uuid)
         if dst.exists():
             shutil.rmtree(dst)
         shutil.copytree(src, dst)
@@ -157,13 +161,13 @@ class HardwareTransactionManager:
         eprj3_files = sorted(dst.glob("*.eprj3"))
         if eprj3_files and eprj3_files[0].stem != dst.name:
             eprj3_files[0].rename(dst / f"{dst.name}.eprj3")
-        return cls(dst, lock=lock)
+        return cls(dst, lock=lock, pcb_uuid=selected.pcb_doc_uuid or None)
 
     def refresh(self, *, force: bool = True) -> PcbProjectModel:
         disk_size = self.epcb2_path.stat().st_size if self.epcb2_path.exists() else 0
         if not force and disk_size == self._last_disk_size:
             return self.project
-        self.project = parse_epcb2(self.epcb2_path)
+        self.project = parse_epcb2(self.epcb2_path, pcb_uuid=self._pcb_uuid)
         self._ticket_cursor = max(self._ticket_cursor, self.project.max_ticket)
         self._last_disk_size = disk_size
         return self.project
@@ -403,6 +407,15 @@ class HardwareTransactionManager:
             prefix = b""
         else:
             prefix = b"|\n"
+        # A file can contain several document log sections. After an EOF
+        # append, select the intended board rather than the last document.
+        if self._pcb_uuid:
+            last_header = next((line for line in reversed(existing.splitlines()) if b'"DOCHEAD"' in line.split(b"||", 1)[0]), b"")
+            if last_header:
+                inner = json.loads(last_header.split(b"||", 1)[1].removesuffix(b"|"))
+                if inner.get("docType") != "PCB" or inner.get("uuid") != self._pcb_uuid:
+                    header = serialize_v3_record("DOCHEAD", None, 0, {"docType": "PCB", "uuid": self._pcb_uuid})
+                    prefix += header.encode("utf-8") + b"|\n"
         payload = ("|\n".join(lines)).encode("utf-8")
         with open(self.epcb2_path, "ab") as f:
             f.write(prefix + payload)
