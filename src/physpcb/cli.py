@@ -14,7 +14,7 @@ from typing import Dict, List, Optional
 from physpcb.agent.evaluator import run_benchmark_matrix
 from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
 from physpcb.agent.runtime import analyze_project, run_healing_loop
-from physpcb.certificate import ENGINEERING_PROFILES, verify_signoff_certificate, write_signoff_certificate
+from physpcb.certificate import ENGINEERING_PROFILES, summarize_cli_verification, verify_signoff_certificate, write_signoff_certificate
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.mcp_server import serve_stdio
 from physpcb.models import ConstraintLock, PowerSpec
@@ -109,7 +109,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_eval.add_argument("--runs", default="evals/runs", help="Directory for auditable JSON traces")
     p_eval.add_argument("--matrix-out", default="evals/MODEL_MATRIX.md", help="Output Markdown matrix path")
     p_eval.add_argument("--providers", default=None, help="Comma-separated vendor keys (omit for all 14 built-in vendors)")
-    p_eval.add_argument("--include-baseline", action="store_true", default=True, help="Include deterministic baseline reference")
+    p_eval.add_argument(
+        "--include-baseline",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Include deterministic baseline reference (use --no-include-baseline to disable)",
+    )
     p_eval.add_argument("--verify-cli", action="store_true", help="Run live JLCEDA Pro CLI verification on every case")
 
     sub.add_parser("mcp", help="Start stdio JSON-RPC 2.0 MCP server")
@@ -182,6 +187,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             json.dumps(
                 {
                     "metrics": snap.summary_metrics(),
+                    "power_connectivity_verified": snap.ir_drop.connectivity_verified,
                     "impedance": [asdict(i) for i in snap.impedance.items],
                     "findings": [asdict(f) for f in snap.all_findings],
                 },
@@ -223,6 +229,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "elapsed_s": res.elapsed_s,
                     "before": res.before.summary_metrics(),
                     "after": res.after.summary_metrics(),
+                    "power_connectivity_verified": res.after.ir_drop.connectivity_verified,
+                    "pcb_uuid": res.pcb_uuid,
+                    "epcb2_path": res.epcb2_path,
+                    "cli_verification": summarize_cli_verification(res),
                     "lock_displacement_mm": res.lock_displacement_mm,
                     "rounds": len(res.timeline),
                     "report_html": str(rep),
@@ -232,7 +242,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 indent=2,
             )
         )
-        return 0
+        return 1 if args.verify_cli and res.status != "HEALED" else 0
 
     if args.cmd == "selftest":
         fixture_p = Path(args.fixture)

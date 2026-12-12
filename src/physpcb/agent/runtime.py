@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import tempfile
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from physpcb.agent.providers import UnifiedLLMClient
 from physpcb.lceda_bridge import LcedaBridge
@@ -33,6 +35,7 @@ from physpcb.models import (
     PhysicsFinding,
     PowerSpec,
     TxActionResult,
+    TxCheckpoint,
 )
 from physpcb.operators import (
     OperatorOutput,
@@ -140,6 +143,132 @@ class HealingRunResult:
     cli_before: Optional[Dict[str, Any]] = None
     cli_after: Optional[Dict[str, Any]] = None
     source_project_dir: str = ""
+    pcb_uuid: str = ""
+    epcb2_path: str = ""
+
+
+def _official_drc_passed(result: Dict[str, Any], expected_uuid: str) -> bool:
+    errors = result.get("total_drc_errors")
+    failed_items = result.get("failed_items")
+    return (
+        bool(expected_uuid)
+        and result.get("pcb_uuid") == expected_uuid
+        and result.get("cli_connected") is True
+        and result.get("passed_all") is True
+        and result.get("drc_state") == "passed"
+        and type(errors) is int
+        and errors == 0
+        and type(failed_items) is int
+        and failed_items == 0
+    )
+
+
+def _project_file_hashes(project_dir: Path) -> Dict[Path, str]:
+    return {p.relative_to(project_dir): sha256_file(p) for p in project_dir.rglob("*") if p.is_file()}
+
+
+def _verify_saved_project(
+    tx: HardwareTransactionManager,
+    bridge: LcedaBridge,
+    expected_uuid: str,
+    initial_lock_checkpoint: TxCheckpoint,
+    analyze_saved: Callable[[PcbProjectModel], FullAnalysisSnapshot],
+    render_path: Path,
+) -> Tuple[Dict[str, Any], Optional[FullAnalysisSnapshot]]:
+    result: Dict[str, Any] = {
+        "requested": True, "expected_pcb_uuid": expected_uuid, "post_save_verified": False,
+    }
+    if not bridge.available or not expected_uuid:
+        result["reason"] = "Official CLI unavailable" if not bridge.available else "Missing PCB document UUID"
+        return result, None
+
+    # The editor may rewrite existing bytes during save. Run it on a second
+    # sandbox so a failed save or verification cannot corrupt the repair candidate.
+    with tempfile.TemporaryDirectory(prefix=".physpcb-verify-", dir=tx.project_dir.parent) as temp_dir:
+        stage_path = Path(temp_dir) / tx.project_dir.name
+        original_path = tx.epcb2_path.relative_to(tx.project_dir)
+        try:
+            stage = HardwareTransactionManager.create_sandbox(tx.project_dir, stage_path, lock=tx.lock)
+            result.update(bridge.verify_and_render_with_cli(
+                stage.project_dir, expected_pcb_uuid=expected_uuid,
+                rebuild_pour=True, save_after_rebuild=True, headless=True,
+            ))
+            if not _official_drc_passed(result, expected_uuid):
+                result.setdefault("reason", "Official DRC after copper rebuild did not pass")
+                return result, None
+
+            rebuild_result = result.copy()
+            saved = stage.refresh(force=True)
+            if saved.pcb_doc_uuid != expected_uuid or Path(saved.epcb2_path).relative_to(stage.project_dir) != original_path:
+                raise ValueError("Saved PCB identity differs from the analyzed PCB")
+            lock_ok, _, violations = stage.verify_lock_integrity(initial_lock_checkpoint)
+            if not lock_ok:
+                raise ValueError("Saved project violates locks: " + "; ".join(violations))
+            if not bridge.validate_file(stage.epcb2_path, lenient=True).ok:
+                raise ValueError("Saved PCB failed official format validation")
+            saved_hashes = _project_file_hashes(stage.project_dir)
+            saved_snapshot = analyze_saved(saved)
+            staged_render = Path(temp_dir) / "after.png"
+            reopened = bridge.verify_and_render_with_cli(
+                stage.project_dir, expected_pcb_uuid=expected_uuid,
+                rebuild_pour=False, save_after_rebuild=False, headless=True,
+                render_png_path=staged_render,
+            )
+            reopened_render = reopened.pop("render_png", None)
+            reopened_image = reopened.pop("render_b64", None)
+            result.update(reopened)
+            result["poured_groups"] = rebuild_result.get("poured_groups")
+            if not _official_drc_passed(reopened, expected_uuid):
+                result.setdefault("reason", "Official DRC did not pass after reopening the saved PCB")
+                return result, None
+            if saved_hashes != _project_file_hashes(stage.project_dir):
+                raise ValueError("Project files changed during saved PCB verification")
+            if not saved_snapshot.ir_drop.connectivity_verified:
+                raise ValueError("Saved PCB power connectivity could not be verified")
+        except (OSError, ValueError, RuntimeError) as exc:
+            result["reason"] = str(exc)
+            return result, None
+
+        # Stage the full directory because a desktop save can write multiple files.
+        # Both directory moves are on the same volume. Restore the previous directory
+        # if installing the verified copy fails.
+        # Keep editor-owned directories out of the directory swap. On Windows,
+        # the desktop process may retain directory handles after closing a session.
+        delivery_path = Path(temp_dir) / "delivery" / tx.project_dir.name
+        delivery_path.parent.mkdir()
+        try:
+            HardwareTransactionManager.create_sandbox(stage.project_dir, delivery_path, lock=tx.lock)
+            if saved_hashes != _project_file_hashes(delivery_path):
+                raise ValueError("Delivery copy differs from the verified project")
+        except (OSError, ValueError) as exc:
+            result["reason"] = str(exc)
+            return result, None
+
+        previous = Path(temp_dir).with_name(Path(temp_dir).name + "-previous")
+        try:
+            tx.project_dir.rename(previous)
+            try:
+                delivery_path.rename(tx.project_dir)
+            except OSError:
+                previous.rename(tx.project_dir)
+                raise
+        except OSError as exc:
+            if not tx.project_dir.exists():
+                raise RuntimeError(f"Could not restore the repair candidate from {previous}") from exc
+            result["reason"] = f"Could not install the verified project: {exc}"
+            return result, None
+        # A cleanup failure should not invalidate the verified output.
+        shutil.rmtree(previous, ignore_errors=True)
+        tx.refresh(force=True)
+        if reopened_render and staged_render.is_file():
+            try:
+                staged_render.replace(render_path)
+            except OSError as exc:
+                result["render_error"] = str(exc)
+            else:
+                result.update(render_png=str(render_path), render_b64=reopened_image)
+        result.update(post_save_verified=True, verified_epcb2_sha256=saved_hashes[original_path])
+        return result, saved_snapshot
 
 
 def analyze_project(
@@ -385,7 +514,7 @@ def _deterministic_choose_next(
             }
 
     # 5. Tier 1 Silkscreen & board-edge DFM cleanup (low-perturbation before relocating components)
-    if (snap.dfm.silk_on_pad_violations > 0 or snap.dfm.edge_violations > 0) and "fix_silkscreen_and_dfm" not in tried_ops:
+    if (snap.dfm.silk_on_pad_violations > 0 or snap.dfm.edge_violations > 0) and _dfm_cleanup_key(snap) not in tried_ops:
         return {
             "diagnostics_summary": f"存在 {snap.dfm.silk_on_pad_violations} 处丝印压焊盘与 {snap.dfm.edge_violations} 处板边越界",
             "alternatives_considered": ["Tier 1 丝印八向自动避让 + 板边内移", "人工隐藏丝印"],
@@ -434,6 +563,15 @@ def _deterministic_choose_next(
             }
 
     return {"operator": "DONE", "params": {}, "rationale": "所有物理指标、受控阻抗与 DFM 违例均已收敛达标。"}
+
+
+def _dfm_cleanup_key(snapshot: FullAnalysisSnapshot) -> str:
+    findings = sorted(
+        (finding.code, tuple(finding.target_ids), finding.location_mil)
+        for finding in snapshot.dfm.findings
+        if finding.code in ("SILKSCREEN_ON_PAD", "BOARD_EDGE_VIOLATION")
+    )
+    return f"fix_silkscreen_and_dfm:{findings!r}"
 
 
 def _resolve_track_id(project: PcbProjectModel, raw_id: Any) -> str:
@@ -580,6 +718,8 @@ def run_healing_loop(
     active_lock = lock or ConstraintLock()
     tx = HardwareTransactionManager.create_sandbox(src_project_dir, sandbox_dir, lock=active_lock)
     eda_bridge = bridge or LcedaBridge()
+    pcb_uuid = tx.project.pcb_doc_uuid
+    initial_lock_checkpoint = tx.begin(label="initial_locks") if verify_with_cli_drc else None
 
     sha_before = sha256_file(tx.epcb2_path)
     before_snap = analyze_project(
@@ -596,14 +736,19 @@ def run_healing_loop(
     cli_before_info: Optional[Dict[str, Any]] = None
     cli_after_info: Optional[Dict[str, Any]] = None
     artifacts_dir = Path(sandbox_dir).resolve().parent
-    if verify_with_cli_drc and eda_bridge.available:
-        cli_before_info = eda_bridge.verify_and_render_with_cli(
-            tx.project_dir,
-            rebuild_pour=False,
-            save_after_rebuild=False,
-            render_png_path=artifacts_dir / "cli_before_render.png",
-            headless=True,
-        )
+    if verify_with_cli_drc and eda_bridge.available and pcb_uuid:
+        with tempfile.TemporaryDirectory(prefix=".physpcb-before-", dir=artifacts_dir, ignore_cleanup_errors=True) as temp_dir:
+            before_copy = HardwareTransactionManager.create_sandbox(
+                tx.project_dir, Path(temp_dir) / tx.project_dir.name, lock=active_lock,
+            )
+            cli_before_info = eda_bridge.verify_and_render_with_cli(
+                before_copy.project_dir,
+                expected_pcb_uuid=pcb_uuid,
+                rebuild_pour=False,
+                save_after_rebuild=False,
+                render_png_path=artifacts_dir / "cli_before_render.png",
+                headless=True,
+            )
 
     use_llm = llm_client is not None and llm_client.configured
     decision_source = (
@@ -646,6 +791,8 @@ def run_healing_loop(
             cli_before=cli_before_info,
             cli_after=None,
             source_project_dir=str(Path(src_project_dir).resolve()),
+            pcb_uuid=pcb_uuid,
+            epcb2_path=str(tx.epcb2_path),
         )
 
     current_snap = before_snap
@@ -787,6 +934,8 @@ def run_healing_loop(
             else:
                 for bid in params.get("blocker_track_ids") or []:
                     tried_ops.append(f"shove_sep:{bid}")
+        elif op_name == "fix_silkscreen_and_dfm":
+            tried_ops.append(_dfm_cleanup_key(current_snap))
         else:
             tried_ops.append(op_name)
 
@@ -837,15 +986,17 @@ def run_healing_loop(
         new_clearance_viols = after_snap.dfm.clearance_violations - current_snap.dfm.clearance_violations
 
         drc_ok = new_clearance_viols <= 0
+        connectivity_ok = not current_snap.ir_drop.connectivity_verified or after_snap.ir_drop.connectivity_verified
         round_drc_errs: Optional[int] = after_snap.dfm.clearance_violations
         drc_detail = ""
         if not drc_ok:
             clr_f = [f for f in after_snap.dfm.findings if f.code == "CLEARANCE_VIOLATION"]
             drc_detail = f"Clearance DRC violation (+{new_clearance_viols}): " + (clr_f[0].evidence if clr_f else "spacing breach")
 
-        if not (fmt_ok and lock_ok and drc_ok):
+        if not (fmt_ok and lock_ok and drc_ok and connectivity_ok):
             tx.rollback(cp)
-            fail_reason = " | ".join(x for x in [fmt_msg, "; ".join(lock_viols), drc_detail] if x)
+            connectivity_detail = "" if connectivity_ok else "修复后电源路径无法验证"
+            fail_reason = " | ".join(x for x in [fmt_msg, "; ".join(lock_viols), drc_detail, connectivity_detail] if x)
             rb = TxActionResult(
                 round_index=round_idx,
                 tx_id=cp.tx_id,
@@ -887,28 +1038,31 @@ def run_healing_loop(
             )
         )
 
-    if verify_with_cli_drc and eda_bridge.available:
-        cli_after_info = eda_bridge.verify_and_render_with_cli(
-            tx.project_dir,
-            rebuild_pour=True,
-            save_after_rebuild=True,
-            render_png_path=artifacts_dir / "cli_after_render.png",
-            headless=True,
+    if initial_lock_checkpoint is not None:
+        cli_after_info, saved_snapshot = _verify_saved_project(
+            tx, eda_bridge, pcb_uuid, initial_lock_checkpoint,
+            lambda project: analyze_project(
+                project, power_spec, lock=active_lock, stackup_code=stackup_code,
+                pour_net=pour_net, pour_source_xy=pour_source_xy, pour_loads=pour_loads,
+            ),
+            artifacts_dir / "cli_after_render.png",
         )
-        if cli_after_info.get("cli_connected"):
+        cli_drc_errors = cli_after_info.get("total_drc_errors")
+        if saved_snapshot is not None:
+            current_snap = saved_snapshot
             cli_drc_verified = True
-            cli_drc_errors = cli_after_info.get("physical_drc_errors")
 
     actionable_imp_viols = [
         f for f in current_snap.impedance.findings
         if any(tid in tx.project.tracks and not tx.project.tracks[tid].locked for tid in f.target_ids)
     ]
     final_status = "HEALED" if (
-        current_snap.ir_drop.max_drop_mv <= power_spec.max_drop_mv
+        current_snap.ir_drop.connectivity_verified
+        and current_snap.ir_drop.max_drop_mv <= power_spec.max_drop_mv
         and current_snap.ir_drop.max_temp_rise_c <= power_spec.max_temp_rise_c
         and current_snap.dfm.total_violations == 0
         and len(actionable_imp_viols) == 0
-        and (not cli_drc_verified or cli_drc_errors == 0)
+        and (not verify_with_cli_drc or cli_drc_verified)
     ) else "PARTIAL"
 
     return HealingRunResult(
@@ -928,4 +1082,6 @@ def run_healing_loop(
         cli_before=cli_before_info,
         cli_after=cli_after_info,
         source_project_dir=str(Path(src_project_dir).resolve()),
+        pcb_uuid=pcb_uuid,
+        epcb2_path=str(tx.epcb2_path),
     )

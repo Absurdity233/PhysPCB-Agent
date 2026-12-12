@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from physpcb.models import (
+    LAYER_BOARD_OUTLINE,
     LAYER_BOTTOM_SILK,
     LAYER_TOP_SILK,
     MIL_TO_MM,
@@ -137,6 +138,18 @@ class HardwareTransactionManager:
     ) -> "HardwareTransactionManager":
         src = Path(src_project_dir).resolve()
         dst = Path(sandbox_dir).resolve()
+        # Never let a sandbox operation remove or recursively copy into the
+        # source project.  The old implementation removed an existing `dst`
+        # before copying, so passing the source path by mistake destroyed the
+        # original project before the transaction manager was constructed.
+        # Descendant/ancestor destinations are unsafe as well because
+        # `copytree` can recurse into the source or `rmtree` can remove it.
+        if src == dst or src.is_relative_to(dst) or dst.is_relative_to(src):
+            raise ValueError(
+                f"Sandbox path must be disjoint from source project: src={src}, dst={dst}"
+            )
+        if not src.is_dir():
+            raise NotADirectoryError(f"Source project directory not found: {src}")
         if dst.exists():
             shutil.rmtree(dst)
         shutil.copytree(src, dst)
@@ -259,6 +272,50 @@ class HardwareTransactionManager:
                 snap[f"MH:{mh.pad_id}"] = (mh.x, mh.y, 0.0)
         return snap
 
+    def _capture_locked_net_snapshot(self, proj: PcbProjectModel) -> Dict[str, Tuple[Any, ...]]:
+        """Capture immutable geometry records for nets explicitly locked by the caller."""
+        locked = {str(n).strip().upper() for n in self.lock.locked_nets if str(n).strip()}
+        snap: Dict[str, Tuple[Any, ...]] = {}
+        for tr in proj.tracks.values():
+            if tr.net_name.strip().upper() in locked:
+                snap[f"LINE:{tr.line_id}"] = (
+                    tr.net_name, tr.layer_id, round(tr.start_x, 4), round(tr.start_y, 4),
+                    round(tr.end_x, 4), round(tr.end_y, 4), round(tr.width, 4), bool(tr.locked),
+                )
+        for via in proj.vias.values():
+            if via.net_name.strip().upper() in locked:
+                snap[f"VIA:{via.via_id}"] = (
+                    via.net_name, round(via.x, 4), round(via.y, 4),
+                    round(via.hole_diameter, 4), round(via.via_diameter, 4), bool(via.locked),
+                )
+        for pour in proj.pours.values():
+            if pour.net_name.strip().upper() in locked:
+                snap[f"POUR:{pour.pour_id}"] = (
+                    pour.net_name, pour.layer_id,
+                    tuple(tuple((round(x, 4), round(y, 4)) for x, y in poly) for poly in pour.outline_polygons),
+                    tuple(tuple((round(x, 4), round(y, 4)) for x, y in poly) for poly in pour.filled_polygons),
+                )
+        for fill in proj.fill_regions.values():
+            if fill.net_name.strip().upper() in locked:
+                snap[f"FILL:{fill.fill_id}"] = (
+                    fill.net_name, fill.layer_id,
+                    tuple(tuple((round(x, 4), round(y, 4)) for x, y in poly) for poly in fill.polygons),
+                )
+        for pad in proj.free_pads:
+            if pad.net_name.strip().upper() in locked:
+                snap[f"PAD:{pad.pad_id}"] = (
+                    pad.net_name, pad.layer_id, round(pad.x, 4), round(pad.y, 4),
+                    round(pad.width, 4), round(pad.height, 4), round(pad.angle, 4),
+                )
+        for comp in proj.components.values():
+            for pad in comp.pads:
+                if pad.net_name.strip().upper() in locked:
+                    snap[f"PAD:{comp.comp_id}:{pad.pad_id}"] = (
+                        pad.net_name, pad.layer_id, round(pad.x, 4), round(pad.y, 4),
+                        round(pad.width, 4), round(pad.height, 4), round(pad.angle, 4),
+                    )
+        return snap
+
     def begin(self, label: str = "tx") -> TxCheckpoint:
         self.refresh(force=False)
         self._tx_counter += 1
@@ -269,8 +326,12 @@ class HardwareTransactionManager:
         self._tx_mem_snapshots[tx_id] = {
             "tracks": dict(self.project.tracks),
             "vias": dict(self.project.vias),
+            "pours": dict(self.project.pours),
+            "fill_regions": dict(self.project.fill_regions),
+            "free_pads": list(self.project.free_pads),
             "silk_texts": dict(self.project.silk_texts),
             "components": dict(self.project.components),
+            "board_outline": list(self.project.board_outline),
             "max_ticket": self.project.max_ticket,
         }
         # Keep snapshot cache bounded
@@ -285,12 +346,47 @@ class HardwareTransactionManager:
             max_ticket=self._ticket_cursor,
             sha256_before=sha256_file(self.epcb2_path),
             locked_snapshot=self._capture_lock_snapshot(self.project),
+            locked_net_snapshot=self._capture_locked_net_snapshot(self.project),
+            board_outline_snapshot=tuple((round(x, 4), round(y, 4)) for x, y in self.project.board_outline),
         )
 
     def append_records(self, records: List[Tuple[str, str, Optional[Dict[str, Any]]]]) -> List[str]:
         """Append (rec_type, rec_id, inner_dict_or_None) tuples to the .epcb2 log."""
         if not records:
             return []
+        locked_nets = {str(n).strip().upper() for n in self.lock.locked_nets if str(n).strip()}
+        if locked_nets:
+            for rec_type, rec_id, inner in records:
+                payload_net = str((inner or {}).get("netName") or (inner or {}).get("padNet") or "").strip().upper()
+                prior_net = ""
+                if rec_type == "LINE" and rec_id in self.project.tracks:
+                    prior_net = self.project.tracks[rec_id].net_name.strip().upper()
+                elif rec_type == "VIA" and rec_id in self.project.vias:
+                    prior_net = self.project.vias[rec_id].net_name.strip().upper()
+                elif rec_type == "POUR" and rec_id in self.project.pours:
+                    prior_net = self.project.pours[rec_id].net_name.strip().upper()
+                elif rec_type == "FILL" and rec_id in self.project.fill_regions:
+                    prior_net = self.project.fill_regions[rec_id].net_name.strip().upper()
+                elif rec_type == "PAD":
+                    pads = list(self.project.free_pads)
+                    for comp in self.project.components.values():
+                        pads.extend(comp.pads)
+                    pad = next((p for p in pads if p.pad_id == rec_id), None)
+                    if pad is not None:
+                        prior_net = pad.net_name.strip().upper()
+                if rec_type in {"LINE", "VIA", "POUR", "FILL", "PAD", "PAD_NET"} and (
+                    payload_net in locked_nets or prior_net in locked_nets
+                ):
+                    raise PermissionError(
+                        f"Mutation of locked net is forbidden: {payload_net or prior_net}"
+                    )
+        if self.lock.lock_board_outline:
+            for rec_type, _rec_id, inner in records:
+                if rec_type in {"BOARD", "POLY"}:
+                    data = inner or {}
+                    lid = int(data.get("layerId") or 0)
+                    if rec_type == "BOARD" or inner is None or lid == LAYER_BOARD_OUTLINE or str(data.get("polyType") or "").upper() == "BOARD_OUTLINE":
+                        raise PermissionError("Mutation of locked board outline is forbidden")
         lines: List[str] = []
         stamped: List[Tuple[str, str, int, Optional[Dict[str, Any]]]] = []
         for rec_type, rec_id, inner in records:
@@ -326,8 +422,12 @@ class HardwareTransactionManager:
         if mem is not None:
             self.project.tracks = mem["tracks"]
             self.project.vias = mem["vias"]
+            self.project.pours = mem["pours"]
+            self.project.fill_regions = mem["fill_regions"]
+            self.project.free_pads = mem["free_pads"]
             self.project.silk_texts = mem["silk_texts"]
             self.project.components = mem["components"]
+            self.project.board_outline = mem["board_outline"]
             self.project.max_ticket = mem["max_ticket"]
         else:
             self.refresh(force=True)
@@ -336,6 +436,7 @@ class HardwareTransactionManager:
         """Verify zero mechanical displacement on locked components/mounting holes."""
         self.refresh(force=False)
         current_snap = self._capture_lock_snapshot(self.project)
+        current_net_snap = self._capture_locked_net_snapshot(self.project)
         max_disp_mil = 0.0
         violations: List[str] = []
         for key, (ox, oy, oang) in checkpoint.locked_snapshot.items():
@@ -345,10 +446,30 @@ class HardwareTransactionManager:
                 continue
             nx, ny, nang = current_snap[key]
             dist = math.hypot(nx - ox, ny - oy)
+            # Compare orientations on a circle.  A 359° -> 0° transition is
+            # a one-degree move, while the previous modulo-only calculation
+            # treated the reverse 0° -> 359° transition as 359°.
             ang_diff = abs((nang - oang) % 360.0)
+            ang_diff = min(ang_diff, 360.0 - ang_diff)
             max_disp_mil = max(max_disp_mil, dist)
             if dist > self.lock.max_allowed_displacement_mil or ang_diff > 0.01:
                 violations.append(
                     f"Locked entity {key} displaced by {dist * MIL_TO_MM:.4f} mm / {ang_diff:.2f} deg"
                 )
+        if self.lock.locked_nets and current_net_snap != checkpoint.locked_net_snapshot:
+            before_keys = set(checkpoint.locked_net_snapshot)
+            after_keys = set(current_net_snap)
+            for key in sorted(before_keys | after_keys):
+                if key not in before_keys:
+                    violations.append(f"Locked-net entity added: {key}")
+                elif key not in after_keys:
+                    violations.append(f"Locked-net entity removed: {key}")
+                elif current_net_snap[key] != checkpoint.locked_net_snapshot[key]:
+                    violations.append(f"Locked-net entity mutated: {key}")
+            max_disp_mil = max(max_disp_mil, 9999.0)
+        if self.lock.lock_board_outline:
+            current_outline = tuple((round(x, 4), round(y, 4)) for x, y in self.project.board_outline)
+            if current_outline != checkpoint.board_outline_snapshot:
+                violations.append("Board outline mutated while lock_board_outline is enabled")
+                max_disp_mil = max(max_disp_mil, 9999.0)
         return (len(violations) == 0, round(max_disp_mil * MIL_TO_MM, 5), violations)

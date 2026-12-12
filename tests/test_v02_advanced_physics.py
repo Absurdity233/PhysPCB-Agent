@@ -12,7 +12,7 @@ from pathlib import Path
 
 from physpcb.agent.evaluator import evaluate_provider_on_bench
 from physpcb.agent.runtime import run_healing_loop
-from physpcb.models import LAYER_TOP, ConstraintLock, PowerSpec
+from physpcb.models import LAYER_BOTTOM, LAYER_TOP, ConstraintLock, LayerPhysModel, PcbProjectModel, PowerSpec
 from physpcb.parser import parse_epcb2
 from physpcb.physics.astar_router import astar_route_45deg
 from physpcb.physics.impedance import (
@@ -23,10 +23,26 @@ from physpcb.physics.impedance import (
     solve_target_width_mil,
 )
 from physpcb.physics.pour_fdm import solve_pour_fdm_2d
+from physpcb.physics.ir_drop import _ordered_active_copper_layers
 from physpcb.schematic import infer_power_loads_from_project
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES_DIR = ROOT / "cases"
+
+
+def test_active_copper_layers_follow_physical_stack_order() -> None:
+    project = PcbProjectModel(
+        project_dir="synthetic",
+        epcb2_path="synthetic.epcb2",
+        layers={
+            15: LayerPhysModel(15, "Inner1", "SIGNAL", 0.035, 2),
+            16: LayerPhysModel(16, "Inner2", "SIGNAL", 0.035, 3),
+        },
+    )
+
+    assert _ordered_active_copper_layers(project, {1, 2, 15, 16}) == [
+        LAYER_TOP, 15, 16, LAYER_BOTTOM
+    ]
 
 
 def test_2d_irregular_pour_fdm_detects_slotted_neck_crowding() -> None:
@@ -47,6 +63,23 @@ def test_2d_irregular_pour_fdm_detects_slotted_neck_crowding() -> None:
     assert 520.0 <= fdm.hotspot_xy_mil[0] <= 680.0
     assert "<svg" in fdm.field_svg
     assert any(f.code == "POUR_CURRENT_CROWDING" for f in fdm.findings)
+
+    # The voltage-drop limit must remain independent from the measured result.
+    # Set the current-density and thermal limits above the measured values so
+    # this finding can only be caused by the drop threshold.
+    drop_only = solve_pour_fdm_2d(
+        proj,
+        net_name="PWR_PLANE",
+        source_xy=(150.0, 860.0),
+        loads=[{"xy": (1040.0, 860.0), "current_a": 5.0}],
+        copper_oz=1.0,
+        max_j_a_mm2=1e9,
+        max_drop_mv=0.01,
+        max_temp_rise_c=1e9,
+    )
+    assert drop_only is not None
+    assert drop_only.max_drop_mv > 0.01
+    assert any(f.code == "POUR_CURRENT_CROWDING" for f in drop_only.findings)
 
 
 def test_jlcpcb_stackup_impedance_accuracy_and_synthesis() -> None:

@@ -205,6 +205,7 @@ def solve_pour_fdm_2d(
     max_temp_rise_c: float = 30.0,
 ) -> Optional[PourFdmResult]:
     """Solve 2D coupled electrical potential & thermal conduction PDE on irregular copper pours."""
+    max_drop_limit_mv = float(max_drop_mv)
     copper_geom, resolved_layer = _build_pour_geometry(project, net_name, layer_id=layer_id)
     if copper_geom is None:
         return None
@@ -429,10 +430,10 @@ def solve_pour_fdm_2d(
         if val > peak_dt:
             peak_dt = val
 
-    max_drop_mv = max((abs(float(V[i])) * 1000.0 for i in load_indices), default=0.0)
+    measured_drop_mv = max((abs(float(V[i])) * 1000.0 for i in load_indices), default=0.0)
 
     findings: List[PhysicsFinding] = []
-    if peak_j > max_j_a_mm2 or max_drop_mv > max_drop_mv or peak_dt > max_temp_rise_c:
+    if peak_j > max_j_a_mm2 or measured_drop_mv > max_drop_limit_mv or peak_dt > max_temp_rise_c:
         findings.append(
             PhysicsFinding(
                 finding_id=f"POUR_FDM_{net_name}_L{resolved_layer}",
@@ -441,7 +442,7 @@ def solve_pour_fdm_2d(
                 code="POUR_CURRENT_CROWDING",
                 title=(
                     f"覆铜 {net_name}(L{resolved_layer}) 2D 缩颈电流拥挤："
-                    f"峰值 {peak_j:.1f} A/mm²，压降 {max_drop_mv:.1f} mV，温升 +{peak_dt:.1f}°C"
+                    f"峰值 {peak_j:.1f} A/mm²，压降 {measured_drop_mv:.1f} mV，温升 +{peak_dt:.1f}°C"
                 ),
                 net_name=net_name,
                 target_ids=[p.pour_id for p in project.pours.values() if p.net_name == net_name and p.layer_id == resolved_layer],
@@ -451,7 +452,7 @@ def solve_pour_fdm_2d(
                 unit="A/mm²",
                 evidence=(
                     f"2D FDM PDE ({n_active} cells, step={step}mil, {oz}oz Cu): "
-                    f"max_drop={max_drop_mv:.2f}mV, peak_J={peak_j:.2f}A/mm^2 at {hotspot_xy}, peak_dT=+{peak_dt:.2f}C"
+                    f"max_drop={measured_drop_mv:.2f}mV (limit={max_drop_limit_mv:.2f}mV), peak_J={peak_j:.2f}A/mm^2 at {hotspot_xy}, peak_dT=+{peak_dt:.2f}C"
                 ),
                 recommended_ops=["bridge_pour_neck", "add_via_array"],
             )
@@ -467,7 +468,7 @@ def solve_pour_fdm_2d(
         grid_step_mil=step,
         net_name=net_name,
         layer_id=resolved_layer,
-        max_drop_mv=max_drop_mv,
+        max_drop_mv=measured_drop_mv,
         peak_j=peak_j,
         peak_dt=peak_dt,
         hotspot_xy=hotspot_xy,
@@ -480,7 +481,7 @@ def solve_pour_fdm_2d(
         copper_oz=oz,
         grid_step_mil=step,
         active_cells=n_active,
-        max_drop_mv=round(max_drop_mv, 2),
+        max_drop_mv=round(measured_drop_mv, 2),
         peak_current_density_a_mm2=round(peak_j, 2),
         peak_temp_rise_c=round(peak_dt, 2),
         hotspot_xy_mil=hotspot_xy,

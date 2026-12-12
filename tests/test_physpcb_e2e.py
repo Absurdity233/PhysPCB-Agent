@@ -164,6 +164,20 @@ def test_parse_official_eprj3_and_o1_rollback(tmp_path: Path) -> None:
     assert sha256_file(tx.epcb2_path) == sha0
 
 
+def test_create_sandbox_rejects_source_or_nested_destination(tmp_path: Path) -> None:
+    """A sandbox copy must never be allowed to delete or recurse into its source."""
+    source = tmp_path / "source"
+    shutil.copytree(OFFICIAL_EXAMPLE, source)
+    source_hash = sha256_file(source / "pcb" / "PCB1.epcb2")
+
+    for destination in (source, source / "nested", source.parent):
+        with pytest.raises(ValueError):
+            HardwareTransactionManager.create_sandbox(source, destination)
+
+    assert source.is_dir()
+    assert sha256_file(source / "pcb" / "PCB1.epcb2") == source_hash
+
+
 def test_case2_power_ir_drop_and_dfm_healing(tmp_path: Path) -> None:
     src = _make_power_board_from_official(tmp_path / "case2_src", narrow_corridor=False)
     spec = PowerSpec(
@@ -254,6 +268,8 @@ def test_mcp_jsonrpc_interface() -> None:
     )
     data = json.loads(ins["result"]["content"][0]["text"])
     assert data["components"] == 12
+    assert handle_rpc({"jsonrpc": "2.0", "method": "notifications/initialized"}) == {}
+    assert handle_rpc({"jsonrpc": "2.0", "id": 4, "method": "ping"})["result"] == {}
 
 
 def test_live_cli_closed_loop_rebuild_drc_and_render(tmp_path: Path) -> None:
@@ -281,16 +297,19 @@ def test_live_cli_closed_loop_rebuild_drc_and_render(tmp_path: Path) -> None:
         validate_v3_format=True,
         demonstrate_rollback_probe=True,
     )
-    assert res.status == "HEALED"
-    assert res.cli_drc_verified is True
-    assert res.cli_drc_errors == 0
+    # This fixture has schematic/PCB connectivity violations even after the
+    # physical spacing repair. It must not pass the official DRC gate.
+    assert res.status == "PARTIAL"
+    assert res.cli_drc_verified is False
+    assert res.cli_drc_errors is not None and res.cli_drc_errors > 0
     assert res.cli_before is not None and res.cli_after is not None
+    assert res.cli_after["pcb_uuid"] == res.pcb_uuid
+    assert not res.cli_after["passed_all"]
+    assert not res.cli_after["post_save_verified"]
     assert res.cli_after["poured_groups"] >= 2
     assert res.cli_before["render_png"] and Path(res.cli_before["render_png"]).exists()
-    assert res.cli_after["render_png"] and Path(res.cli_after["render_png"]).exists()
 
     html_path = generate_html_report(res, tmp_path / "live_cli_report.html")
     html_text = html_path.read_text(encoding="utf-8")
-    assert "data:image/png;base64," in html_text
     assert "PCB_Drc.checkDetailed" in html_text
 

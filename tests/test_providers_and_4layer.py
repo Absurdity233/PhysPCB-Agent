@@ -36,7 +36,7 @@ def test_real_official_5mb_4layer_ai_board_healing_and_plane_ir_drop(tmp_path: P
 
     spec = PowerSpec(
         net_name="5V",
-        source_designator="J1",
+        source_designator="F1",
         loads=[
             {"designator": "U2", "current_a": 1.0},
             {"designator": "U3", "current_a": 1.0},
@@ -55,8 +55,11 @@ def test_real_official_5mb_4layer_ai_board_healing_and_plane_ir_drop(tmp_path: P
         stackup_code="JLC04161H-7628",
         validate_v3_format=False,
     )
-    # Realistic 4-layer 5V plane drop (no island overflow!)
-    assert 1.0 <= res.before.ir_drop.max_drop_mv <= 60.0
+    # F1 is the 5V source. The curved inner-plane copper cache cannot yet
+    # prove that every specified load is connected in the saved geometry.
+    assert not res.before.ir_drop.connectivity_verified
+    assert not res.after.ir_drop.connectivity_verified
+    assert res.status == "PARTIAL"
     # USB_DM/USB_DP differential impedance (initially 101.3 Ohm -> retuned into +/-10% band)
     assert len(res.before.impedance.findings) == 1
     assert len(res.after.impedance.findings) == 0

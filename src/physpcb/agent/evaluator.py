@@ -37,6 +37,8 @@ class CaseEvalOutcome:
     imp_viols_after: int
     lock_disp_mm: float
     failure_reasons: List[str]
+    power_connectivity_before: bool
+    power_connectivity_after: bool
 
 
 def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str]:
@@ -55,11 +57,18 @@ def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str
         if not any(s.status == "ROLLED_BACK" for s in res.timeline):
             reasons.append("Expected at least 1 O(1) rollback step")
 
+    if contract.get("expect_unverified_power"):
+        if res.after.ir_drop.connectivity_verified or res.status != "PARTIAL":
+            reasons.append("Expected PARTIAL because the available copper geometry cannot verify the power path")
+
     min_drop_pct = contract.get("min_drop_reduction_pct")
-    if min_drop_pct is not None and bm["max_drop_mv"] > 0:
-        actual_pct = (bm["max_drop_mv"] - am["max_drop_mv"]) / bm["max_drop_mv"] * 100.0
-        if actual_pct < float(min_drop_pct):
-            reasons.append(f"IR-Drop reduction {actual_pct:.1f}% < required {min_drop_pct}%")
+    if min_drop_pct is not None:
+        if not res.before.ir_drop.connectivity_verified or not res.after.ir_drop.connectivity_verified or bm["max_drop_mv"] <= 0:
+            reasons.append("IR-Drop reduction could not be verified")
+        else:
+            actual_pct = (bm["max_drop_mv"] - am["max_drop_mv"]) / bm["max_drop_mv"] * 100.0
+            if actual_pct < float(min_drop_pct):
+                reasons.append(f"IR-Drop reduction {actual_pct:.1f}% < required {min_drop_pct}%")
 
     max_dfm = contract.get("max_dfm_after")
     if max_dfm is not None and am["dfm_violations"] > float(max_dfm):
@@ -177,6 +186,8 @@ def evaluate_provider_on_bench(
                 imp_viols_after=int(am["impedance_violations"]),
                 lock_disp_mm=res.lock_displacement_mm,
                 failure_reasons=reasons,
+                power_connectivity_before=res.before.ir_drop.connectivity_verified,
+                power_connectivity_after=res.after.ir_drop.connectivity_verified,
             )
         )
         # Save sanitized trace JSON (never contains API keys)
@@ -189,6 +200,8 @@ def evaluate_provider_on_bench(
             "failure_reasons": reasons,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "power_connectivity_before": res.before.ir_drop.connectivity_verified,
+            "power_connectivity_after": res.after.ir_drop.connectivity_verified,
             "sha256_before": res.sha256_before,
             "sha256_after": res.sha256_after,
             "timeline": [asdict(s) for s in res.timeline],

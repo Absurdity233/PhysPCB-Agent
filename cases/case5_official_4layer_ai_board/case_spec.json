@@ -6,7 +6,7 @@
   "stackup_code": "JLC04161H-7628",
   "power_spec": {
     "net_name": "5V",
-    "source_designator": "J1",
+    "source_designator": "F1",
     "loads": [
       {"designator": "U2", "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
       {"designator": "U3", "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
@@ -20,6 +20,7 @@
     "locked_designators": ["J1", "U1", "U2", "U3", "U4"]
   },
   "contract": {
+    "expect_unverified_power": true,
     "max_impedance_violations_after": 0,
     "max_silk_after": 0,
     "max_clearance_after": 6

@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 from physpcb import __version__
 from physpcb.agent.providers import list_builtin_providers
 from physpcb.agent.runtime import analyze_project, run_healing_loop
-from physpcb.certificate import verify_signoff_certificate, write_signoff_certificate
+from physpcb.certificate import summarize_cli_verification, verify_signoff_certificate, write_signoff_certificate
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.parser import parse_epcb2
@@ -221,6 +221,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         snap = analyze_project(proj, spec, stackup_code=str(arguments.get("stackup_code", "JLC04161H-7628")))
         payload = {
             "metrics": snap.summary_metrics(),
+            "power_connectivity_verified": snap.ir_drop.connectivity_verified,
             "findings": [asdict(f) for f in snap.all_findings],
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
@@ -244,6 +245,10 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "status": res.status,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "power_connectivity_verified": res.after.ir_drop.connectivity_verified,
+            "pcb_uuid": res.pcb_uuid,
+            "epcb2_path": res.epcb2_path,
+            "cli_verification": summarize_cli_verification(res),
             "rounds": len(res.timeline),
             "report_html": str(rep),
             "certificate_json": str(cert),
@@ -360,8 +365,20 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_rpc(request: Dict[str, Any]) -> Dict[str, Any]:
+    """Handle one JSON-RPC request.
+
+    MCP clients send ``notifications/initialized`` after the handshake. JSON-RPC
+    notifications do not carry an id and must not receive a response. Returning
+    an empty mapping keeps the pure function convenient for tests while
+    ``serve_stdio`` omits the wire response. ``ping`` is a regular MCP request
+    and gets the empty result object required by the protocol.
+    """
     method = request.get("method")
     req_id = request.get("id")
+    if "id" not in request:
+        return {}
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "initialize":
         return {
             "jsonrpc": "2.0",
@@ -394,6 +411,8 @@ def serve_stdio() -> None:
         except json.JSONDecodeError:
             continue
         resp = handle_rpc(req)
+        if not resp:
+            continue
         sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
         sys.stdout.flush()
 

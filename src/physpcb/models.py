@@ -129,6 +129,7 @@ class PourModel:
     name: str
     outline_polygons: List[List[Tuple[float, float]]] = field(default_factory=list)
     filled_polygons: List[List[Tuple[float, float]]] = field(default_factory=list)
+    connectivity_polygons: Optional[List[List[Tuple[float, float]]]] = None
 
 
 @dataclass
@@ -139,6 +140,7 @@ class FillRegionModel:
     net_name: str
     layer_id: int
     polygons: List[List[Tuple[float, float]]] = field(default_factory=list)
+    connectivity_polygons: Optional[List[List[Tuple[float, float]]]] = None
 
 
 @dataclass
@@ -270,6 +272,10 @@ class TxCheckpoint:
     max_ticket: int
     sha256_before: str
     locked_snapshot: Dict[str, Tuple[float, float, float]] = field(default_factory=dict)
+    # Immutable snapshots for topology locks that are broader than a single
+    # component.  These are populated by HardwareTransactionManager.begin.
+    locked_net_snapshot: Dict[str, Tuple[Any, ...]] = field(default_factory=dict)
+    board_outline_snapshot: Tuple[Tuple[float, float], ...] = field(default_factory=tuple)
 
 
 @dataclass

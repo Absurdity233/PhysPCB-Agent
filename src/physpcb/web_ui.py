@@ -303,7 +303,8 @@ def dispatch_api(
         )
         rep = generate_html_report(res, out_dir / "phys-report.html")
         cert = write_signoff_certificate(res, out_dir / "signoff-certificate.json", profile_name=profile_name)
-        cert_v = verify_signoff_certificate(cert)
+        epcb2_path = res.epcb2_path
+        cert_v = verify_signoff_certificate(cert, epcb2_path)
         return HTTPStatus.OK, {
             "run_id": run_id,
             "status": res.status,
@@ -311,12 +312,15 @@ def dispatch_api(
             "elapsed_s": res.elapsed_s,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "power_connectivity_before": res.before.ir_drop.connectivity_verified,
+            "power_connectivity_after": res.after.ir_drop.connectivity_verified,
             "lock_displacement_mm": res.lock_displacement_mm,
             "rounds": len(res.timeline),
             "rollbacks": sum(1 for s in res.timeline if s.status == "ROLLED_BACK"),
             "cli_drc_verified": res.cli_drc_verified,
             "cli_drc_errors": res.cli_drc_errors,
             "certificate_valid": cert_v["valid"],
+            "certificate_file_hash_valid": cert_v["file_hash_valid"],
             "certificate_sha256": cert_v["certificate_sha256"],
             "report_url": f"/reports/{run_id}/phys-report.html",
             "zip_url": f"/api/download-zip/{run_id}",
@@ -550,12 +554,18 @@ async function runHeal() {
   if (d.error) { document.getElementById('healOut').innerHTML = `<div class="rb">${d.error}</div>`; return; }
   const trows = d.timeline.map(t => `<tr><td>R${t.round}</td><td><code>${t.operator}</code></td><td class="${t.status==='COMMITTED'?'ok':'rb'}">${t.status}</td><td>+${t.records}</td><td>${t.reason.slice(0,90)}</td></tr>`).join('');
   const safeHealed = d.healed_dir.replace(/\\/g, '\\\\');
+  const dropBefore = d.power_connectivity_before ? `${d.before.max_drop_mv} mV` : '未验证';
+  const dropAfter = d.power_connectivity_after ? `${d.after.max_drop_mv} mV` : '未验证';
+  let certificateLabel = '❌ 校验失败';
+  if (d.certificate_valid) {
+    certificateLabel = d.certificate_file_hash_valid === true ? '✅ 摘要与 PCB 哈希一致' : '✅ 证书摘要一致 · PCB 文件未校验';
+  }
   document.getElementById('healOut').innerHTML = `
     <div class="kpi-row">
       <div class="kpi"><div class="k">最终结论 / 耗时</div><div class="v">${d.status} (${d.elapsed_s}s)</div></div>
-      <div class="kpi"><div class="k">直流压降变化</div><div class="v">${d.before.max_drop_mv} → ${d.after.max_drop_mv} mV</div></div>
+      <div class="kpi"><div class="k">直流压降变化</div><div class="v">${dropBefore} → ${dropAfter}</div></div>
       <div class="kpi"><div class="k">锁定器件位移</div><div class="v">${d.lock_displacement_mm} mm</div></div>
-      <div class="kpi"><div class="k">防篡改签核证书</div><div class="v">${d.certificate_valid ? '✅ VERIFIED' : '❌'}</div></div>
+      <div class="kpi"><div class="k">证书完整性校验</div><div class="v">${certificateLabel}</div></div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
       <a class="btn" style="text-decoration:none;margin-top:0;" href="${d.zip_url}" download="physpcb_${d.run_id}.zip">📦 下载完整交付 ZIP（.eprj3 + 报告 + 证书）</a>

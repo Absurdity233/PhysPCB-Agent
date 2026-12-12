@@ -31,6 +31,8 @@ PHYSICAL_DRC_GROUPS = {
 }
 
 _VERIFY_AND_RENDER_JS = r"""
+const opts = __CLI__.args || {};
+const expectedPcbUuid = opts.expectedPcbUuid;
 let pcbs = [];
 for (let i = 0; i < 24; i++) {
   const p = await eda.dmt_Pcb.getAllPcbsInfo();
@@ -44,28 +46,54 @@ if (!pcbs.length) {
   throw new Error('Timed out waiting for PCB document to mount in JLCEDA Pro');
 }
 
-const tabId = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+const matches = expectedPcbUuid ? pcbs.filter(pcb => pcb.uuid === expectedPcbUuid) : pcbs;
+if (matches.length !== 1 || !matches[0].uuid) {
+  throw new Error(expectedPcbUuid
+    ? 'Expected exactly one PCB with UUID ' + expectedPcbUuid
+    : 'An explicit PCB UUID is required for a project with more than one PCB');
+}
+const pcb = matches[0];
+const tabId = await eda.dmt_EditorControl.openDocument(pcb.uuid);
 if (!tabId) {
   throw new Error('Failed to open PCB document tab');
 }
 if (eda.dmt_EditorControl.waitForDocumentReady) {
-  await eda.dmt_EditorControl.waitForDocumentReady(tabId);
+  if (!(await eda.dmt_EditorControl.waitForDocumentReady(tabId))) {
+    throw new Error('PCB document tab did not become ready');
+  }
 }
-await eda.dmt_EditorControl.activateDocument(tabId);
+if (!(await eda.dmt_EditorControl.activateDocument(tabId))) {
+  throw new Error('Failed to activate PCB document tab');
+}
 await new Promise(r => setTimeout(r, 700));
 
+async function assertActivePcb() {
+  const active = await eda.dmt_Pcb.getCurrentPcbInfo();
+  if (active?.uuid !== pcb.uuid || active.parentProjectUuid !== pcb.parentProjectUuid) {
+    throw new Error('Active PCB UUID does not match the selected project and document');
+  }
+}
+await assertActivePcb();
+
 let pouredGroups = null;
-const opts = __CLI__.args || {};
 if (opts.rebuildPour) {
   const poured = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
-  pouredGroups = Array.isArray(poured) ? poured.length : 0;
+  if (!Array.isArray(poured)) {
+    throw new Error('PCB copper rebuild did not return a result');
+  }
+  pouredGroups = poured.length;
   if (opts.saveAfterRebuild !== false) {
-    await eda.pcb_Document.save();
+    await assertActivePcb();
+    if (!(await eda.pcb_Document.save())) {
+      throw new Error('Failed to save PCB after rebuilding copper');
+    }
     await new Promise(r => setTimeout(r, 500));
   }
 }
 
+await assertActivePcb();
 const drc = await eda.pcb_Drc.checkDetailed({ includeGroups: true });
+await assertActivePcb();
 
 let pngB64 = null;
 let imgMeta = null;
@@ -86,8 +114,8 @@ if (opts.captureRender) {
 }
 
 return {
-  pcbName: pcbs[0].name,
-  pcbUuid: pcbs[0].uuid,
+  pcbName: pcb.name,
+  pcbUuid: pcb.uuid,
   tabId,
   pouredGroups,
   drc,
@@ -148,7 +176,13 @@ def detect_lceda_cli() -> Optional[Path]:
 
 
 def resolve_eprj3_manifest(project_path: str | Path) -> Path:
-    """Resolve the .eprj3 manifest file and ensure its stem matches its parent directory name."""
+    """Resolve the .eprj3 manifest file without mutating the project directory.
+
+    A project may be exported with a manifest name that differs from its
+    directory name.  The desktop client can report that mismatch when it is
+    opened, but resolving a path must stay read-only.  Sandbox creation is the
+    only place that normalizes a copied manifest name.
+    """
     p = Path(project_path).resolve()
     if p.is_file() and p.suffix.lower() == ".eprj3":
         proj_dir = p.parent
@@ -162,10 +196,6 @@ def resolve_eprj3_manifest(project_path: str | Path) -> Path:
     else:
         raise FileNotFoundError(f"Unsupported project path: {p}")
 
-    if manifest.stem != proj_dir.name:
-        target = proj_dir / f"{proj_dir.name}.eprj3"
-        manifest.rename(target)
-        manifest = target
     return manifest
 
 
@@ -270,16 +300,22 @@ class LcedaBridge:
         self,
         project_path: str | Path,
         *,
+        expected_pcb_uuid: Optional[str] = None,
         rebuild_pour: bool = True,
         save_after_rebuild: bool = True,
         render_png_path: Optional[str | Path] = None,
         headless: bool = True,
     ) -> Dict[str, Any]:
-        """Run live JLCEDA Pro verification gate: rebuild pours, save, checkDetailed DRC, and export 2D PNG."""
-        doc = self.doctor()
-        if not doc.ok:
+        """Run live JLCEDA Pro verification for a known PCB, or an unambiguous single-board project."""
+
+        def failed(
+            reason: str, *, connected: bool = True, pcb_uuid: Optional[str] = None
+        ) -> Dict[str, Any]:
             return {
-                "cli_connected": False,
+                "cli_connected": connected,
+                "expected_pcb_uuid": expected_pcb_uuid,
+                "pcb_uuid": pcb_uuid,
+                "pcb_identity_verified": False,
                 "passed_all": False,
                 "passed_physical": False,
                 "total_drc_errors": None,
@@ -288,31 +324,36 @@ class LcedaBridge:
                 "poured_groups": None,
                 "render_png": None,
                 "render_b64": None,
-                "reason": "JLCEDA Pro desktop client is not running or bridge unavailable",
+                "reason": reason,
             }
 
-        opened = self.open_project(project_path, headless=headless)
+        if expected_pcb_uuid == "":
+            return failed("Offline PCB document has no UUID", connected=False)
+
+        try:
+            doc = self.doctor()
+        except (OSError, subprocess.SubprocessError) as exc:
+            return failed(f"JLCEDA Pro bridge probe failed: {exc}", connected=False)
+        if not doc.ok:
+            return failed("JLCEDA Pro desktop client is not running or bridge unavailable", connected=False)
+
+        try:
+            opened = self.open_project(project_path, headless=headless)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return failed(f"Failed to open project: {exc}")
         if not opened.ok:
-            return {
-                "cli_connected": True,
-                "passed_all": False,
-                "passed_physical": False,
-                "total_drc_errors": None,
-                "physical_drc_errors": None,
-                "groups": [],
-                "poured_groups": None,
-                "render_png": None,
-                "render_b64": None,
-                "reason": f"Failed to open project: {opened.data or opened.stderr}",
-            }
+            return failed(f"Failed to open project: {opened.data or opened.stderr}")
 
         val = opened.data.get("value") or {}
         session_id = str(val.get("sessionId") or val.get("id") or "")
+        if not session_id:
+            return failed("CLI did not return a project session")
         try:
             inv = self.invoke_js(
                 session_id,
                 _VERIFY_AND_RENDER_JS,
                 call_args={
+                    "expectedPcbUuid": expected_pcb_uuid,
                     "rebuildPour": bool(rebuild_pour),
                     "saveAfterRebuild": bool(save_after_rebuild),
                     "captureRender": render_png_path is not None,
@@ -320,27 +361,36 @@ class LcedaBridge:
                 timeout_ms=60000,
             )
             if not inv.ok or not isinstance(inv.data.get("value"), dict):
-                return {
-                    "cli_connected": True,
-                    "session_id": session_id,
-                    "passed_all": False,
-                    "passed_physical": False,
-                    "total_drc_errors": None,
-                    "physical_drc_errors": None,
-                    "groups": [],
-                    "poured_groups": None,
-                    "render_png": None,
-                    "render_b64": None,
-                    "reason": f"CLI invoke failed: {inv.data.get('error') or inv.stderr}",
-                }
+                return failed(f"CLI invoke failed: {inv.data.get('error') or inv.stderr}")
 
             res_val = inv.data["value"]
-            drc = res_val.get("drc") or {}
-            groups = drc.get("groups") or []
-            violations = drc.get("violations") or []
-            total_cnt = int(drc.get("totalCount", len(violations)))
-            failed_items = int(drc.get("failedItems", 0))
-            phys_cnt = sum(int(g.get("count", 0)) for g in groups if g.get("name") in PHYSICAL_DRC_GROUPS)
+            returned_uuid = res_val.get("pcbUuid")
+            pcb_uuid = returned_uuid if isinstance(returned_uuid, str) else None
+            if not pcb_uuid or (
+                expected_pcb_uuid is not None and pcb_uuid != expected_pcb_uuid
+            ):
+                return failed("CLI result did not identify the expected PCB", pcb_uuid=pcb_uuid)
+            drc = res_val.get("drc")
+            if not isinstance(drc, dict):
+                drc = {}
+            groups = drc.get("groups", [])
+            violations = drc.get("violations", [])
+            if not isinstance(groups, list) or not all(
+                isinstance(g, dict) and isinstance(g.get("name"), str)
+                and type(g.get("count")) is int and g["count"] >= 0
+                for g in groups
+            ):
+                return failed("CLI returned malformed DRC groups", pcb_uuid=pcb_uuid)
+            if not isinstance(violations, list) or not all(isinstance(v, dict) for v in violations):
+                return failed("CLI returned malformed DRC violations", pcb_uuid=pcb_uuid)
+            total_cnt = drc.get("totalCount")
+            failed_items = drc.get("failedItems")
+            counts_valid = (
+                type(total_cnt) is int and total_cnt >= len(violations)
+                and all(g["count"] <= total_cnt for g in groups)
+                and type(failed_items) is int and failed_items >= 0
+            )
+            phys_cnt = sum(g["count"] for g in groups if g["name"] in PHYSICAL_DRC_GROUPS)
             # Also count Safe Spacing violations directly if groups omitted
             if not groups and violations:
                 phys_cnt = sum(1 for v in violations if v.get("errorType") in ("Safe Spacing", "Physical", "Clearance"))
@@ -353,41 +403,66 @@ class LcedaBridge:
                 out_p.write_bytes(base64.b64decode(png_b64))
                 saved_path = str(out_p.resolve())
 
-            return {
+            verification = {
                 "cli_connected": True,
                 "session_id": session_id,
                 "bridge_version": (doc.data.get("value") or {}).get("bridgeVersion"),
                 "pcb_name": res_val.get("pcbName"),
+                "expected_pcb_uuid": expected_pcb_uuid,
+                "pcb_uuid": pcb_uuid,
+                "pcb_identity_verified": True,
                 "poured_groups": res_val.get("pouredGroups"),
                 "drc_state": drc.get("state"),
                 "failed_items": failed_items,
                 "total_drc_errors": total_cnt,
                 "physical_drc_errors": phys_cnt,
-                "passed_all": (drc.get("state") == "passed" and total_cnt == 0 and failed_items == 0),
-                "passed_physical": (phys_cnt == 0 and failed_items == 0),
+                "passed_all": (counts_valid and drc.get("state") == "passed" and total_cnt == 0 and failed_items == 0),
+                "passed_physical": (
+                    counts_valid and drc.get("state") in ("passed", "failed") and phys_cnt == 0 and failed_items == 0
+                ),
                 "groups": groups,
                 "violations": violations[:40],
                 "img_meta": res_val.get("imgMeta"),
                 "render_png": saved_path,
                 "render_b64": png_b64,
             }
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            return failed(f"CLI verification failed: {exc}")
         finally:
-            if session_id:
-                self.close_session(session_id, destroy=True)
+            close_failure: Optional[str] = None
+            try:
+                closed = self.close_session(session_id, destroy=True)
+                if not closed.ok:
+                    close_failure = str(closed.data or closed.stderr)
+            except (OSError, subprocess.SubprocessError) as exc:
+                close_failure = str(exc)
+        if close_failure is not None:
+            verification.update(
+                passed_all=False,
+                passed_physical=False,
+                reason=f"Failed to close PCB session: {close_failure}",
+            )
+        return verification
 
     def verify_pcb_with_cli(
         self,
         project_path: str | Path,
         *,
+        expected_pcb_uuid: Optional[str] = None,
         rebuild_pour: bool = True,
         headless: bool = True,
     ) -> Dict[str, Any]:
         """Backward-compatible helper delegating to verify_and_render_with_cli."""
-        res = self.verify_and_render_with_cli(project_path, rebuild_pour=rebuild_pour, headless=headless)
+        res = self.verify_and_render_with_cli(
+            project_path, expected_pcb_uuid=expected_pcb_uuid, rebuild_pour=rebuild_pour, headless=headless
+        )
         return {
             "cli_connected": res.get("cli_connected", False),
             "passed": res.get("passed_physical", False),
             "passed_all": res.get("passed_all", False),
+            "expected_pcb_uuid": res.get("expected_pcb_uuid"),
+            "pcb_uuid": res.get("pcb_uuid"),
+            "pcb_identity_verified": res.get("pcb_identity_verified", False),
             "drc_errors": res.get("physical_drc_errors"),
             "total_drc_errors": res.get("total_drc_errors"),
             "poured_groups": res.get("poured_groups"),

@@ -11,18 +11,26 @@ Physical constants transparently exposed for engineering auditability:
 from __future__ import annotations
 
 import math
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import spsolve
+from shapely.affinity import rotate, scale
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import nearest_points
+from shapely.strtree import STRtree
 
 from physpcb.models import (
     LAYER_BOTTOM,
+    LAYER_MULTI,
     LAYER_TOP,
     MIL_TO_MM,
     ConstraintLock,
+    PadModel,
     PcbProjectModel,
     PhysicsFinding,
     PowerSpec,
@@ -76,6 +84,7 @@ class IrDropReport:
             "ipc_k_internal": 0.024,
         }
     )
+    connectivity_verified: bool = True
 
 
 def ipc_min_width_mil(current_a: float, max_temp_rise_c: float, copper_oz: float, external: bool = True) -> float:
@@ -115,8 +124,57 @@ def via_resistance_ohm(hole_diam_mil: float, board_thick_mm: float = 1.6, temp_c
     return rho * h_m / cross_area
 
 
-def _snap_key(layer_id: int, x: float, y: float, grid: float = 2.0) -> Tuple[int, float, float]:
-    return (int(layer_id), round(x / grid) * grid, round(y / grid) * grid)
+def _poured_copper(rings: list[list[tuple[float, float]]]) -> BaseGeometry:
+    """Interpret nested closed rings by parity and keep separate copper islands."""
+    shells = [Polygon(ring) for ring in rings if len(ring) >= 3]
+    if any(not shell.is_valid for shell in shells):
+        # A guessed repair to an invalid contour can close a real gap.
+        return Polygon()
+    copper = Polygon()
+    for shell in sorted(shells, key=lambda geom: geom.area, reverse=True):
+        if shell.area > 0.0:
+            copper = copper.symmetric_difference(shell)
+    return copper
+
+
+def _solid_components(geom: BaseGeometry) -> list[Polygon]:
+    if isinstance(geom, Polygon):
+        return [] if geom.is_empty else [geom]
+    return [poly for part in getattr(geom, "geoms", ()) for poly in _solid_components(part)]
+
+
+def _pad_shape(pad: PadModel) -> BaseGeometry:
+    center = Point(pad.x, pad.y)
+    w, h = pad.width, pad.height
+    if pad.pad_type.upper() in {"ELLIPSE", "CIRCLE"}:
+        copper = scale(center.buffer(1.0), w / 2.0, h / 2.0)
+    elif pad.pad_type.upper() == "OVAL" and w != h:
+        span = abs(w - h) / 2.0
+        if w >= h:
+            axis = LineString([(pad.x - span, pad.y), (pad.x + span, pad.y)])
+        else:
+            axis = LineString([(pad.x, pad.y - span), (pad.x, pad.y + span)])
+        copper = axis.buffer(min(w, h) / 2.0)
+    elif pad.pad_type.upper() == "OVAL":
+        copper = center.buffer(w / 2.0)
+    elif pad.pad_type.upper() == "RECT":
+        copper = box(pad.x - w / 2.0, pad.y - h / 2.0, pad.x + w / 2.0, pad.y + h / 2.0)
+    else:
+        return Polygon()
+    copper = rotate(copper, pad.angle, origin=(pad.x, pad.y))
+    if pad.hole_diameter > 0:
+        copper = copper.difference(center.buffer(pad.hole_diameter / 2.0))
+    return copper
+
+
+@dataclass
+class _CopperElement:
+    element_id: str
+    kind: str
+    layer_id: int
+    shape: BaseGeometry
+    xy: tuple[float, float]
+    track: TrackModel | None = None
 
 
 def _dist_pt_seg(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> Tuple[float, float, float]:
@@ -145,6 +203,21 @@ def _color_for_ratio(r: float) -> str:
         t = (r - 0.75) / 0.25
         R, G, B = 250, int(200 - 165 * t), 35
     return f"#{R:02x}{G:02x}{B:02x}"
+
+
+def _ordered_active_copper_layers(project: PcbProjectModel, layer_ids: set[int]) -> List[int]:
+    """Order copper layers by stack position, falling back to layer IDs."""
+    active = set(layer_ids) | {LAYER_TOP, LAYER_BOTTOM}
+
+    def stack_key(layer_id: int) -> Tuple[int, int]:
+        if layer_id == LAYER_TOP:
+            return (0, 0)
+        if layer_id == LAYER_BOTTOM:
+            return (2, 0)
+        layer = project.layers.get(layer_id)
+        return (1, int(layer.z_index) if layer is not None else int(layer_id))
+
+    return sorted(active, key=stack_key)
 
 
 def render_ir_heatmap_svg(
@@ -271,7 +344,12 @@ def solve_ir_drop(
     net_vias = [v for v in project.vias.values() if v.net_name == spec.net_name]
     net_pads = [p for p in project.all_pads() if p.net_name == spec.net_name]
 
-    total_load_a = sum(float(ld.get("current_a", 0.0)) for ld in spec.loads)
+    try:
+        load_currents = [float(ld.get("current_a", 0.0)) for ld in spec.loads]
+    except (TypeError, ValueError, OverflowError):
+        load_currents = [math.nan]
+    valid_currents = all(math.isfinite(current) and current >= 0.0 for current in load_currents)
+    total_load_a = sum(load_currents) if valid_currents else 0.0
 
     # Feasibility pre-check (e.g., Case 5: physically impossible current under hard lock)
     feas_notes: List[str] = []
@@ -307,7 +385,7 @@ def solve_ir_drop(
                 )
             )
 
-    if not net_tracks:
+    def unverified_report(code: str, message: str) -> IrDropReport:
         return IrDropReport(
             net_name=spec.net_name,
             copper_oz=copper_oz,
@@ -315,181 +393,301 @@ def solve_ir_drop(
             total_load_a=total_load_a,
             max_drop_mv=0.0,
             max_temp_rise_c=0.0,
-            min_node_voltage_v=spec.nominal_voltage_v,
-            findings=findings,
+            min_node_voltage_v=0.0,
+            findings=[*findings, PhysicsFinding(
+                finding_id=f"IR_{spec.net_name}_{code}",
+                engine="IR_DROP",
+                severity="CRITICAL",
+                code=code,
+                title=message,
+                net_name=spec.net_name,
+                evidence=message,
+            )],
             feasible=feasible,
+            connectivity_verified=False,
             feasibility_notes=feas_notes,
         )
 
-    # Collect nodes from track endpoints + split points where vias/pads touch track interiors
-    node_idx: Dict[Tuple[int, float, float], int] = {}
+    if not valid_currents:
+        return unverified_report("POWER_LOAD_INVALID", "负载电流必须为有限的非负数")
+
+    net_planes = [
+        (pour.pour_id, pour.layer_id, poly)
+        for pour in project.pours.values() if pour.net_name == spec.net_name
+        for poly in _solid_components(_poured_copper(
+            pour.filled_polygons if pour.connectivity_polygons is None else pour.connectivity_polygons,
+        ))
+    ] + [
+        (fill.fill_id, fill.layer_id, poly)
+        for fill in project.fill_regions.values() if fill.net_name == spec.net_name
+        for poly in _solid_components(_poured_copper(
+            fill.polygons if fill.connectivity_polygons is None else fill.connectivity_polygons,
+        ))
+    ]
+
+    if not net_tracks and not net_vias and not net_pads and not net_planes:
+        code = "POWER_NET_COPPER_MISSING"
+        message = f"目标电源网 {spec.net_name} 缺少可验证的铜几何"
+        return unverified_report(code, message)
+
+    node_idx: Dict[Tuple[int, float, float, str], int] = {}
     node_list: List[Tuple[int, float, float]] = []
 
-    def get_node(layer_id: int, x: float, y: float) -> int:
-        key = _snap_key(layer_id, x, y, grid=2.0)
+    def get_node(layer_id: int, xy: tuple[float, float], terminal: str) -> int:
+        # A node key is local to a copper element. Sharing coordinates does not
+        # imply an electrical connection, including on a single copper layer.
+        x, y = round(xy[0], 7), round(xy[1], 7)
+        key = (layer_id, x, y, terminal)
         idx = node_idx.get(key)
         if idx is None:
             idx = len(node_list)
             node_idx[key] = idx
-            node_list.append(key)
+            node_list.append((layer_id, x, y))
         return idx
 
-    # Pre-register track endpoints and split tracks at touching vias/pads
-    split_points_per_track: Dict[str, List[Tuple[float, float]]] = {t.line_id: [] for t in net_tracks}
-    anchors: List[Tuple[float, float, Optional[int]]] = [(v.x, v.y, None) for v in net_vias]
-    anchors.extend((p.x, p.y, p.layer_id) for p in net_pads)
+    def add_branch(kind: str, element: _CopperElement, u: int, v: int, *, width_mil: float = 0.0,
+                   length_mil: float | None = None, resistance: float | None = None) -> None:
+        if u == v:
+            return
+        start_xy = node_list[u][1:]
+        end_xy = node_list[v][1:]
+        raw_branches.append({
+            "element_id": element.element_id,
+            "kind": kind,
+            "layer_id": element.layer_id,
+            "u": u,
+            "v": v,
+            "start_xy": start_xy,
+            "end_xy": end_xy,
+            "length_mil": math.dist(start_xy, end_xy) if length_mil is None else length_mil,
+            "width_mil": width_mil,
+            "r_override": resistance,
+            "temp_c": 25.0,
+        })
 
-    for tr in net_tracks:
-        for ax, ay, alayer in anchors:
-            if alayer is not None and alayer not in (tr.layer_id, 12):
-                continue
-            d, qx, qy = _dist_pt_seg(ax, ay, tr.start_x, tr.start_y, tr.end_x, tr.end_y)
-            if d <= max(tr.width * 0.75, 14.0):
-                if math.hypot(qx - tr.start_x, qy - tr.start_y) > 3.0 and math.hypot(qx - tr.end_x, qy - tr.end_y) > 3.0:
-                    split_points_per_track[tr.line_id].append((qx, qy))
-
-    # Build elementary electrical branches
     raw_branches: List[Dict[str, Any]] = []
+    active_layers = _ordered_active_copper_layers(
+        project, {t.layer_id for t in net_tracks} | {p.layer_id for p in net_pads if p.layer_id != LAYER_MULTI}
+        | {layer_id for _, layer_id, _ in net_planes},
+    )
+    elements: List[_CopperElement] = []
+    elements_by_layer: dict[int, list[int]] = {lid: [] for lid in active_layers}
+    element_nodes: dict[int, set[int]] = {}
+    pad_elements: dict[str, list[int]] = {}
+
+    def add_element(element: _CopperElement) -> int:
+        idx = len(elements)
+        elements.append(element)
+        elements_by_layer[element.layer_id].append(idx)
+        element_nodes[idx] = set()
+        return idx
+
+    def attach(idx: int, point: Point) -> int:
+        element = elements[idx]
+        if element.track is not None:
+            tr = element.track
+            _, nx, ny = _dist_pt_seg(point.x, point.y, tr.start_x, tr.start_y, tr.end_x, tr.end_y)
+        else:
+            nx, ny = (point.x, point.y) if element.kind == "PLANE" else element.xy
+        node = get_node(element.layer_id, (nx, ny), str(idx))
+        element_nodes[idx].add(node)
+        return node
+
+    track_elements: dict[str, int] = {}
     for tr in net_tracks:
-        pts = [(tr.start_x, tr.start_y)] + split_points_per_track[tr.line_id] + [(tr.end_x, tr.end_y)]
-        # Sort along track direction
-        dx, dy = tr.end_x - tr.start_x, tr.end_y - tr.start_y
-        pts.sort(key=lambda p: (p[0] - tr.start_x) * dx + (p[1] - tr.start_y) * dy)
-        for p0, p1 in zip(pts[:-1], pts[1:]):
-            seg_len = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-            if seg_len < 0.2:
-                continue
-            u = get_node(tr.layer_id, p0[0], p0[1])
-            v = get_node(tr.layer_id, p1[0], p1[1])
-            if u == v:
-                continue
-            raw_branches.append(
-                {
-                    "element_id": tr.line_id,
-                    "kind": "TRACK",
-                    "layer_id": tr.layer_id,
-                    "u": u,
-                    "v": v,
-                    "start_xy": p0,
-                    "end_xy": p1,
-                    "length_mil": seg_len,
-                    "width_mil": tr.width,
-                    "temp_c": 25.0,
-                }
-            )
+        line = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
+        track_elements[tr.line_id] = add_element(
+            _CopperElement(tr.line_id, "TRACK", tr.layer_id, line.buffer(tr.width / 2), (tr.start_x, tr.start_y), tr)
+        )
+        idx = track_elements[tr.line_id]
+        attach(idx, Point(tr.start_x, tr.start_y))
+        attach(idx, Point(tr.end_x, tr.end_y))
 
-    # Connect vias across all copper layers present on this net
-    active_layers = sorted({t.layer_id for t in net_tracks} | {LAYER_TOP, LAYER_BOTTOM})
-    for via in net_vias:
-        for l_a, l_b in zip(active_layers[:-1], active_layers[1:]):
-            u = get_node(l_a, via.x, via.y)
-            v = get_node(l_b, via.x, via.y)
-            if u != v:
-                raw_branches.append(
-                    {
-                        "element_id": via.via_id,
-                        "kind": "VIA",
-                        "layer_id": l_a,
-                        "u": u,
-                        "v": v,
-                        "start_xy": (via.x, via.y),
-                        "end_xy": (via.x, via.y),
-                        "length_mil": project.board_thickness_mm / MIL_TO_MM,
-                        "width_mil": via.hole_diameter,
-                        "temp_c": 25.0,
-                    }
-                )
-        # Snap via to any nearby track node within 18 mil on each layer
-        for lid in active_layers:
-            vn = get_node(lid, via.x, via.y)
-            for idx, (nl, nx, ny) in enumerate(node_list):
-                if nl == lid and idx != vn and math.hypot(nx - via.x, ny - via.y) <= 18.0:
-                    raw_branches.append(
-                        {
-                            "element_id": f"{via.via_id}_bond",
-                            "kind": "BOND",
-                            "layer_id": lid,
-                            "u": vn,
-                            "v": idx,
-                            "start_xy": (via.x, via.y),
-                            "end_xy": (nx, ny),
-                            "length_mil": 1.0,
-                            "width_mil": 40.0,
-                            "temp_c": 25.0,
-                        }
-                    )
-
-    # Connect same-net copper pours (inner power planes / top-bottom fills) via spreading resistance
-    net_pours = [p for p in project.pours.values() if p.net_name == spec.net_name]
-    r_sheet_plane = RHO_CU_20C / (max(copper_oz, 0.5) * OZ_TO_M)
-    for pour in net_pours:
-        # Collect all via & same-layer track nodes belonging to this net
-        plane_nodes: List[Tuple[int, float, float]] = []
-        for idx, (nl, nx, ny) in enumerate(node_list):
-            if nl == pour.layer_id or any(math.hypot(v.x - nx, v.y - ny) <= 18.0 for v in net_vias):
-                plane_nodes.append((idx, nx, ny))
-        if len(plane_nodes) >= 2:
-            # Build k-nearest spanning star/mesh over plane nodes with realistic 2D spreading resistance
-            hub_idx, hx, hy = plane_nodes[0]
-            for n_idx, nx, ny in plane_nodes[1:]:
-                dist_mil = max(math.hypot(nx - hx, ny - hy), 10.0)
-                # 2D sheet spreading resistance R ~ (R_sheet / pi) * ln(d / r_via)
-                r_plane = max(0.0005, (r_sheet_plane / math.pi) * math.log(max(dist_mil / 12.0, 2.0)))
-                raw_branches.append(
-                    {
-                        "element_id": f"{pour.pour_id}_plane",
-                        "kind": "PLANE",
-                        "layer_id": pour.layer_id,
-                        "u": hub_idx,
-                        "v": n_idx,
-                        "start_xy": (hx, hy),
-                        "end_xy": (nx, ny),
-                        "length_mil": dist_mil,
-                        "width_mil": 200.0,
-                        "r_override": r_plane,
-                        "temp_c": 25.0,
-                    }
-                )
-
-    # Helper to find nearest graph node to an (x, y) point
-    def nearest_node(xy: Tuple[float, float]) -> int:
-        best_i = 0
-        best_d = 1e18
-        for i, (_, nx, ny) in enumerate(node_list):
-            d = math.hypot(nx - xy[0], ny - xy[1])
-            if d < best_d:
-                best_d = d
-                best_i = i
-        return best_i
-
-    # Resolve source coordinate
-    src_xy = spec.source_xy
-    if src_xy is None and spec.source_designator:
-        comp = project.component_by_designator(spec.source_designator)
-        if comp:
-            matching = [p for p in comp.pads if p.net_name == spec.net_name]
-            src_xy = (matching[0].x, matching[0].y) if matching else (comp.x, comp.y)
-    if src_xy is None:
-        src_xy = (net_tracks[0].start_x, net_tracks[0].start_y)
-    src_node = nearest_node(src_xy)
-
-    # Resolve load current injections
-    load_injections: Dict[int, float] = {}
-    for ld in spec.loads:
-        curr = float(ld.get("current_a", 0.0))
-        if curr <= 0:
+    for pad in net_pads:
+        shape = _pad_shape(pad)
+        if shape.is_empty:
             continue
-        lxy = ld.get("xy")
-        if lxy is None and ld.get("designator"):
-            comp = project.component_by_designator(str(ld["designator"]))
-            if comp:
-                matching = [p for p in comp.pads if p.net_name == spec.net_name]
-                lxy = (matching[0].x, matching[0].y) if matching else (comp.x, comp.y)
-        if lxy is None:
-            lxy = (net_tracks[-1].end_x, net_tracks[-1].end_y)
-        lnode = nearest_node((float(lxy[0]), float(lxy[1])))
-        if lnode != src_node:
-            load_injections[lnode] = load_injections.get(lnode, 0.0) + curr
+        layers = active_layers if pad.layer_id == LAYER_MULTI and pad.hole_diameter > 0 else [pad.layer_id]
+        nums: list[int] = []
+        for lid in layers:
+            if lid not in elements_by_layer:
+                continue
+            nums.append(add_element(_CopperElement(pad.pad_id, "PAD", lid, shape, (pad.x, pad.y))))
+        pad_elements[pad.pad_id] = nums
+        for a, b in zip(nums, nums[1:]):
+            p = Point(pad.x, pad.y)
+            add_branch("VIA", elements[a], attach(a, p), attach(b, p), width_mil=pad.hole_diameter)
+
+    for via in net_vias:
+        # Only through vias have an unambiguous barrel span in this model.
+        if via.via_type.upper() != "NORMAL":
+            continue
+        center = Point(via.x, via.y)
+        unused = {str(layer) for layer in via.raw.get("unusedInnerLayers") or []}
+        ring = center.buffer(via.via_diameter / 2).difference(center.buffer(via.hole_diameter / 2))
+        attachable = [lid for lid in active_layers if str(lid) not in unused]
+        nums = [add_element(_CopperElement(via.via_id, "VIA", lid, ring, (via.x, via.y))) for lid in attachable]
+        for a, b in zip(nums, nums[1:]):
+            add_branch("VIA", elements[a], attach(a, center), attach(b, center), width_mil=via.hole_diameter)
+
+    for region_id, lid, poly in net_planes:
+        point = poly.representative_point()
+        add_element(_CopperElement(region_id, "PLANE", lid, poly, (point.x, point.y)))
+
+    tree_by_layer = {lid: STRtree([elements[idx].shape for idx in indices])
+                     for lid, indices in elements_by_layer.items()}
+    for lid, indices in elements_by_layer.items():
+        tree = tree_by_layer[lid]
+        for local_idx, idx in enumerate(indices):
+            element = elements[idx]
+            for other_local_idx in tree.query(element.shape, predicate="intersects"):
+                if other_local_idx <= local_idx:
+                    continue
+                other_idx = indices[other_local_idx]
+                other = elements[other_idx]
+                overlap = element.shape.intersection(other.shape)
+                if overlap.is_empty or (overlap.area == 0.0 and overlap.length == 0.0):
+                    # A single ideal tangent point has no conductive cross-section.
+                    continue
+                if element.track is not None and other.track is not None:
+                    # Nearest centerline points approximate the two places where
+                    # overlapping routed tracks exchange current.
+                    first_line = LineString([(element.track.start_x, element.track.start_y),
+                                             (element.track.end_x, element.track.end_y)])
+                    second_line = LineString([(other.track.start_x, other.track.start_y),
+                                              (other.track.end_x, other.track.end_y)])
+                    first_contact, second_contact = nearest_points(first_line, second_line)
+                else:
+                    first_contact = second_contact = overlap.representative_point()
+                u = attach(idx, first_contact)
+                v = attach(other_idx, second_contact)
+                add_branch("BOND", element, u, v)
+
+    def coord_nodes(xy: tuple[float, float], lid: int | None = None) -> list[int]:
+        try:
+            x, y = map(float, xy)
+            layer_filter = int(lid) if lid is not None else None
+        except (TypeError, ValueError, OverflowError):
+            return []
+        if not math.isfinite(x) or not math.isfinite(y):
+            return []
+        pt = Point(x, y)
+        nodes: list[int] = []
+        for layer, indices in elements_by_layer.items():
+            if layer_filter is not None and layer != layer_filter:
+                continue
+            intersecting = {indices[local_idx] for local_idx in tree_by_layer[layer].query(pt, predicate="intersects")}
+            # Coordinates often use a drill center to identify a plated terminal.
+            intersecting.update(
+                idx for idx in indices if elements[idx].kind in {"PAD", "VIA"} and elements[idx].xy == (x, y)
+            )
+            nodes.extend(attach(idx, pt) for idx in sorted(intersecting))
+        return nodes
+
+    def designator_nodes(designator: str, pin: str | None = None) -> list[int]:
+        comp = project.component_by_designator(designator)
+        if comp is None:
+            return []
+        return [
+            attach(idx, Point(pad.x, pad.y))
+            for pad in comp.pads
+            if pad.net_name == spec.net_name and (pin is None or pad.num == pin)
+            for idx in pad_elements.get(pad.pad_id, [])
+        ]
+
+    if spec.source_xy is not None:
+        source_nodes = coord_nodes(spec.source_xy)
+    elif spec.source_designator:
+        source_nodes = designator_nodes(spec.source_designator)
+    elif net_tracks:
+        first_track = net_tracks[0]
+        source_nodes = [attach(track_elements[first_track.line_id], Point(first_track.start_x, first_track.start_y))]
+    else:
+        source_nodes = []
+    if not source_nodes:
+        return unverified_report(
+            "POWER_SOURCE_UNRESOLVED",
+            f"找不到电源网 {spec.net_name} 的供电起点 {spec.source_designator or spec.source_xy or ''}",
+        )
+    src_node = source_nodes[0]
+    src_xy = node_list[src_node][1:]
+
+    load_targets: list[tuple[str, float, list[int]]] = []
+    for idx, (ld, current) in enumerate(zip(spec.loads, load_currents), 1):
+        if current == 0:
+            continue
+        designator = ld.get("designator")
+        pin = ld.get("pin")
+        xy = ld.get("xy")
+        label = str(designator or xy or idx)
+        if xy is not None:
+            targets = coord_nodes(xy, ld.get("layer_id"))
+        elif designator:
+            targets = designator_nodes(str(designator), str(pin) if pin is not None else None)
+        elif net_tracks:
+            last_track = net_tracks[-1]
+            targets = [attach(track_elements[last_track.line_id], Point(last_track.end_x, last_track.end_y))]
+        else:
+            targets = []
+        if not targets:
+            return unverified_report("POWER_LOAD_UNRESOLVED", f"找不到电源网 {spec.net_name} 上负载 {label} 的铜连接")
+        load_targets.append((label, current, targets))
+    if not load_targets:
+        return unverified_report("POWER_LOAD_UNSPECIFIED", f"电源网 {spec.net_name} 缺少正电流负载")
+
+    # Build branches between the verified copper contacts of each trace and plane.
+    sheet_resistance = RHO_CU_20C / (max(copper_oz, 0.5) * OZ_TO_M)
+    for idx, element in enumerate(elements):
+        nodes = element_nodes[idx]
+        if element.track is not None:
+            tr = element.track
+            dx, dy = tr.end_x - tr.start_x, tr.end_y - tr.start_y
+            sequence = sorted(nodes, key=lambda n: (node_list[n][1] - tr.start_x) * dx
+                              + (node_list[n][2] - tr.start_y) * dy)
+            for a, b in zip(sequence, sequence[1:]):
+                add_branch("TRACK", element, a, b, width_mil=tr.width)
+        elif element.kind == "PLANE" and len(nodes) >= 2:
+            hub = get_node(element.layer_id, element.xy, str(idx))
+            for terminal in sorted(nodes):
+                distance = max(math.dist(node_list[terminal][1:], element.xy), 10.0)
+                spreading = max(0.0005, sheet_resistance / math.pi * math.log(max(distance / 12.0, 2.0)))
+                add_branch("PLANE", element, hub, terminal, resistance=spreading)
+
+    neighbors: dict[int, set[int]] = {}
+    for branch in raw_branches:
+        neighbors.setdefault(branch["u"], set()).add(branch["v"])
+        neighbors.setdefault(branch["v"], set()).add(branch["u"])
+    reachable = {src_node}
+    queue = deque([src_node])
+    while queue:
+        node = queue.popleft()
+        for neighbor in neighbors.get(node, set()) - reachable:
+            reachable.add(neighbor)
+            queue.append(neighbor)
+    if not set(source_nodes) <= reachable:
+        return unverified_report("POWER_SOURCE_AMBIGUOUS", f"电源网 {spec.net_name} 的候选供电点位于不同铜岛")
+
+    load_injections: Dict[int, float] = {}
+    for label, current, targets in load_targets:
+        if not set(targets) <= reachable:
+            return unverified_report(
+                "POWER_LOAD_DISCONNECTED", f"电源网 {spec.net_name} 的负载 {label} 与供电起点没有可验证的铜连接",
+            )
+        target = next((node for node in targets if node_list[node] != node_list[src_node]), None)
+        if target is None:
+            return unverified_report("POWER_LOAD_AT_SOURCE", f"负载 {label} 与电源网 {spec.net_name} 的起点落在同一求解节点")
+        load_injections[target] = load_injections.get(target, 0.0) + current
+
+    # Solve only the connected component containing the source. Discarded
+    # floating components receive no invented leakage or load currents.
+    index_map = {node: idx for idx, node in enumerate(sorted(reachable))}
+    node_list = [node_list[node] for node in sorted(reachable)]
+    src_node = index_map[src_node]
+    load_injections = {index_map[node]: value for node, value in load_injections.items()}
+    raw_branches = [branch for branch in raw_branches if branch["u"] in reachable and branch["v"] in reachable]
+    for branch in raw_branches:
+        branch["u"] = index_map[branch["u"]]
+        branch["v"] = index_map[branch["v"]]
 
     n_nodes = len(node_list)
     voltages = np.full(n_nodes, spec.nominal_voltage_v, dtype=float)
@@ -516,10 +714,6 @@ def solve_ir_drop(
             G[u, v] -= g
             G[v, u] -= g
 
-        # Weak leakage to keep disconnected islands non-singular
-        for i in range(n_nodes):
-            G[i, i] += 1e-9
-
         for lnode, curr in load_injections.items():
             I_vec[lnode] -= curr
 
@@ -529,6 +723,8 @@ def solve_ir_drop(
         I_vec[src_node] = spec.nominal_voltage_v
 
         voltages = spsolve(G.tocsr(), I_vec)
+        if not np.isfinite(voltages).all():
+            return unverified_report("POWER_SOLVE_INCOMPLETE", f"电源网 {spec.net_name} 的压降矩阵没有得到有限解")
 
         for br in raw_branches:
             dv = abs(float(voltages[br["u"]] - voltages[br["v"]]))
@@ -576,9 +772,8 @@ def solve_ir_drop(
             )
         )
 
-    # Calculate max voltage drop across actual loaded nodes (ignore floating islands)
-    loaded_nodes = list(load_injections.keys()) or [i for i in range(n_nodes) if voltages[i] > 0.1]
-    min_v = min((float(voltages[i]) for i in loaded_nodes), default=spec.nominal_voltage_v)
+    # The solve is restricted to the source-connected component and loaded terminals.
+    min_v = min(float(voltages[node]) for node in load_injections)
     max_drop_mv = max(0.0, (spec.nominal_voltage_v - min_v) * 1000.0)
 
     # Emit actionable physics findings
@@ -588,6 +783,11 @@ def solve_ir_drop(
             key=lambda x: x.voltage_drop_mv,
             reverse=True,
         )[:3]
+        if worst_tracks:
+            worst = worst_tracks[0]
+            bottleneck = f"{worst.element_id} ({worst.width_mil:.1f}mil, dV={worst.voltage_drop_mv:.1f}mV)"
+        else:
+            bottleneck = "N/A"
         findings.append(
             PhysicsFinding(
                 finding_id=f"IR_{spec.net_name}_DROP",
@@ -604,8 +804,7 @@ def solve_ir_drop(
                 evidence=(
                     f"Nodal G*V=I ({copper_oz}oz Cu, total load {total_load_a:.2f}A): "
                     f"V_min={min_v:.3f}V vs V_nom={spec.nominal_voltage_v:.2f}V; "
-                    f"top bottleneck track={worst_tracks[0].element_id if worst_tracks else 'N/A'} "
-                    f"({worst_tracks[0].width_mil:.1f}mil, dV={worst_tracks[0].voltage_drop_mv:.1f}mV)"
+                    f"top bottleneck track={bottleneck}"
                 ),
                 recommended_ops=["widen_trace_in_corridor", "add_parallel_layer_shunt", "add_via_array"],
             )

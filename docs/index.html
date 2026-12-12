@@ -90,10 +90,10 @@
 <div class="wrap">
   <div class="hero">
     <h1>PhysPCB-Agent（铜场智修）· AI 时代 PCB 物理场微创手术台</h1>
-    <p>专精 <strong>确定性九大物理/EM 场求解 × 最小扰动原地微创自愈（洋葱皮可证）× 官方 CLI 重铺铜全 8 类 DRC 归零</strong>。五位一体交付：CLI（含 <code>install-skill</code>）· 13 工具 MCP · <code>SKILL.md</code> / <code>AGENTS.md</code> · 中文工作台（支持下载 ZIP 与唤起 EDA）· 六视图在线展台。</p>
+    <p>专精 <strong>确定性九大物理/EM 场求解 × 最小扰动原地微创自愈（洋葱皮可证）× 官方 CLI 重铺铜与保存后 DRC 复验</strong>。五位一体交付：CLI（含 <code>install-skill</code>）· 13 工具 MCP · <code>SKILL.md</code> / <code>AGENTS.md</code> · 中文工作台（支持下载 ZIP 与唤起 EDA）· 六视图在线展台。</p>
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
-      <span class="pill green">双领域真实开源板实机 8 大类 DRC = 0</span>
+      <span class="pill green">嘉立创 DRC 保存后复验</span>
       <span class="pill green">OpenAI · Claude · Gemini · Grok · DeepSeek · Qwen · GLM · Kimi · MiniMax · Doubao 十云端 50/50 通关</span>
       <span class="pill">20 / 20 解析 + 2D场解 + 3D回流 + 变异自证</span>
       <span class="pill">13 MCP · 16 叠层 · 洋葱皮微创差异</span>
@@ -103,25 +103,25 @@
 
   <div class="kpi-grid">
     <div class="kpi"><div class="k">解析 + 2D场解 + 变异自证</div><div class="v">20 / 20 PASS</div><div class="s">2D FVM · 3D地孤岛 · 洋葱皮 · PNS</div></div>
-    <div class="kpi"><div class="k">开源 USB Hub 实机温升</div><div class="v">+86.8 → +14.1°C</div><div class="s">降幅 -83.8% · 官方 8 类 DRC = 0</div></div>
-    <div class="kpi"><div class="k">开源机器人 4A 电源实机</div><div class="v">235.0 → 79.2mV</div><div class="s">93.6% 原铜未动 · 官方 8 类 DRC = 0</div></div>
+    <div class="kpi"><div class="k">USB Hub 历史模型温升</div><div class="v">+86.8 → +14.1°C</div><div class="s">降幅 -83.8% · 归档数据</div></div>
+    <div class="kpi"><div class="k">机器人电源板历史模型压降</div><div class="v">235.0 → 88.2 mV</div><div class="s">93.6% 原铜未动 · 归档数据</div></div>
     <div class="kpi"><div class="k">2.5D 覆铜缩颈跨桥自愈</div><div class="v">200.5 → 79.1</div><div class="s">峰值电流密度 A/mm² (-60.5%)</div></div>
-    <div class="kpi"><div class="k">十云端大模型真实跑分</div><div class="v">十家全 5 / 5</div><div class="s">50/50 全通 · 232 步 · 三大原生协议</div></div>
-    <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">12408 LOC / 13 MCP</div><div class="s">22 项测试 · 16 套嘉立创叠层</div></div>
+    <div class="kpi"><div class="k">十家云模型历史评测</div><div class="v">十家全 5 / 5</div><div class="s">50/50 全通 · 232 步 · 三大原生协议</div></div>
+    <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">13131 LOC / 13 MCP</div><div class="s">46 项测试 · 16 套嘉立创叠层</div></div>
   </div>
 
   <div class="flow">
     <div class="flow-step"><b>① V3 增量解析 &amp; 锁区</b>读取 <code>.eprj3</code>/<code>.epcb2</code>/<code>.esch2</code>（含 <code>FILL</code> 静态铜区），锁区位移 0.0000 mm</div>
     <div class="flow-step"><b>② 九大确定性物理内核</b>IR-Drop · 2.5D 稳/瞬态热 · 2D 拉普拉斯场解 · PEEC PDN · 串扰 · 3D 地孤岛测地回流</div>
     <div class="flow-step"><b>③ LLM 三阶段微创手术</b>走廊加宽 / PNS 45° 推挤 / 异层分流 / 覆铜跨桥 / 45° A* / 阻抗调宽</div>
-    <div class="flow-step"><b>④ <i>O</i>(1) 回滚与官方 CLI 闭环</b>违例毫秒级字节截断反思换策 → 本机重铺铜 + 全 8 类 DRC 归零</div>
+    <div class="flow-step"><b>④ <i>O</i>(1) 回滚与官方 CLI 闭环</b>违例毫秒级字节截断反思换策 → 本机重铺铜 → 重开并检查官方 DRC</div>
     <div class="flow-step"><b>⑤ 洋葱皮差异与防篡改签核</b>输出洋葱皮最小扰动图 + <code>signoff-certificate.json</code> + 一键下载交付 ZIP</div>
   </div>
 
   <h2 id="visual">一、 六视图多物理场实拍、洋葱皮微创与 2D 电磁场展柜（点击切换 · 拖动滑块对比）</h2>
   <div class="tabs">
-    <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 实拍 1：开源 USB Hub（8 类 0 DRC）</button>
-    <button class="tab-btn" id="tabBtnRob" onclick="switchCurtainTab('rob')">🤖 实拍 2：开源机器人 4A 电源板（8 类 0 DRC）</button>
+    <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 渲染 1：开源 USB Hub</button>
+    <button class="tab-btn" id="tabBtnRob" onclick="switchCurtainTab('rob')">🤖 渲染 2：开源机器人 4A 电源板</button>
     <button class="tab-btn" id="tabBtnOnion" onclick="switchCurtainTab('onion')">🔬 微创 3：洋葱皮差异 + 局部显微（93.6% 未动）</button>
     <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 物理场 4：2.5D 覆铜跨桥 FDM（-58.0%）</button>
     <button class="tab-btn" id="tabBtnPdn" onclick="switchCurtainTab('pdn')">⚡ 频域 5：4 层板 PEEC PDN 双曲线（-27.95dB）</button>
@@ -135,15 +135,15 @@
       <div class="divider" id="lineHub"></div>
     </div>
     <div class="slider-ctrl">
-      <span>← 原开源板（4 口 2A 满载细主干发烫 +86.8°C，丝印压焊盘 4 处）</span>
+      <span>← 原开源板（4 口 2A 满载模型温升 +86.8°C，丝印压焊盘 4 处）</span>
       <input id="curtainHub" type="range" min="0" max="100" value="50" />
-      <span>自愈重铺铜后（底层宽幅并联铜带 + 对称过孔阵列，+14.1°C，官方 8 类 DRC = 0） →</span>
+      <span>自愈重铺铜后（底层宽幅并联铜带 + 对称过孔阵列，+14.1°C） →</span>
     </div>
     <div class="caption-bar">
       <span class="caption-chip">上游开源工程：<strong>xunjra/USB-Hub-2.0</strong></span>
-      <span class="caption-chip">VBUS 压降：<strong>94.7 → 56.8 mV (-40.1%)</strong></span>
-      <span class="caption-chip">峰值温升：<strong>+86.8 → +14.1 °C (-83.8%)</strong></span>
-      <span class="caption-chip">官方 4.1.128 <code>checkDetailed</code>：<strong>8/8 类别 0 ERROR (passed_all=true)</strong></span>
+      <span class="caption-chip">VBUS 压降：<strong>94.7 → 58.7 mV (-38.0%)</strong></span>
+      <span class="caption-chip">模型峰值温升 <strong>+86.8 → +14.1 °C (-83.8%)</strong></span>
+      <span class="caption-chip">归档渲染与模型结果，官方 DRC 请对交付文件复验</span>
       <span class="caption-chip">5 处 USB 接口位移：<strong>0.0000 mm</strong></span>
     </div>
   </div>
@@ -157,13 +157,13 @@
     <div class="slider-ctrl">
       <span>← 原开源机器人 4A 电源板（VCCIN 压降 235.0mV / 温升 +50.4°C）</span>
       <input id="curtainRob" type="range" min="0" max="100" value="50" />
-      <span>自愈重铺铜后（压降 79.2mV / +25.0°C，官方 8/8 类 DRC = 0，中文位号 0.0000mm） →</span>
+      <span>自愈重铺铜后（历史模型压降 88.2 mV / 温升 +25.0°C） →</span>
     </div>
     <div class="caption-bar">
       <span class="caption-chip">上游开源工程：<strong>Tinsiag/EdgeMind-Robot (pcb/power)</strong></span>
-      <span class="caption-chip">VCCIN 4A 压降：<strong>235.0 → 79.2 mV (-66.3%)</strong></span>
-      <span class="caption-chip">峰值温升：<strong>+50.4 → +25.0 °C (-50.4%)</strong></span>
-      <span class="caption-chip">官方 4.1.128 <code>checkDetailed</code>：<strong>8/8 类别 0 ERROR (passed_all=true)</strong></span>
+      <span class="caption-chip">VCCIN 4A 压降：<strong>235.0 → 88.2 mV (-62.5%)</strong></span>
+      <span class="caption-chip">模型峰值温升 <strong>+50.4 → +25.0 °C (-50.4%)</strong></span>
+      <span class="caption-chip">归档渲染与模型结果，官方 DRC 请对交付文件复验</span>
       <span class="caption-chip">中文位号（左电机/右电机）位移：<strong>0.0000 mm</strong></span>
     </div>
   </div>
@@ -247,10 +247,10 @@
   <h2 id="bench">五、 <code>PhysPCB-Bench</code> 5 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <table>
     <thead><tr><th>案例 ID</th><th>结论</th><th>状态</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
-    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>296.8 → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>32.5 → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>296.8 → 24.5 mV</td><td>5 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>✅ PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case5_official_4layer_ai_board</code></td><td class='ok'>✅ PASS</td><td><code>PARTIAL</code></td><td>19.0 → 6.7 mV</td><td>8 / 5</td><td>46 / 0</td><td>0.0000 mm</td></tr></tbody>
+    <tbody><tr><td><code>case1_power_pour_neck</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>296.8 mV → 50.2 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case2_highspeed_impedance_astar</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>32.5 mV → 32.5 mV</td><td>3 / 0</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case3_narrow_corridor_rollback</code></td><td class='ok'>✅ PASS</td><td><code>HEALED</code></td><td>296.8 mV → 26.5 mV</td><td>3 / 1</td><td>0 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case4_infeasible_lock</code></td><td class='ok'>✅ PASS</td><td><code>REJECTED_INFEASIBLE</code></td><td>2123.6 mV → 2123.6 mV</td><td>1 / 0</td><td>9 / 0</td><td>0.0000 mm</td></tr><tr><td><code>case5_official_4layer_ai_board</code></td><td class='ok'>✅ PASS</td><td><code>PARTIAL</code></td><td>未验证 → 未验证</td><td>8 / 3</td><td>47 / 0</td><td>0.0000 mm</td></tr></tbody>
   </table>
 
-  <h2 id="community">六、 社区 3 块真实第三方开源硬件板卡试修实测</h2>
+  <h2 id="community">六、 社区 3 块开源工程历史试修记录</h2>
   <table>
     <thead><tr><th>真实开源板卡</th><th>上游公开仓</th><th>供电压降变化</th><th>温升变化</th><th>丝印压焊盘 / 3D 干涉体积</th><th>官方格式 &amp; 证书</th></tr></thead>
     <tbody><tr><td><strong>立创·地奇星 RA6E2 ARM Cortex-M33 开发板</strong></td><td><a href='https://github.com/easyeda/easyeda-viewer/tree/main/samples/RA6E2-eprj3' target='_blank'>easyeda/easyeda-viewer ↗</a></td><td><code>+5V</code> 1.4 → 1.4 mV</td><td>+15.2 → +15.2 °C</td><td>20 → 0 / 80.0 mm³</td><td class='ok'>✅ 0 ERROR · VERIFIED</td></tr><tr><td><strong>开源 SL2.1A 四口 USB 2.0 Hub 扩展坞实板</strong></td><td><a href='https://github.com/xunjra/USB-Hub-2.0' target='_blank'>xunjra/USB-Hub-2.0 ↗</a></td><td><code>VBUS</code> 94.7 → 58.7 mV</td><td>+86.8 → +14.1 °C</td><td>4 → 0 / 789.255 mm³</td><td class='ok'>✅ 0 ERROR · VERIFIED</td></tr><tr><td><strong>EdgeMind 机器人双路 MP2236 大电流电源管理板</strong></td><td><a href='https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power' target='_blank'>Tinsiag/EdgeMind-Robot ↗</a></td><td><code>VCCIN</code> 235.0 → 88.2 mV</td><td>+50.4 → +25.0 °C</td><td>1 → 1 / 179.56 mm³</td><td class='ok'>✅ 0 ERROR · VERIFIED</td></tr></tbody>

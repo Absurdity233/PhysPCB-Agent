@@ -99,6 +99,49 @@ def _extract_rect_or_poly_points(path_obj: Any) -> List[List[Tuple[float, float]
     return polygons
 
 
+def _extract_closed_copper_rings(path: Any) -> List[List[Tuple[float, float]]]:
+    """Decode only positively identified straight-edge copper contours.
+
+    Other analyses use the legacy projection. Its handling of native curved
+    commands can invent closed polygons and is unsuitable for connectivity.
+    """
+    if not isinstance(path, list) or not path:
+        return []
+    sequences = path if isinstance(path[0], list) else [path]
+    result: List[List[Tuple[float, float]]] = []
+    for seq in sequences:
+        if not isinstance(seq, list) or not seq:
+            return []
+        if seq[0] == "R":
+            if len(seq) not in (5, 7) or any(
+                not isinstance(value, (int, float)) or not math.isfinite(value) for value in seq[1:]
+            ):
+                return []
+            if len(seq) == 7 and seq[5:] != [0, 0]:
+                return []
+            decoded = _extract_rect_or_poly_points(seq)
+            if not decoded:
+                return []
+            result.extend(decoded)
+            continue
+        points: List[Tuple[float, float]] = []
+        idx = 0
+        while idx < len(seq):
+            if seq[idx] == "L" and points:
+                idx += 1
+            pair = seq[idx:idx + 2]
+            if len(pair) != 2 or any(
+                not isinstance(value, (int, float)) or not math.isfinite(value) for value in pair
+            ):
+                return []
+            points.append((float(pair[0]), float(pair[1])))
+            idx += 2
+        if len(points) < 4 or points[0] != points[-1]:
+            return []
+        result.append(points)
+    return result
+
+
 def _parse_power_w(raw: Any) -> Optional[float]:
     if not raw:
         return None
@@ -464,6 +507,7 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
 
     # 5. Standalone PADs, LINE tracks, VIAs, POUR/POURED, BOARD_OUTLINE, STRING silkscreen
     poured_by_pour_id: Dict[str, List[List[Tuple[float, float]]]] = {}
+    verified_poured_by_pour_id: Dict[str, List[List[Tuple[float, float]]]] = {}
     for (rtype, rid), rec in folded_pcb.items():
         if rtype == "POURED" and rec.inner:
             try:
@@ -471,9 +515,16 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
             except Exception:
                 pid = rid
             polys: List[List[Tuple[float, float]]] = []
+            closed_rings: List[List[Tuple[float, float]]] = []
+            has_unsupported_fill = False
             for fill in rec.inner.get("pourFill") or []:
                 polys.extend(_extract_rect_or_poly_points(fill.get("path")))
+                if fill.get("fill") is True:
+                    rings = _extract_closed_copper_rings(fill.get("path"))
+                    has_unsupported_fill = has_unsupported_fill or not rings
+                    closed_rings.extend(rings)
             poured_by_pour_id[pid] = polys
+            verified_poured_by_pour_id[pid] = [] if has_unsupported_fill else closed_rings
 
     for (rtype, rid), rec in folded_pcb.items():
         data = rec.inner or {}
@@ -543,6 +594,7 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
                 name=str(data.get("name") or rid),
                 outline_polygons=_extract_rect_or_poly_points(data.get("path")),
                 filled_polygons=poured_by_pour_id.get(rid, []),
+                connectivity_polygons=verified_poured_by_pour_id.get(rid, []),
             )
         elif rtype == "FILL":
             lid = int(data.get("layerId") or 0)
@@ -554,6 +606,7 @@ def parse_epcb2(project_or_epcb2: str | Path) -> PcbProjectModel:
                         net_name=str(data.get("netName") or ""),
                         layer_id=lid,
                         polygons=polys,
+                        connectivity_polygons=_extract_closed_copper_rings(data.get("path")),
                     )
         elif rtype == "BOARD" or (
             rtype == "POLY"

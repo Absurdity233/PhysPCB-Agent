@@ -1,6 +1,6 @@
 """Verifiable Hardware Sign-Off Certificate & Engineering Derating Profiles.
 
-Generates an independently verifiable cryptographic certificate (`signoff-certificate.json`)
+Generates a certificate with a verifiable integrity digest (`signoff-certificate.json`)
 for every healing run, including:
 - Input/output .epcb2 SHA-256 fingerprints & transaction chain digest
 - Deterministic before/after physical KPIs and official JLCEDA Pro CLI DRC summary
@@ -68,6 +68,29 @@ def _compute_certificate_digest(payload_without_digest: Dict[str, Any]) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
+def summarize_cli_verification(result: HealingRunResult) -> Dict[str, Any]:
+    """Record the official DRC response separately from verification of saved output."""
+    before = result.cli_before or {}
+    after = result.cli_after or {}
+    requested = bool(after.get("requested") or before or after)
+    return {
+        "requested": requested,
+        "verified": result.cli_drc_verified,
+        "connected": after.get("cli_connected"),
+        "pcb_uuid": after.get("pcb_uuid"),
+        "passed_all": after.get("passed_all"),
+        "drc_state": after.get("drc_state"),
+        "failed_items": after.get("failed_items"),
+        "total_drc_errors": after.get("total_drc_errors"),
+        "physical_drc_errors": after.get("physical_drc_errors"),
+        "post_save_verified": after.get("post_save_verified"),
+        "verified_epcb2_sha256": after.get("verified_epcb2_sha256"),
+        "poured_groups": after.get("poured_groups"),
+        "bridge_version": after.get("bridge_version"),
+        "reason": after.get("reason"),
+    }
+
+
 def build_signoff_certificate(
     result: HealingRunResult,
     *,
@@ -98,11 +121,17 @@ def build_signoff_certificate(
             "reason": "受控阻抗采用 Hammerstad-Jensen 准静态场模型计算，未替代 3D 全波电磁仿真与实板示波器测试。",
         },
     ]
-    if not result.cli_drc_verified:
+    cli = summarize_cli_verification(result)
+    if not cli["verified"]:
+        detail = (
+            "本次已请求嘉立创 EDA 官方复验，最终输出尚未通过完整验证。"
+            if cli["requested"]
+            else "本次未请求嘉立创 EDA 官方复验。"
+        )
         human_signoff_items.append(
             {
                 "item": "嘉立创 EDA 桌面端全板官方 DRC 与覆铜重灌",
-                "reason": "本次运行未开启 --verify-cli 实机桥接，建议投板前在 JLCEDA Pro 客户端执行一次全板重铺铜与 DRC 签核。",
+                "reason": f"{detail} 投板前须复核最终工程的覆铜、全项 DRC 和 PCB 文件指纹。",
             }
         )
     if result.status == "REJECTED_INFEASIBLE":
@@ -122,18 +151,18 @@ def build_signoff_certificate(
         "verdict": result.status,
         "decision_source": result.decision_source,
         "fingerprints": {
+            "pcb_uuid": result.pcb_uuid or (result.cli_after or {}).get("expected_pcb_uuid"),
             "epcb2_before_sha256": result.sha256_before,
             "epcb2_after_sha256": result.sha256_after,
             "lock_displacement_mm": result.lock_displacement_mm,
         },
         "metrics_before": result.before.summary_metrics(),
         "metrics_after": result.after.summary_metrics(),
-        "cli_verification": {
-            "verified": result.cli_drc_verified,
-            "physical_drc_errors": result.cli_drc_errors,
-            "poured_groups": (result.cli_after or {}).get("poured_groups"),
-            "bridge_version": (result.cli_after or {}).get("bridge_version"),
+        "power_connectivity_verified": {
+            "before": result.before.ir_drop.connectivity_verified,
+            "after": result.after.ir_drop.connectivity_verified,
         },
+        "cli_verification": cli,
         "transaction_chain": tx_chain,
         "human_signoff_required": human_signoff_items,
     }
@@ -157,7 +186,7 @@ def verify_signoff_certificate(cert_path: str | Path, epcb2_path: str | Path | N
     recomputed = _compute_certificate_digest(body)
     digest_ok = bool(claimed_digest) and (claimed_digest == recomputed)
 
-    file_ok = True
+    file_ok = None
     file_msg = "not checked"
     if epcb2_path is not None:
         from physpcb.tx_engine import sha256_file
@@ -168,7 +197,7 @@ def verify_signoff_certificate(cert_path: str | Path, epcb2_path: str | Path | N
         file_msg = "matched" if file_ok else f"mismatch: actual={actual_sha[:12]} vs cert={str(expected_sha)[:12]}"
 
     return {
-        "valid": digest_ok and file_ok,
+        "valid": digest_ok and file_ok is not False,
         "digest_valid": digest_ok,
         "file_hash_valid": file_ok,
         "file_check": file_msg,

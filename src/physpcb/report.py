@@ -104,10 +104,10 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
     xtalk: CrosstalkSiReport | None = result.after.crosstalk or result.before.crosstalk
     tr_res: TransientThermalResult | None = None
 
-    sb = Path(result.sandbox_dir)
-    if (pdn is None or xtalk is None or result.after.pour_fdm is not None) and sb.exists():
+    output_pcb = Path(result.epcb2_path or result.sandbox_dir)
+    if (pdn is None or xtalk is None or result.after.pour_fdm is not None) and output_pcb.exists():
         try:
-            proj = parse_epcb2(sb)
+            proj = parse_epcb2(output_pcb)
             if pdn is None and result.after.ir_drop.net_name:
                 pdn = analyze_pdn_peec(
                     proj,
@@ -205,7 +205,7 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
 def _build_cli_drc_section(result: HealingRunResult) -> str:
     cb = result.cli_before or {}
     ca = result.cli_after or {}
-    if not (cb.get("cli_connected") or ca.get("cli_connected")):
+    if not (cb or ca):
         return ""
 
     b_groups: Dict[str, int] = {g["name"]: int(g["count"]) for g in (cb.get("groups") or [])}
@@ -214,19 +214,32 @@ def _build_cli_drc_section(result: HealingRunResult) -> str:
 
     rows: List[str] = []
     for name in all_names:
-        bv = b_groups.get(name, 0)
-        av = a_groups.get(name, 0)
+        bv = b_groups.get(name, "—")
+        av = a_groups.get(name, "—")
         cls = "ok-num" if av == 0 else "warn-num"
         rows.append(f"<tr><td>{html.escape(name)}</td><td>{bv}</td><td class='{cls}'>{av}</td></tr>")
 
     ver = html.escape(str(ca.get("bridge_version") or cb.get("bridge_version") or "JLCEDA Pro"))
-    poured = ca.get("poured_groups")
+    def field_text(key: str, fallback: str = "未记录") -> str:
+        value = ca.get(key)
+        return html.escape(str(value)) if value is not None else fallback
+
+    post_save = ca.get("post_save_verified")
+    post_save_text = "已通过" if post_save is True else ("未通过" if post_save is False else "未执行")
+    reason = f'<div class="sub">{html.escape(str(ca["reason"]))}</div>' if ca.get("reason") else ""
+    pcb_uuid = html.escape(str(result.pcb_uuid or ca.get("expected_pcb_uuid") or "未记录"))
     return f"""
   <h2>嘉立创 EDA 官方 CLI 实机验收（<code>PCB_Drc.checkDetailed</code> · {ver}）</h2>
   <div class="sub">
-    官方覆铜重建（<code>rebuildAllCopperRegions</code>）：<strong>{poured if poured is not None else 'N/A'}</strong> 个铜皮区域已重灌落盘 ｜
-    物理/间距类官方 DRC：<strong>{cb.get('physical_drc_errors')} → {ca.get('physical_drc_errors')}</strong>
+    输出 PCB UUID <code>{pcb_uuid}</code> ｜ 官方复验 PCB UUID <code>{field_text('pcb_uuid')}</code>
   </div>
+  <div class="sub">
+    DRC 状态 <strong>{field_text('drc_state', '未执行')}</strong> ｜ 违规总数 <strong>{field_text('total_drc_errors')}</strong> ｜ 检查失败项 <strong>{field_text('failed_items')}</strong> ｜ 保存后复核 <strong>{post_save_text}</strong>
+  </div>
+  <div class="sub">
+    官方覆铜重建区域数 <strong>{field_text('poured_groups')}</strong> ｜ 官方物理类违规数 <strong>{field_text('physical_drc_errors')}</strong>
+  </div>
+  {reason}
   <table>
     <thead><tr><th>官方 DRC 分组</th><th>修复前 (Before)</th><th>修复后重铺铜 (After)</th></tr></thead>
     <tbody>{''.join(rows) or '<tr><td colspan="3">无分组数据</td></tr>'}</tbody>
@@ -257,8 +270,18 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
     bm = result.before.summary_metrics()
     am = result.after.summary_metrics()
 
-    drop_delta = ((am["max_drop_mv"] - bm["max_drop_mv"]) / bm["max_drop_mv"] * 100.0) if bm["max_drop_mv"] > 0 else 0.0
-    temp_delta = am["max_temp_rise_c"] - bm["max_temp_rise_c"]
+    before_connected = result.before.ir_drop.connectivity_verified
+    after_connected = result.after.ir_drop.connectivity_verified
+    drop_before = f"{bm['max_drop_mv']:.1f} mV" if before_connected else "未验证"
+    drop_after = f"{am['max_drop_mv']:.1f} mV" if after_connected else "未验证"
+    temp_before = f"+{bm['max_temp_rise_c']:.1f} °C" if before_connected else "未验证"
+    temp_after = f"+{am['max_temp_rise_c']:.1f} °C" if after_connected else "未验证"
+    drop_delta = ""
+    temp_delta = ""
+    if before_connected and after_connected:
+        if bm["max_drop_mv"] > 0:
+            drop_delta = f"{(am['max_drop_mv'] - bm['max_drop_mv']) / bm['max_drop_mv'] * 100.0:+.1f}%"
+        temp_delta = f"{am['max_temp_rise_c'] - bm['max_temp_rise_c']:+.1f} °C"
 
     cb = result.cli_before or {}
     ca = result.cli_after or {}
@@ -328,7 +351,12 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
     onion_panel = ""
     if result.source_project_dir and Path(result.source_project_dir).exists() and Path(result.sandbox_dir).exists():
         try:
-            od = build_onion_skin_diff(result.source_project_dir, result.sandbox_dir)
+            before_path = Path(result.source_project_dir)
+            after_path = Path(result.sandbox_dir)
+            if result.epcb2_path:
+                after_path = Path(result.epcb2_path)
+                before_path /= after_path.relative_to(result.sandbox_dir)
+            od = build_onion_skin_diff(before_path, after_path)
             tab_buttons += '<button class="tab-btn" id="btnOnion" onclick="switchView(\'onion\')">🔬 洋葱皮微创差异与局部放大</button>'
             onion_panel = f"""
   <div id="viewOnion" style="display:none;">
@@ -357,11 +385,12 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   </div>
 """
 
-    cli_drc_label = (
-        f"PASS (物理/间距 {result.cli_drc_errors})"
-        if result.cli_drc_verified and result.cli_drc_errors == 0
-        else ("Offline PASS" if not result.cli_drc_verified and am["clearance_violations"] == 0 else f"ERR ({result.cli_drc_errors})")
-    )
+    if result.cli_drc_verified:
+        cli_drc_label = "已通过"
+    elif cb or ca:
+        cli_drc_label = "未通过复验"
+    else:
+        cli_drc_label = "未执行"
 
     doc = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -414,8 +443,8 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   <div class="sub">状态：<strong>{html.escape(result.status)}</strong> ｜ 决策来源：{html.escape(result.decision_source)} ｜ 耗时：{result.elapsed_s}s ｜ 话题：#嘉立创EDA AI生态热身赛</div>
 
   <div class="kpi-grid">
-    <div class="kpi"><div class="lbl">最大直流压降 (IR-Drop)</div><div class="val">{bm['max_drop_mv']:.1f} → {am['max_drop_mv']:.1f} mV</div><div class="delta">{drop_delta:+.1f}%</div></div>
-    <div class="kpi"><div class="lbl">峰值估算温升 (IPC-2152)</div><div class="val">+{bm['max_temp_rise_c']:.1f} → +{am['max_temp_rise_c']:.1f} °C</div><div class="delta">{temp_delta:+.1f} °C</div></div>
+    <div class="kpi"><div class="lbl">最大直流压降 (IR-Drop)</div><div class="val">{drop_before} → {drop_after}</div><div class="delta">{drop_delta}</div></div>
+    <div class="kpi"><div class="lbl">峰值估算温升 (IPC-2152)</div><div class="val">{temp_before} → {temp_after}</div><div class="delta">{temp_delta}</div></div>
     <div class="kpi"><div class="lbl">受控阻抗最大偏差</div><div class="val">{bm['impedance_max_err_pct']:.1f}% → {am['impedance_max_err_pct']:.1f}%</div><div class="delta">违例: {int(bm['impedance_violations'])} → {int(am['impedance_violations'])}</div></div>
     <div class="kpi"><div class="lbl">嘉立创工艺 DFM 违例</div><div class="val">{int(bm['dfm_violations'])} → {int(am['dfm_violations'])}</div><div class="delta">异网碰撞: {int(am['clearance_violations'])}</div></div>
     <div class="kpi"><div class="lbl">机械约束锁最大位移</div><div class="val">{result.lock_displacement_mm:.4f} mm</div><div class="delta">要求严格 = 0.00 mm</div></div>
@@ -456,8 +485,10 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
 
   <h2>密码学 SHA-256 证据指纹</h2>
   <div class="hash-box">
+    pcb_uuid            : {html.escape(result.pcb_uuid or '未记录')}<br/>
     epcb2_before_sha256 : {result.sha256_before}<br/>
     epcb2_after_sha256  : {result.sha256_after}<br/>
+    verified_epcb2_sha256 : {html.escape(str(ca.get('verified_epcb2_sha256') or '未完成官方复验'))}<br/>
     sandbox_directory   : {html.escape(result.sandbox_dir)}<br/>
     physics_constants   : {html.escape(str(result.before.ir_drop.constants))}
   </div>

@@ -1,6 +1,6 @@
 <h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v0.8.0</code></h1>
 
-<p align="center"><strong>AI 时代 PCB 物理场微创手术台：面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的多物理场原地自愈与官方 0-DRC 签核 Agent</strong></p>
+<p align="center"><strong>AI 时代 PCB 物理场微创手术台：面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的多物理场原地自愈与官方 DRC 复验 Agent</strong></p>
 
 <p align="center">
   <a href="https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml"><img src="https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml/badge.svg" alt="CI" /></a>
@@ -35,15 +35,13 @@
 
 ---
 
-### 视觉实证 1：双领域第三方真实开源板 · 本机 JLCEDA Pro `4.1.128` 重铺铜全 8 类 DRC `0 ERROR (passed_all = true)`
+### 两块社区开源板的改版渲染
 
-> **实板 A（高速多口外设）**：[`xunjra/USB-Hub-2.0`](https://github.com/xunjra/USB-Hub-2.0) 4 口 2.0A `VBUS` 满载 → 峰值温升 **`+86.8°C → +14.1°C（-83.8%）`**，压降 **`94.7 → 56.8 mV（-40.1%）`**，5 个 USB 接口位移 **`0.0000 mm`**，官方全 8 类 DRC **`0 ERROR`**。
->
-> **实板 B（4A 大功率电驱电源）**：[`Tinsiag/EdgeMind-Robot/pcb/power`](https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power) 4.0A `VCCIN` 满载 → 压降 **`235.0 → 79.2 mV（-66.3%）`**，峰值温升 **`+50.4 → +25.0°C（-50.4%）`**，中文位号（`左电机`/`右电机`）锁区位移 **`0.0000 mm`**，**`93.6%` 原铜纹丝不动**，实机重铺铜后官方全 8 类 DRC **`0 ERROR (passed_all = true)`**！
+以下是 USB Hub 与 EdgeMind 电源板的归档渲染。历史压降及温升为模型结果，完整的官方 DRC 状态须由本次交付 PCB 的复验记录确认。详见[事实账本](docs/FACTS.md)和[社区工程记录](community/README.md)。
 
-| 开源四口 USB Hub 自愈后（`4.1.128` 实拍，温升 `-83.8%`，8 类 DRC = 0） | 开源 EdgeMind 机器人 4A 电源板自愈后（`4.1.128` 实拍，压降 `-66.3%`，8 类 DRC = 0） |
+| USB Hub 改版渲染 | EdgeMind 电源板改版渲染 |
 | :---: | :---: |
-| ![开源四口 USB Hub 自愈重铺铜后官方实拍](docs/assets/hub_after_render.png) | ![开源 EdgeMind 机器人电源板自愈重铺铜后官方实拍](docs/assets/robot_after_render.png) |
+| ![USB Hub](docs/assets/hub_after_render.png) | ![EdgeMind 电源板](docs/assets/robot_after_render.png) |
 
 ### 视觉实证 2：洋葱皮微创差异最小扰动证明 & 2.5D Hybrid Nodal-FDM 覆铜缩颈跨桥闭环
 
@@ -65,7 +63,7 @@ flowchart LR
     D --> E{"安全门禁<br/>格式校验 · 锁区 0 位移<br/>碰撞 DRC"}
     E -->|违例| F["O(1) 字节截断回滚<br/>返回诊断供 LLM 反思换策"]
     F --> C
-    E -->|通过| G["本机 JLCEDA Pro CLI<br/>重铺铜 + checkDetailed DRC 归零<br/>签发防篡改 signoff-certificate.json"]
+    E -->|通过| G["本机 JLCEDA Pro CLI<br/>重铺铜并保存<br/>重开核对 PCB UUID、DRC 与文件哈希"]
 ```
 
 ---
@@ -75,7 +73,7 @@ flowchart LR
 | 类别 | 现有生态常见做法 | PhysPCB-Agent（铜场智修）的突破 |
 | :--- | :--- | :--- |
 | 0→1 画板类 | 聚焦自然语言生成初版小板，但电热/缩颈/阻抗/回流隐患多 | **定位为所有画板 Agent 与开源初版板的下游“物理精修终审引擎”**（CLI + 13 工具 MCP + `SKILL.md` + `AGENTS.md` + `physpcb ui` 工作台） |
-| 只读审查 / Diff 类 | 只读分析、DRC 噪声过滤或只出纸面 `--fix-plan` 清单 | **真正安全修改 `.epcb2` 落盘**（V3 增量折叠事务 + $O(1)$ 字节回滚 + `format validate 0 ERROR` + 本机重铺铜 `checkDetailed` 全 8 类 DRC = 0） |
+| 只读审查 / Diff 类 | 只读分析、DRC 噪声过滤或只出纸面 `--fix-plan` 清单 | **真正安全修改 `.epcb2` 落盘**（V3 增量折叠事务 + $O(1)$ 字节回滚 + `format validate 0 ERROR` + 本机重铺铜并重开复验 `checkDetailed`） |
 | 物理验证与可信度 | 单点经验公式或依赖外部商业软件 | **九大纯 Python 确定性物理与电磁内核**（节点导纳 / 2.5D 跨桥与瞬态热 FDM / **第一性原理 2D 截面静电场拉普拉斯 FVM** / PEEC 频域 PDN 双曲线优化 / 奇偶模串扰与趋肤 / 16 套嘉立创叠层微带+带状线+CPWG+蚀刻公差 / 3D 过孔缝合地孤岛与测地回流 / KiCad PNS 45° 局部推挤 / 3D 干涉与 IPC-2221B 高压 DFM），内置 **`20/20` 自证**及**防篡改签核证书** |
 
 ---
@@ -152,17 +150,17 @@ physpcb verify-cert tmp_out/demo/signoff-certificate.json --epcb2 tmp_out/demo/h
 | `cases/case2_highspeed_impedance_astar` | 正常 | **嘉立创叠层 USB 90Ω 差分阻抗自洽调宽** + **45° A* 绕障重布线** | `SPI_CLK` 绕避 `GND` 过孔碰撞清零、USB 差分阻抗收敛进 `±10%` 且间距 ≥ 5 mil |
 | `cases/case3_narrow_corridor_rollback` | 异常 A | **窄走廊碰撞 DRC → $O(1)$ 回滚 → Tier 2 异层并联分流自愈** | 必现 `ROLLED_BACK` 与 `add_parallel_layer_shunt COMMITTED`、压降降幅 ≥ 80% |
 | `cases/case4_infeasible_lock` | 异常 B | **物理极限无解硬锁拒止**（20A 走 10mil 1oz 锁死加宽换层） | 返回 `REJECTED_INFEASIBLE`、原工程 SHA-256 0 字节改动、输出 3 套折中方案 |
-| `cases/case5_official_4layer_ai_board` | 官方真实 4 层板 | **嘉立创官方 5MB / 295 器件 4 层 AI 实板**（CH32V203 + 2×HT16K33A + Type-C） | 4 层 5V 温升 `+33.8→+19.0°C`、USB 差分 `100.9→92.4Ω`、丝印压焊盘 `13→0`、高密挪件越界 $O(1)$ 回滚、自愈落盘 `format validate 0 ERROR` |
+| `cases/case5_official_4layer_ai_board` | 官方真实 4 层板 | **嘉立创官方 5MB / 295 器件 4 层 AI 实板**（CH32V203 + 2×HT16K33A + Type-C） | 修正 USB 差分阻抗与丝印压焊盘，5V 内层弧形覆铜连通性保留为未验证，最终返回 `PARTIAL` |
 
-## 社区 3 块真实第三方开源硬件板卡试修实测（[`community/README.md`](community/README.md)）
+## 社区 3 块开源工程的历史试修记录（[`community/README.md`](community/README.md)）
 
 除内置 5 案基准外，我们直接从 GitHub 上游公开仓拉取了 **3 块完全陌生、涵盖 MCU 开发板 / 多口 USB Hub / 机器人双路大电流电源板的真实开源 `.eprj3` 工程**执行原地试修，全部通过本机 `lceda-pro format validate 0 ERROR` 与防篡改签核证书验真（支持 `python scripts/run_community_trials.py` 一键复现）：
 
-| 真实开源社区板卡 | 上游出处 | 核心自愈实测改善 | 3D 机械限高扫描 & 证据包 |
+| 真实开源社区板卡 | 上游出处 | 历史分析结果 | 3D 机械限高扫描 & 证据包 |
 | :--- | :--- | :--- | :--- |
 | **立创·地奇星 RA6E2 MCU 开发板**（2.18 MB） | [easyeda/easyeda-viewer](https://github.com/easyeda/easyeda-viewer/tree/main/samples/RA6E2-eprj3) (`Apache-2.0`) | 丝印压焊盘 **`20 → 0`**、跨分割 **`1 → 0`**、`P814_USB_DP/P815_USB_DM` 精准配对 `92.3Ω` 零误改、高密挪件越界 $O(1)$ 回滚 | 5.0 mm 壳检出 `H2/H3` 干涉 `80.0 mm³` · [证书](community/board1_ra6e2_mcu_devboard/signoff-certificate.json) |
-| **开源 SL2.1A 四口 USB 2.0 Hub 扩展坞**（1.01 MB） | [xunjra/USB-Hub-2.0](https://github.com/xunjra/USB-Hub-2.0) | 4 口 2A `VBUS` 温升 **`+86.8 → +14.1°C（-83.8%）`**、压降 **`94.7 → 58.7 mV（-38.0%）`**、丝印 **`4 → 0`**、捕获全 5 对 USB 差分线 | 7.0 mm 铝壳检出 4 口 USB-A 干涉 `789.3 mm³` · [证书](community/board2_usb_hub_4port/signoff-certificate.json) |
-| **EdgeMind 机器人双路 MP2236 电源板**（1.01 MB） | [Tinsiag/EdgeMind-Robot](https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power) | 双路 4A `VCCIN` 多段干路压降 **`235.0 → 88.2 mV（-62.5%）`**、温升 **`+50.4 → +25.0°C（-50.4%）`**、中文位号 `左电机/右电机` 锁区 `0.00 mm` | 5.5 mm 舱盖检出 `SW2` 等干涉 `179.6 mm³` · [证书](community/board3_edgemind_robot_power/signoff-certificate.json) |
+| **开源 SL2.1A 四口 USB 2.0 Hub 扩展坞**（1.01 MB） | [xunjra/USB-Hub-2.0](https://github.com/xunjra/USB-Hub-2.0) | 4 口 2A `VBUS` 模型温升 **`+86.8 → +14.1°C（-83.8%）`**、压降 **`94.7 → 58.7 mV（-38.0%）`**、丝印 **`4 → 0`**、捕获全 5 对 USB 差分线 | 7.0 mm 铝壳检出 4 口 USB-A 干涉 `789.3 mm³` · [证书](community/board2_usb_hub_4port/signoff-certificate.json) |
+| **EdgeMind 机器人双路 MP2236 电源板**（1.01 MB） | [Tinsiag/EdgeMind-Robot](https://github.com/Tinsiag/EdgeMind-Robot/tree/main/pcb/power) | 双路 4A `VCCIN` 多段干路模型压降 **`235.0 → 88.2 mV（-62.5%）`**、模型温升 **`+50.4 → +25.0°C（-50.4%）`**、中文位号 `左电机/右电机` 锁区 `0.00 mm` | 5.5 mm 舱盖检出 `SW2` 等干涉 `179.6 mm³` · [证书](community/board3_edgemind_robot_power/signoff-certificate.json) |
 
 ---
 
