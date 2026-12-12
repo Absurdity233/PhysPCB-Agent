@@ -13,6 +13,8 @@ from physpcb.agent.providers import list_builtin_providers
 from physpcb.agent.runtime import analyze_project, run_healing_loop
 from physpcb.certificate import (
     ENGINEERING_PROFILES,
+    run_solver_diagnostics,
+    solver_diagnostics,
     summarize_cli_verification,
     summarize_delivery_verification,
     verify_signoff_certificate,
@@ -250,6 +252,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         snap = analyze_project(proj, spec, lock=config.lock if config else None, **options)
         payload = {
             "metrics": snap.summary_metrics(),
+            "solver_diagnostics": solver_diagnostics(snap),
             "pcb_uuid": proj.pcb_doc_uuid,
             "power_connectivity_verified": snap.ir_drop.connectivity_verified,
             "power_endpoints": [asdict(endpoint) for endpoint in snap.ir_drop.endpoints],
@@ -296,6 +299,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "physical_status": res.physical_status or res.status,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "solver_diagnostics": run_solver_diagnostics(res),
             "topology": res.topology,
             "power_connectivity_verified": res.after.ir_drop.connectivity_verified,
             "power_endpoints": [asdict(endpoint) for endpoint in res.after.ir_drop.endpoints],

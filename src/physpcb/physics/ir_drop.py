@@ -18,7 +18,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from scipy.sparse import lil_matrix
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import MatrixRankWarning, spsolve
+from shapely.ops import unary_union
 from shapely.geometry import LineString, Point
 from shapely.ops import nearest_points
 
@@ -88,6 +89,7 @@ class IrDropReport:
     )
     connectivity_verified: bool = True
     endpoints: List[PowerEndpoint] = field(default_factory=list)
+    diagnostics: Dict[str, Any] = field(default_factory=dict)
 
 
 def ipc_min_width_mil(current_a: float, max_temp_rise_c: float, copper_oz: float, external: bool = True) -> float:
@@ -299,13 +301,15 @@ def solve_ir_drop(
     lock: Optional[ConstraintLock] = None,
     *,
     copper: CopperModel | None = None,
+    solver_options: dict | None = None,
 ) -> IrDropReport:
-    """Solve 2D DC IR-Drop & steady-state IPC-2152 thermal profile on target power net."""
+    """Solve the rail using finite-volume sheets or the trace-only IPC correlation."""
     copper_oz = spec.copper_oz or project.copper_oz or 1.0
     net_tracks = sorted((t for t in project.tracks.values() if t.net_name == spec.net_name),
                         key=lambda t: t.line_id)
     net_pads = sorted((p for p in project.all_pads() if p.net_name == spec.net_name), key=lambda p: p.pad_id)
     endpoints: list[PowerEndpoint] = []
+    diagnostics = {"verified": False}
 
     try:
         load_currents = [float(ld.get("current_a", 0.0)) for ld in spec.loads]
@@ -350,6 +354,7 @@ def solve_ir_drop(
             )
 
     def unverified_report(code: str, message: str) -> IrDropReport:
+        diagnostics.update(verified=False, reason=message, code=code)
         return IrDropReport(
             net_name=spec.net_name,
             copper_oz=copper_oz,
@@ -369,6 +374,7 @@ def solve_ir_drop(
             )],
             feasible=feasible,
             connectivity_verified=False,
+            diagnostics=diagnostics,
             feasibility_notes=feas_notes,
             endpoints=endpoints,
             heatmap_svg=render_ir_heatmap_svg(
@@ -431,24 +437,50 @@ def solve_ir_drop(
     drill_sizes = {("VIA", v.via_id): v.hole_diameter for v in project.vias.values()}
     drill_sizes.update({("PAD", p.pad_id): p.hole_diameter for p in net_pads})
     tracks = {t.line_id: t for t in net_tracks}
+    sheet_ids = {idx for idx in indices if elements[idx].kind in {"POUR", "FILL"}}
+    # A track laminated into a same-layer pour occupies the same copper.
+    # Union its whole straight run with the sheet, irrespective of LINE splits.
+    pending = [i for i in indices if elements[i].kind == "TRACK" and model.neighbors[i] & sheet_ids]
+    sheet_ids.update(pending)
+    for i in pending:
+        left = tracks[elements[i].element_id]
+        axis = LineString(model.track_ends[left.line_id])
+        for j in sorted(model.neighbors[i] - sheet_ids):
+            if elements[j].kind != "TRACK":
+                continue
+            right = tracks[elements[j].element_id]
+            if left.width != right.width:
+                continue
+            dx, dy = left.end_x - left.start_x, left.end_y - left.start_y
+            if axis.length and all(abs(dx * (y - left.start_y) - dy * (x - left.start_x))
+                                   <= 1e-7 * axis.length for x, y in model.track_ends[right.line_id]):
+                pending.append(j)
+                sheet_ids.add(j)
+    planar = frozenset(sheet_ids)
+    sheet_ports = {idx: [] for idx in sheet_ids}
 
     def attach(idx: int, point: Point) -> int:
         element = elements[idx]
-        if element.kind == "TRACK":
+        if idx in planar:
+            nx, ny = point.x, point.y
+        elif element.kind == "TRACK":
             tr = tracks[element.element_id]
             _, nx, ny = _dist_pt_seg(point.x, point.y, tr.start_x, tr.start_y, tr.end_x, tr.end_y)
         else:
-            nx, ny = (point.x, point.y) if element.kind in {"FILL", "POUR"} else element.xy
+            nx, ny = element.xy
         # Splitting one trace into two records adds no physical interface.
         # Only coincident axes in a verified connected component share a key.
-        key = f"trace:{model.components[idx]}" if element.kind == "TRACK" else str(idx)
+        if idx in planar:
+            key = f"sheet:{model.components[idx]}"
+        else:
+            key = f"trace:{model.components[idx]}" if element.kind == "TRACK" else str(idx)
         node = get_node(element.layer_id, (nx, ny), key)
         element_nodes[idx].add(node)
         return node
 
     for idx in indices:
         element = elements[idx]
-        if element.kind == "TRACK":
+        if element.kind == "TRACK" and idx not in planar:
             for end in model.track_ends[element.element_id]:
                 attach(idx, Point(end))
         elif element.kind == "PAD":
@@ -457,6 +489,20 @@ def solve_ir_drop(
             if other_idx <= idx:
                 continue
             other = elements[other_idx]
+            if idx in sheet_ids or other_idx in sheet_ids:
+                if idx in sheet_ids and other_idx in sheet_ids:
+                    continue
+                sheet, landing = (idx, other_idx) if idx in sheet_ids else (other_idx, idx)
+                item = elements[landing]
+                shape = item.shape
+                point = Point(item.xy)
+                if item.kind == "TRACK":
+                    overlap = shape.intersection(elements[sheet].shape)
+                    point = overlap.representative_point()
+                    shape = point.buffer(tracks[item.element_id].width / 2).intersection(overlap)
+                node = attach(landing, point)
+                sheet_ports[sheet].append((node, shape))
+                continue
             if element.layer_id != other.layer_id:
                 # The shared contact graph links consecutive plated landings.
                 point = Point(element.xy)
@@ -494,7 +540,10 @@ def solve_ir_drop(
                 item = elements[idx]
                 if idx in element_nodes and (item.shape.intersects(pt) or
                         (item.kind in {"PAD", "VIA"} and item.xy == (x, y))):
-                    nodes.append(attach(idx, pt))
+                    node = attach(idx, pt)
+                    if idx in sheet_ids:
+                        sheet_ports[idx].append((node, pt.buffer(4.0)))
+                    nodes.append(node)
         return nodes
 
     def resolve_terminal(
@@ -565,6 +614,7 @@ def solve_ir_drop(
     src_xy = node_list[src_node][1:]
 
     load_targets: list[tuple[str, float, list[int]]] = []
+    heat_nodes: dict[int, float] = {}
     for ld, current, heat in zip(spec.loads, load_currents, load_heat):
         if current == heat == 0:
             continue
@@ -574,31 +624,43 @@ def solve_ir_drop(
         )
         if error is not None:
             return unverified_report(*error)
+        if heat:
+            heat_nodes[targets[0]] = heat_nodes.get(targets[0], 0.0) + heat
         if current > 0:
             load_targets.append((endpoints[-1].label, current, targets))
     if not load_targets:
         return unverified_report("POWER_LOAD_UNSPECIFIED", f"电源网 {spec.net_name} 缺少正电流负载")
 
     # Build branches between the verified copper contacts of each trace and plane.
-    sheet_resistance = RHO_CU_20C / (max(copper_oz, 0.5) * OZ_TO_M)
     for idx in indices:
         element = elements[idx]
         nodes = element_nodes[idx]
-        if element.kind == "TRACK":
+        if element.kind == "TRACK" and idx not in planar:
             tr = tracks[element.element_id]
             dx, dy = tr.end_x - tr.start_x, tr.end_y - tr.start_y
             sequence = sorted(nodes, key=lambda n: (node_list[n][1] - tr.start_x) * dx
                               + (node_list[n][2] - tr.start_y) * dy)
             for a, b in zip(sequence, sequence[1:]):
                 add_branch("TRACK", element, a, b, width_mil=tr.width)
-        elif element.kind in {"POUR", "FILL"} and len(nodes) >= 2:
-            hub = get_node(element.layer_id, element.xy, str(idx))
-            for terminal in sorted(nodes):
-                distance = max(math.dist(node_list[terminal][1:], element.xy), 10.0)
-                spreading = max(0.0005, sheet_resistance / math.pi * math.log(max(distance / 12.0, 2.0)))
-                add_branch("PLANE", element, hub, terminal, resistance=spreading)
 
     neighbors: dict[int, set[int]] = {}
+    sheets = []
+    while sheet_ids:
+        group = [sheet_ids.pop()]
+        for item_id in group:
+            adjacent = sheet_ids.intersection(model.neighbors[item_id])
+            group.extend(sorted(adjacent))
+            sheet_ids.difference_update(adjacent)
+        ports = list(dict.fromkeys(port for i in group for port in sheet_ports[i]))
+        if not ports:
+            continue
+        # Reachability only. The electrical matrix uses actual finite-volume faces.
+        root = ports[0][0]
+        for node, _ in ports[1:]:
+            neighbors.setdefault(root, set()).add(node)
+            neighbors.setdefault(node, set()).add(root)
+        geom = elements[group[0]].shape if len(group) == 1 else unary_union([elements[i].shape for i in group])
+        sheets.append((elements[group[0]].layer_id, geom, ports))
     for branch in raw_branches:
         neighbors.setdefault(branch["u"], set()).add(branch["v"])
         neighbors.setdefault(branch["v"], set()).add(branch["u"])
@@ -618,14 +680,19 @@ def solve_ir_drop(
             return unverified_report(
                 "POWER_LOAD_DISCONNECTED", f"电源网 {spec.net_name} 的负载 {label} 与供电起点没有可验证的铜连接",
             )
-        target = next((node for node in targets if node_list[node] != node_list[src_node]), None)
-        if target is None:
+        if set(source_nodes).intersection(targets) or node_list[targets[0]] == node_list[src_node]:
             return unverified_report("POWER_LOAD_AT_SOURCE", f"负载 {label} 与电源网 {spec.net_name} 的起点落在同一求解节点")
+        target = targets[0]
         load_injections[target] = load_injections.get(target, 0.0) + current
 
     # Solve only the connected component containing the source. Discarded
     # floating components receive no invented leakage or load currents.
     index_map = {node: idx for idx, node in enumerate(sorted(reachable))}
+    if not set(heat_nodes) <= reachable:
+        return unverified_report("POWER_LOAD_DISCONNECTED", "发热端与供电端不在同一连通分量")
+    sheets = [(lid, geom, [(index_map[i], shape) for i, shape in ports])
+              for lid, geom, ports in sheets if ports[0][0] in reachable]
+    heat_nodes = {index_map[i]: q for i, q in heat_nodes.items()}
     node_list = [node_list[node] for node in sorted(reachable)]
     src_node = index_map[src_node]
     load_injections = {index_map[node]: value for node, value in load_injections.items()}
@@ -637,8 +704,18 @@ def solve_ir_drop(
     n_nodes = len(node_list)
     voltages = np.full(n_nodes, spec.nominal_voltage_v, dtype=float)
 
-    # 2-pass electro-thermal coupled solve
-    for _ in range(2):
+    coupled = bool(sheets or heat_nodes or solver_options is not None)
+    if coupled:
+        from physpcb.physics.multiphysics import solve_network
+        try:
+            relative = solve_network(project, sheets, raw_branches, n_nodes, copper_oz, src_node,
+                                     load_injections, heat_nodes, diagnostics, **(solver_options or {}))
+        except (ArithmeticError, ValueError, RuntimeError, MatrixRankWarning) as exc:
+            return unverified_report("POWER_SOLVE_INCOMPLETE", str(exc))
+        voltages += relative
+
+    # Pure trace networks retain the IPC ampacity correlation.
+    for iteration in range(0 if coupled else 40):
         G = lil_matrix((n_nodes, n_nodes), dtype=float)
         I_vec = np.zeros(n_nodes, dtype=float)
 
@@ -647,8 +724,6 @@ def solve_ir_drop(
                 r = track_resistance_ohm(br["length_mil"], br["width_mil"], copper_oz, br["temp_c"])
             elif br["kind"] == "VIA":
                 r = via_resistance_ohm(br["width_mil"], br["length_mil"] * MIL_TO_MM, br["temp_c"])
-            elif br["kind"] == "PLANE":
-                r = float(br.get("r_override", 0.002))
             else:
                 r = 1e-4  # ideal pad/via bond
             br["r_ohm"] = max(r, 1e-6)
@@ -662,18 +737,26 @@ def solve_ir_drop(
         for lnode, curr in load_injections.items():
             I_vec[lnode] -= curr
 
-        # Dirichlet boundary condition at voltage source node
+        # Solve relative to the source to avoid cancellation on small drops.
         G[src_node, :] = 0.0
         G[src_node, src_node] = 1.0
-        I_vec[src_node] = spec.nominal_voltage_v
+        I_vec[src_node] = 0.0
 
         voltages = spsolve(G.tocsr(), I_vec)
         if not np.isfinite(voltages).all():
             return unverified_report("POWER_SOLVE_INCOMPLETE", f"电源网 {spec.net_name} 的压降矩阵没有得到有限解")
 
+        delta = 0.0
+        balance = -I_vec.copy()
+        balance[src_node] = -total_load_a
+        joule_w = 0.0
         for br in raw_branches:
-            dv = abs(float(voltages[br["u"]] - voltages[br["v"]]))
-            curr = dv / br["r_ohm"]
+            signed = float(voltages[br["u"]] - voltages[br["v"]])
+            current = signed / br["r_ohm"]
+            balance[br["u"]] += current
+            balance[br["v"]] -= current
+            joule_w += signed * current
+            dv, curr = abs(signed), abs(current)
             if br["kind"] == "TRACK":
                 ext = br["layer_id"] in (LAYER_TOP, LAYER_BOTTOM)
                 dt = ipc_temp_rise_c(curr, br["width_mil"], copper_oz, external=ext)
@@ -683,14 +766,30 @@ def solve_ir_drop(
                 dt = ipc_temp_rise_c(curr, eq_w, copper_oz, external=False)
             else:
                 dt = 0.0
+            delta = max(delta, abs(25.0 + dt - br["temp_c"]))
             br["temp_c"] = 25.0 + dt
             br["current_a"] = curr
             br["dv_mv"] = dv * 1000.0
             br["dt_c"] = dt
+        if delta < 0.1:
+            from physpcb.physics.multiphysics import LIMITS
+            kcl = float(np.max(np.abs(balance))) / total_load_a
+            energy = abs(float(voltages @ I_vec) - joule_w) / max(joule_w, 1e-15)
+            diagnostics.update(model="1D IPC", iterations=iteration+1, iteration_delta_c=delta,
+                               kcl_relative=kcl, electrical_energy_relative=energy, joule_w=joule_w,
+                               limits={k: LIMITS[k] for k in (
+                                   "kcl_relative", "electrical_energy_relative", "iteration_delta_c")})
+            if not (kcl <= LIMITS["kcl_relative"] and energy <= LIMITS["electrical_energy_relative"]):
+                return unverified_report("POWER_SOLVE_INCOMPLETE", "走线网络电流或功率不守恒")
+            diagnostics["verified"] = True
+            voltages += spec.nominal_voltage_v
+            break
+    if not diagnostics["verified"]:
+        return unverified_report("POWER_SOLVE_INCOMPLETE", "走线温升反馈迭代未收敛")
 
     # Aggregate branch metrics (combine split sub-segments back per track ID for reporting)
     branch_metrics: List[BranchMetrics] = []
-    max_temp_c = 0.0
+    max_temp_c = diagnostics.get("temperature_rise_c", 0.0)
     for br in raw_branches:
         if br["kind"] in ("BOND", "PLANE"):
             continue
@@ -773,7 +872,7 @@ def solve_ir_drop(
                     limit_value=spec.max_temp_rise_c,
                     unit="°C",
                     evidence=(
-                        f"IPC-2152 thermal rise +{b.temp_rise_c:.1f}C > +{spec.max_temp_rise_c:.0f}C "
+                        f"{diagnostics['model']} thermal rise +{b.temp_rise_c:.1f}C > +{spec.max_temp_rise_c:.0f}C "
                         f"on {b.kind} {b.element_id} (width/hole={b.width_mil:.1f}mil, I={b.current_a:.2f}A, "
                         f"J={b.current_density_a_mm2:.1f}A/mm^2)"
                     ),
@@ -783,6 +882,17 @@ def solve_ir_drop(
             if len(findings) >= 6:
                 break
 
+    if max_temp_c > spec.max_temp_rise_c and not any(
+        f.code in {"VIA_CURRENT_OVERLOAD", "TRACE_THERMAL_HOTSPOT"} for f in findings
+    ):
+        findings.append(PhysicsFinding(
+            finding_id=f"TH_{spec.net_name}_PEAK", engine="IR_DROP", severity="HIGH",
+            code="POWER_THERMAL_HOTSPOT", net_name=spec.net_name,
+            title=f"电源网 {spec.net_name} 峰值温升 {max_temp_c:.3f} °C 超标",
+            measured_value=max_temp_c, limit_value=spec.max_temp_rise_c, unit="°C",
+            evidence=f"{diagnostics['model']} peak temperature rise",
+        ))
+    diagnostics.update(drop_mv=max_drop_mv, temperature_rise_c=max_temp_c)
     svg = render_ir_heatmap_svg(
         project=project,
         branches=branch_metrics,
@@ -810,5 +920,7 @@ def solve_ir_drop(
         endpoints=endpoints,
     )
     result.constants["copper_z_mm"] = depths.z_mm
+    diagnostics["layer_depths_estimated"] = depths.estimated
+    result.diagnostics = diagnostics
     result.constants["layer_depths_estimated"] = depths.estimated
     return result

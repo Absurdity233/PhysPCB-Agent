@@ -11,6 +11,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.strtree import STRtree
 
+from physpcb.native_paths import ring_area
 from physpcb.models import (
     LAYER_BOTTOM, LAYER_MULTI, LAYER_TOP, FillRegionModel, PadModel,
     PcbProjectModel, PourModel, TrackModel, ViaModel,
@@ -19,15 +20,7 @@ from physpcb.models import (
 
 def poured_copper(rings: list[list[tuple[float, float]]]) -> BaseGeometry:
     """Interpret nested closed rings by parity and keep separate copper islands."""
-    shells = [Polygon(ring) for ring in rings if len(ring) >= 3]
-    if any(not shell.is_valid for shell in shells):
-        # A guessed repair to an invalid contour can close a real gap.
-        return Polygon()
-    copper = Polygon()
-    for shell in sorted(shells, key=lambda geom: geom.area, reverse=True):
-        if shell.area > 0.0:
-            copper = copper.symmetric_difference(shell)
-    return copper
+    return ring_area(tuple(tuple(tuple(xy) for xy in ring) for ring in rings))
 
 
 def solid_components(geom: BaseGeometry) -> list[Polygon]:

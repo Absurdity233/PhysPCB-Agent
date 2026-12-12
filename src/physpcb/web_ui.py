@@ -31,6 +31,7 @@ from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
 from physpcb.agent.runtime import run_healing_loop
 from physpcb.certificate import (
     ENGINEERING_PROFILES,
+    run_solver_diagnostics,
     summarize_delivery_verification,
     verify_signoff_certificate,
     write_signoff_certificate,
@@ -327,6 +328,7 @@ def dispatch_api(
             "elapsed_s": res.elapsed_s,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "solver_diagnostics": run_solver_diagnostics(res),
             "topology": getattr(res, "topology", {}),
             "power_connectivity_before": res.before.ir_drop.connectivity_verified,
             "power_connectivity_after": res.after.ir_drop.connectivity_verified,
@@ -595,6 +597,9 @@ async function runHeal() {
   const trows = d.timeline.map(t => `<tr><td>R${t.round}</td><td><code>${escapeHtml(t.operator)}</code></td><td class="${t.status==='COMMITTED'?'ok':'rb'}">${escapeHtml(t.status)}</td><td>+${t.records}</td><td>${escapeHtml(t.reason.slice(0,90))}</td></tr>`).join('');
   const dropBefore = d.power_connectivity_before ? `${d.before.max_drop_mv} mV` : '未验证';
   const dropAfter = d.power_connectivity_after ? `${d.after.max_drop_mv} mV` : '未验证';
+  const solveLabel = stage => Object.entries(stage).map(([role, data]) =>
+    (role === 'ir_drop' ? '电源' : '覆铜') + (data.verified === true ? '通过' : '未验证')
+  ).join(' · ') || '无记录';
   const drcLabel = {passed: '通过', failed: '未通过', unverified: '未验证', not_requested: '未请求'}[d.official_drc.status];
   const endpointRows = d.power_endpoints.map(e => `<tr><td>${e.role === 'source' ? '供电' : '负载'}</td><td>${escapeHtml(e.label)}</td><td>L${e.layer_id}</td><td>${e.current_a} A</td></tr>`).join('');
   const terminalTable = endpointRows ? `<table><thead><tr><th>端点</th><th>焊盘或坐标</th><th>层</th><th>电流</th></tr></thead><tbody>${endpointRows}</tbody></table>` : '';
@@ -608,6 +613,7 @@ async function runHeal() {
       <div class="kpi"><div class="k">最终结论 / 耗时</div><div class="v">${d.status} (${d.elapsed_s}s)</div></div>
       <div class="kpi"><div class="k">物理修复</div><div class="v">${d.physical_status}</div></div>
       <div class="kpi"><div class="k">直流压降变化</div><div class="v">${dropBefore} → ${dropAfter}</div></div>
+      <div class="kpi"><div class="k">数值验证（原板 → 交付板）</div><div class="v">${solveLabel(d.solver_diagnostics.before)} → ${solveLabel(d.solver_diagnostics.after)}</div></div>
       <div class="kpi"><div class="k">官方 DRC</div><div class="v">${drcLabel}</div></div>
       <div class="kpi"><div class="k">锁定器件位移</div><div class="v">${d.lock_displacement_mm} mm</div></div>
       <div class="kpi"><div class="k">证书完整性校验</div><div class="v">${certificateLabel}</div></div>

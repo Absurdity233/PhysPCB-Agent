@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from physpcb import __version__
-from physpcb.agent.runtime import HealingRunResult
+from physpcb.agent.runtime import FullAnalysisSnapshot, HealingRunResult
 
 
 @dataclass(frozen=True)
@@ -134,6 +134,27 @@ def summarize_delivery_verification(
     return official, integrity
 
 
+def solver_diagnostics(snapshot: FullAnalysisSnapshot) -> Dict[str, Any]:
+    """Expose the same numerical evidence across analysis, delivery and sign-off."""
+    records = {}
+    primary = getattr(snapshot, "ir_drop", None)
+    for key, report, data in (
+        ("ir_drop", primary, getattr(primary, "diagnostics", None)),
+        ("pour", getattr(snapshot, "pour_fdm", None), getattr(snapshot, "pour_diagnostics", None)),
+    ):
+        if key == "pour" and not data and getattr(report, "verified", None) is False:
+            reason = next((f.evidence for f in getattr(report, "findings", []) if f.code == "POUR_FDM_UNVERIFIED"), "")
+            data = {"verified": False, "reason": reason, "model": "2.5D FDM"}
+        if not data:
+            continue
+        records[key] = {"net_name": getattr(report, "net_name", ""), **data}
+    return records
+
+
+def run_solver_diagnostics(result: HealingRunResult) -> Dict[str, Any]:
+    return {"before": solver_diagnostics(result.before), "after": solver_diagnostics(result.after)}
+
+
 def build_signoff_certificate(
     result: HealingRunResult,
     *,
@@ -157,7 +178,7 @@ def build_signoff_certificate(
     human_signoff_items: List[Dict[str, str]] = [
         {
             "item": "外壳密闭风道与芯片真实结温 (Tj)",
-            "reason": "本引擎基于自由对流假设 (h=14 W/m²K) 估算铜箔温升，高功率板需结合实际外壳与散热器热阻实测复核。",
+            "reason": "走线经验估算或电热模型给出铜箔温升。高功率板需结合实际风道、外壳与散热器热阻实测复核。",
         },
         {
             "item": "高速差分/射频通道实板眼图与 EMI 辐射",
@@ -203,6 +224,7 @@ def build_signoff_certificate(
         },
         "metrics_before": result.before.summary_metrics(),
         "metrics_after": result.after.summary_metrics(),
+        "solver_diagnostics": run_solver_diagnostics(result),
         "topology": getattr(result, "topology", {}),
         "power_connectivity_verified": {
             "before": result.before.ir_drop.connectivity_verified,

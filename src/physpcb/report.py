@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from physpcb.agent.runtime import HealingRunResult
-from physpcb.certificate import summarize_delivery_verification
+from physpcb.certificate import run_solver_diagnostics, summarize_delivery_verification
 from physpcb.diff_visual import build_onion_skin_diff
 from physpcb.parser import parse_epcb2
 from physpcb.physics.crosstalk_si import CrosstalkSiReport, analyze_crosstalk_si
@@ -278,6 +278,81 @@ def _build_schematic_loads_section(result: HealingRunResult) -> str:
 """
 
 
+def _solver_section(result: HealingRunResult) -> str:
+    """Display recorded residuals only. Earlier mesh levels remain provisional."""
+    rows = []
+    notes = []
+
+    def fmt(data, key, spec=".3g"):
+        value = data.get(key)
+        return format(value, spec) if value is not None else "—"
+
+    thresholds = []
+    for stage, records in run_solver_diagnostics(result).items():
+        for role, data in records.items():
+            title = ("原板" if stage == "before" else "交付板") + ("电源" if role == "ir_drop" else "覆铜")
+            net = html.escape(str(data.get("net_name") or ""))
+            model = html.escape(str(data.get("model") or "—"))
+            verified = data.get("verified") is True
+            status = "通过" if verified else "未验证"
+            color = "ok-num" if verified else "warn-num"
+            levels = data.get("levels") or []
+            stats = levels[-1] if levels else data
+            mesh = " → ".join(fmt(item, "cells", "d") for item in levels if item.get("cells")) or "—"
+            isothermal = data.get("isothermal_c") is not None
+            heat = "—" if isothermal else fmt(stats, "thermal_energy_relative", ".2e")
+            temperature = "—" if isothermal else fmt(stats, "mesh_temperature_relative", ".3%")
+            limits = data.get("limits")
+            if limits and limits not in thresholds:
+                thresholds.append(limits)
+            rows.append(f"""
+              <tr><td>{title} {net}<br>{model}</td><td class="{color}">{status}</td><td>{mesh}</td>
+              <td>{fmt(stats, 'mesh_drop_relative', '.3%')} / {temperature}</td>
+              <td>{fmt(stats, 'iterations', 'd')} / {fmt(stats, 'iteration_delta_c')}</td>
+              <td>{fmt(stats, 'kcl_relative', '.2e')}</td>
+              <td>{fmt(stats, 'electrical_energy_relative', '.2e')} / {heat}</td></tr>""")
+            details = []
+            if data.get("reason"):
+                details.append(str(data["reason"]))
+            if verified and stats.get("drop_mv") is not None:
+                details.append(f"压降 {fmt(stats, 'drop_mv', '.4g')} mV")
+                if not isothermal:
+                    details.append(f"峰值温升 {fmt(stats, 'temperature_rise_c', '.4g')} °C")
+            if data.get("layer_depths_estimated"):
+                details.append("层距按已知叠层或板厚估算")
+            if data.get("model") == "1D IPC":
+                details.append("走线按 IPC 经验公式估算温升")
+            if isothermal:
+                details.append(f"等温 {fmt(data, 'isothermal_c')} °C，未求解温升")
+            elif stats.get("thermal_boundary") == "fixed_source":
+                details.append(f"缺少有效板框，供电端固定为 {fmt(data, 'ambient_c')} °C")
+            elif stats.get("thermal_boundary") == "lumped_substrate":
+                details.append(
+                    f"环境 {fmt(data, 'ambient_c')} °C，板材等效导热系数 {fmt(data, 'substrate_k_w_mk')} W/(m·K)，"
+                    f"双面各按 {fmt(data, 'convection_w_m2k')} W/(m²·K) 对流散热"
+                )
+            if details:
+                notes.append(f'<li>{title} {net} · {html.escape("，".join(details))}</li>')
+    if not rows:
+        return ""
+    for limits in thresholds:
+        notes.append(
+            f"<li>FVM 验证阈值 · 压降网格变化 {fmt(limits, 'mesh_drop_relative', '.2%')}，"
+            f"温升网格变化 {fmt(limits, 'mesh_temperature_relative', '.2%')}，"
+            f"末次温差 {fmt(limits, 'iteration_delta_c')} °C，电流残差 {fmt(limits, 'kcl_relative')}，"
+            f"电功率偏差 {fmt(limits, 'electrical_energy_relative', '.2%')}，"
+            f"热平衡偏差 {fmt(limits, 'thermal_energy_relative', '.2%')}</li>"
+        )
+    return f"""
+    <h2>电热求解与守恒检查</h2>
+    <div style="overflow-x:auto"><table><thead><tr>
+      <th>工况与模型</th><th>数值验证</th><th>各级网格单元数</th><th>网格变化<br>压降 / 温升</th>
+      <th>迭代次数 / 末次温差 (°C)</th><th>电流守恒<br>相对残差</th><th>电功率 / 热平衡<br>相对误差</th>
+    </tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+    <p class="muted">网格变化取最后两级结果。数值验证通过后仍需检查工程限值，温升估算仍需实板复核。</p>
+    <ul>{''.join(notes)}</ul>"""
+
+
 def _topology_section(result: HealingRunResult) -> str:
     delta = getattr(result, "topology", {})
     if not delta:
@@ -524,7 +599,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
     <div class="kpi"><div class="lbl">官方 DRC</div><div class="val">{cli_drc_label}</div><div class="delta">保存并重新打开后的验证</div></div>
     <div class="kpi"><div class="lbl">文件完整性</div><div class="val">{file_integrity_label}</div><div class="delta">磁盘上的 PCB 与本次记录的 SHA-256 对比</div></div>
     <div class="kpi"><div class="lbl">最大直流压降 (IR-Drop)</div><div class="val">{drop_before} → {drop_after}</div><div class="delta">{drop_delta}</div></div>
-    <div class="kpi"><div class="lbl">峰值估算温升 (IPC-2152)</div><div class="val">{temp_before} → {temp_after}</div><div class="delta">{temp_delta}</div></div>
+    <div class="kpi"><div class="lbl">峰值估算温升</div><div class="val">{temp_before} → {temp_after}</div><div class="delta">{temp_delta}</div></div>
     <div class="kpi"><div class="lbl">受控阻抗最大偏差</div><div class="val">{bm['impedance_max_err_pct']:.1f}% → {am['impedance_max_err_pct']:.1f}%</div><div class="delta">违例: {int(bm['impedance_violations'])} → {int(am['impedance_violations'])}</div></div>
     <div class="kpi"><div class="lbl">嘉立创工艺 DFM 违例</div><div class="val">{int(bm['dfm_violations'])} → {int(am['dfm_violations'])}</div><div class="delta">异网碰撞: {int(am['clearance_violations'])}</div></div>
     <div class="kpi"><div class="lbl">机械约束锁最大位移</div><div class="val">{result.lock_displacement_mm:.4f} mm</div><div class="delta">要求严格 = 0.00 mm</div></div>
@@ -549,6 +624,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   {onion_panel}
   {cli_render_panel}
 
+  {_solver_section(result)}
   {_topology_section(result)}
   {_build_impedance_section(result)}
   {_build_em_pdn_crosstalk_section(result)}

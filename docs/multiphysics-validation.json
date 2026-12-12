@@ -1,0 +1,545 @@
+{
+  "ok": true,
+  "solver": "scikit-fem",
+  "solver_version": "12.0.2",
+  "current_a": 3.0,
+  "isothermal_c": 20.0,
+  "resistivity_ohm_m": 1.724e-08,
+  "sheet_thickness_m": 3.5e-05,
+  "fem_refinement_limit_pct": 0.25,
+  "cases": [
+    {
+      "name": "rectangular_sheet",
+      "reference_mv": 4.063714285711235,
+      "actual_mv": 4.091187404537067,
+      "relative_error_pct": 0.6760593116113434,
+      "tolerance_pct": 2.0,
+      "verified": true,
+      "ok": true,
+      "diagnostics": {
+        "verified": true,
+        "model": "1D + 2D FVM",
+        "isothermal_c": 20.0,
+        "ambient_c": 25.0,
+        "convection_w_m2k": 14.0,
+        "substrate_k_w_mk": 0.3,
+        "limits": {
+          "kcl_relative": 1e-06,
+          "electrical_energy_relative": 0.005,
+          "thermal_energy_relative": 0.01,
+          "mesh_drop_relative": 0.02,
+          "mesh_temperature_relative": 0.03,
+          "iteration_delta_c": 0.1
+        },
+        "levels": [
+          {
+            "step_mil": 8.0,
+            "cells": 1056,
+            "sheets": [
+              {
+                "layer": 1,
+                "cells": 1056,
+                "area_mil2": 49152.0
+              }
+            ],
+            "iterations": 1,
+            "iteration_delta_c": 0.0,
+            "kcl_relative": 2.395002714668711e-11,
+            "electrical_energy_relative": 2.5520191637442244e-12,
+            "thermal_energy_relative": 0.0,
+            "joule_w": 0.012336700606633257,
+            "applied_heat_w": 0.0,
+            "drop_mv": 4.112233535533925,
+            "temperature_rise_c": 0.0,
+            "thermal_boundary": "isothermal",
+            "board_area_estimated": true,
+            "board_area_mm2": null
+          },
+          {
+            "step_mil": 4.0,
+            "cells": 4032,
+            "sheets": [
+              {
+                "layer": 1,
+                "cells": 4032,
+                "area_mil2": 49152.0
+              }
+            ],
+            "iterations": 1,
+            "iteration_delta_c": 0.0,
+            "kcl_relative": 6.40151635404133e-11,
+            "electrical_energy_relative": 7.955928585620823e-13,
+            "thermal_energy_relative": 0.0,
+            "joule_w": 0.012273562213619941,
+            "applied_heat_w": 0.0,
+            "drop_mv": 4.091187404536726,
+            "temperature_rise_c": 0.0,
+            "thermal_boundary": "isothermal",
+            "board_area_estimated": true,
+            "board_area_mm2": null,
+            "mesh_drop_relative": 0.005144259823898776,
+            "mesh_temperature_relative": 0.0
+          }
+        ],
+        "step_mil": 4.0,
+        "cells": 4032,
+        "sheets": [
+          {
+            "layer": 1,
+            "cells": 4032,
+            "area_mil2": 49152.0
+          }
+        ],
+        "iterations": 1,
+        "iteration_delta_c": 0.0,
+        "kcl_relative": 6.40151635404133e-11,
+        "electrical_energy_relative": 7.955928585620823e-13,
+        "thermal_energy_relative": 0.0,
+        "joule_w": 0.012273562213619941,
+        "applied_heat_w": 0.0,
+        "drop_mv": 4.091187404537067,
+        "temperature_rise_c": 0.0,
+        "thermal_boundary": "isothermal",
+        "board_area_estimated": true,
+        "board_area_mm2": null,
+        "mesh_drop_relative": 0.005144259823898776,
+        "mesh_temperature_relative": 0.0,
+        "mesh_converged": true,
+        "layer_depths_estimated": true
+      },
+      "fem": [
+        {
+          "step_mil": 2,
+          "triangles": 22528,
+          "drop_mv": 4.063714285712801,
+          "current_imbalance_fraction": 4.3827441675842816e-13
+        },
+        {
+          "step_mil": 1,
+          "triangles": 90112,
+          "drop_mv": 4.063714285711235,
+          "current_imbalance_fraction": 8.992945277335094e-13
+        }
+      ],
+      "fem_refinement_delta_pct": 3.852473895449293e-11,
+      "neck_width_mil": 128,
+      "analytical_mv": 4.063714285714286
+    },
+    {
+      "name": "necked_sheet",
+      "reference_mv": 9.449932121686878,
+      "actual_mv": 9.386305731449163,
+      "relative_error_pct": 0.6732999710304499,
+      "tolerance_pct": 5.0,
+      "verified": true,
+      "ok": true,
+      "diagnostics": {
+        "verified": true,
+        "model": "1D + 2D FVM",
+        "isothermal_c": 20.0,
+        "ambient_c": 25.0,
+        "convection_w_m2k": 14.0,
+        "substrate_k_w_mk": 0.3,
+        "limits": {
+          "kcl_relative": 1e-06,
+          "electrical_energy_relative": 0.005,
+          "thermal_energy_relative": 0.01,
+          "mesh_drop_relative": 0.02,
+          "mesh_temperature_relative": 0.03,
+          "iteration_delta_c": 0.1
+        },
+        "levels": [
+          {
+            "step_mil": 8.0,
+            "cells": 1044,
+            "sheets": [
+              {
+                "layer": 1,
+                "cells": 1044,
+                "area_mil2": 36864.0
+              }
+            ],
+            "iterations": 1,
+            "iteration_delta_c": 0.0,
+            "kcl_relative": 6.7833146507230895e-12,
+            "electrical_energy_relative": 5.6331297953986525e-12,
+            "thermal_energy_relative": 0.0,
+            "joule_w": 0.027992057745259303,
+            "applied_heat_w": 0.0,
+            "drop_mv": 9.330685915033873,
+            "temperature_rise_c": 0.0,
+            "thermal_boundary": "isothermal",
+            "board_area_estimated": true,
+            "board_area_mm2": null
+          },
+          {
+            "step_mil": 4.0,
+            "cells": 3612,
+            "sheets": [
+              {
+                "layer": 1,
+                "cells": 3612,
+                "area_mil2": 36864.0
+              }
+            ],
+            "iterations": 1,
+            "iteration_delta_c": 0.0,
+            "kcl_relative": 8.104332020290409e-12,
+            "electrical_energy_relative": 8.143780302432155e-12,
+            "thermal_energy_relative": 0.0,
+            "joule_w": 0.028158917194118217,
+            "applied_heat_w": 0.0,
+            "drop_mv": 9.386305731449179,
+            "temperature_rise_c": 0.0,
+            "thermal_boundary": "isothermal",
+            "board_area_estimated": true,
+            "board_area_mm2": null,
+            "mesh_drop_relative": 0.005925634430268864,
+            "mesh_temperature_relative": 0.0
+          }
+        ],
+        "step_mil": 4.0,
+        "cells": 3612,
+        "sheets": [
+          {
+            "layer": 1,
+            "cells": 3612,
+            "area_mil2": 36864.0
+          }
+        ],
+        "iterations": 1,
+        "iteration_delta_c": 0.0,
+        "kcl_relative": 8.104332020290409e-12,
+        "electrical_energy_relative": 8.143780302432155e-12,
+        "thermal_energy_relative": 0.0,
+        "joule_w": 0.028158917194118217,
+        "applied_heat_w": 0.0,
+        "drop_mv": 9.386305731449163,
+        "temperature_rise_c": 0.0,
+        "thermal_boundary": "isothermal",
+        "board_area_estimated": true,
+        "board_area_mm2": null,
+        "mesh_drop_relative": 0.005925634430268864,
+        "mesh_temperature_relative": 0.0,
+        "mesh_converged": true,
+        "layer_depths_estimated": true
+      },
+      "fem": [
+        {
+          "step_mil": 2,
+          "triangles": 16384,
+          "drop_mv": 9.4388851235214,
+          "current_imbalance_fraction": 1.2445649879593736e-12
+        },
+        {
+          "step_mil": 1,
+          "triangles": 65536,
+          "drop_mv": 9.449932121686878,
+          "current_imbalance_fraction": 3.140968386221635e-12
+        }
+      ],
+      "fem_refinement_delta_pct": 0.11690029116849798,
+      "neck_width_mil": 32
+    },
+    {
+      "name": "four_layer_barrel",
+      "reference_mv": 4.4799210561463765,
+      "actual_mv": 4.479921056146807,
+      "relative_error_pct": 9.614531393253856e-12,
+      "tolerance_pct": 0.1,
+      "verified": true,
+      "ok": true,
+      "diagnostics": {
+        "verified": true,
+        "model": "1D + 2D FVM",
+        "isothermal_c": 20.0,
+        "ambient_c": 25.0,
+        "convection_w_m2k": 14.0,
+        "substrate_k_w_mk": 0.3,
+        "limits": {
+          "kcl_relative": 1e-06,
+          "electrical_energy_relative": 0.005,
+          "thermal_energy_relative": 0.01,
+          "mesh_drop_relative": 0.02,
+          "mesh_temperature_relative": 0.03,
+          "iteration_delta_c": 0.1
+        },
+        "levels": [
+          {
+            "step_mil": null,
+            "cells": 0,
+            "sheets": [],
+            "iterations": 1,
+            "iteration_delta_c": 0.0,
+            "kcl_relative": 1.1842378929335002e-15,
+            "electrical_energy_relative": 1.0325916933122735e-15,
+            "thermal_energy_relative": 0.0,
+            "joule_w": 0.013439763168439102,
+            "applied_heat_w": 0.0,
+            "drop_mv": 4.479921056146372,
+            "temperature_rise_c": 0.0,
+            "thermal_boundary": "isothermal",
+            "board_area_estimated": true,
+            "board_area_mm2": null
+          }
+        ],
+        "step_mil": null,
+        "cells": 0,
+        "sheets": [],
+        "iterations": 1,
+        "iteration_delta_c": 0.0,
+        "kcl_relative": 1.1842378929335002e-15,
+        "electrical_energy_relative": 1.0325916933122735e-15,
+        "thermal_energy_relative": 0.0,
+        "joule_w": 0.013439763168439102,
+        "applied_heat_w": 0.0,
+        "drop_mv": 4.479921056146807,
+        "temperature_rise_c": 0.0,
+        "thermal_boundary": "isothermal",
+        "board_area_estimated": true,
+        "board_area_mm2": null,
+        "mesh_converged": null,
+        "layer_depths_estimated": false
+      },
+      "analytical_mv": 4.4799210561463765,
+      "plating_um": 20,
+      "drill_mil": 12,
+      "conductor_length_mm": 1.55
+    }
+  ],
+  "four_layer_board": {
+    "case_id": "case5_official_4layer_ai_board",
+    "version": "1.0.0",
+    "status": "PARTIAL",
+    "before": {
+      "max_drop_mv": 20.73,
+      "max_temp_rise_c": 10.52,
+      "pour_peak_j_a_mm2": null,
+      "pour_peak_dt_c": null,
+      "avg_loop_area_mm2": 7.1,
+      "split_crossings": 2.0,
+      "impedance_max_err_pct": 12.1,
+      "impedance_violations": 1.0,
+      "worst_next_db": -99.0,
+      "pdn_max_z_mohm": 0.0,
+      "dfm_violations": 54.0,
+      "clearance_violations": 0.0,
+      "silk_violations": 13.0,
+      "edge_violations": 0.0,
+      "total_findings": 62.0
+    },
+    "after": {
+      "max_drop_mv": 20.73,
+      "max_temp_rise_c": 10.52,
+      "pour_peak_j_a_mm2": null,
+      "pour_peak_dt_c": null,
+      "avg_loop_area_mm2": 7.1,
+      "split_crossings": 2.0,
+      "impedance_max_err_pct": 2.6,
+      "impedance_violations": 0.0,
+      "worst_next_db": -99.0,
+      "pdn_max_z_mohm": 0.0,
+      "dfm_violations": 41.0,
+      "clearance_violations": 0.0,
+      "silk_violations": 0.0,
+      "edge_violations": 0.0,
+      "total_findings": 48.0
+    },
+    "solver_diagnostics": {
+      "before": {
+        "ir_drop": {
+          "net_name": "5V",
+          "verified": true,
+          "model": "1D + 2D FVM",
+          "isothermal_c": null,
+          "ambient_c": 25.0,
+          "convection_w_m2k": 14.0,
+          "substrate_k_w_mk": 0.3,
+          "limits": {
+            "kcl_relative": 1e-06,
+            "electrical_energy_relative": 0.005,
+            "thermal_energy_relative": 0.01,
+            "mesh_drop_relative": 0.02,
+            "mesh_temperature_relative": 0.03,
+            "iteration_delta_c": 0.1
+          },
+          "levels": [
+            {
+              "step_mil": 60.98590056617995,
+              "cells": 5262,
+              "sheets": [
+                {
+                  "layer": 16,
+                  "cells": 5262,
+                  "area_mil2": 6508740.118768874
+                }
+              ],
+              "iterations": 5,
+              "iteration_delta_c": 0.024239791665635835,
+              "kcl_relative": 2.4619595251351712e-11,
+              "electrical_energy_relative": 8.84305564593385e-12,
+              "thermal_energy_relative": 6.739125286885452e-13,
+              "joule_w": 0.04069149561829104,
+              "applied_heat_w": 0.0,
+              "drop_mv": 20.723732507245657,
+              "temperature_rise_c": 10.523706259352394,
+              "thermal_boundary": "lumped_substrate",
+              "board_area_estimated": false,
+              "board_area_mm2": 4771.272770687478,
+              "heat_rejected_w": 0.04069149561831845
+            },
+            {
+              "step_mil": 30.492950283089975,
+              "cells": 14585,
+              "sheets": [
+                {
+                  "layer": 16,
+                  "cells": 14585,
+                  "area_mil2": 6508740.118768874
+                }
+              ],
+              "iterations": 5,
+              "iteration_delta_c": 0.024215585848436305,
+              "kcl_relative": 2.821316513745842e-11,
+              "electrical_energy_relative": 9.50028645362806e-12,
+              "thermal_energy_relative": 1.0902917301758001e-12,
+              "joule_w": 0.04074395645067516,
+              "applied_heat_w": 0.0,
+              "drop_mv": 20.732997519012002,
+              "temperature_rise_c": 10.517051798793506,
+              "thermal_boundary": "lumped_substrate",
+              "board_area_estimated": false,
+              "board_area_mm2": 4771.272770687478,
+              "heat_rejected_w": 0.040743956450719584,
+              "mesh_drop_relative": 0.0004468727572001764,
+              "mesh_temperature_relative": 0.0006327306060859623
+            }
+          ],
+          "step_mil": 30.492950283089975,
+          "cells": 14585,
+          "sheets": [
+            {
+              "layer": 16,
+              "cells": 14585,
+              "area_mil2": 6508740.118768874
+            }
+          ],
+          "iterations": 5,
+          "iteration_delta_c": 0.024215585848436305,
+          "kcl_relative": 2.821316513745842e-11,
+          "electrical_energy_relative": 9.50028645362806e-12,
+          "thermal_energy_relative": 1.0902917301758001e-12,
+          "joule_w": 0.04074395645067516,
+          "applied_heat_w": 0.0,
+          "drop_mv": 20.73299751901203,
+          "temperature_rise_c": 10.517051798793506,
+          "thermal_boundary": "lumped_substrate",
+          "board_area_estimated": false,
+          "board_area_mm2": 4771.272770687478,
+          "heat_rejected_w": 0.040743956450719584,
+          "mesh_drop_relative": 0.0004468727572001764,
+          "mesh_temperature_relative": 0.0006327306060859623,
+          "mesh_converged": true,
+          "layer_depths_estimated": true
+        }
+      },
+      "after": {
+        "ir_drop": {
+          "net_name": "5V",
+          "verified": true,
+          "model": "1D + 2D FVM",
+          "isothermal_c": null,
+          "ambient_c": 25.0,
+          "convection_w_m2k": 14.0,
+          "substrate_k_w_mk": 0.3,
+          "limits": {
+            "kcl_relative": 1e-06,
+            "electrical_energy_relative": 0.005,
+            "thermal_energy_relative": 0.01,
+            "mesh_drop_relative": 0.02,
+            "mesh_temperature_relative": 0.03,
+            "iteration_delta_c": 0.1
+          },
+          "levels": [
+            {
+              "step_mil": 60.98590056617995,
+              "cells": 5262,
+              "sheets": [
+                {
+                  "layer": 16,
+                  "cells": 5262,
+                  "area_mil2": 6508740.118768874
+                }
+              ],
+              "iterations": 5,
+              "iteration_delta_c": 0.024239791665635835,
+              "kcl_relative": 2.4619595251351712e-11,
+              "electrical_energy_relative": 8.84305564593385e-12,
+              "thermal_energy_relative": 6.739125286885452e-13,
+              "joule_w": 0.04069149561829104,
+              "applied_heat_w": 0.0,
+              "drop_mv": 20.723732507245657,
+              "temperature_rise_c": 10.523706259352394,
+              "thermal_boundary": "lumped_substrate",
+              "board_area_estimated": false,
+              "board_area_mm2": 4771.272770687478,
+              "heat_rejected_w": 0.04069149561831845
+            },
+            {
+              "step_mil": 30.492950283089975,
+              "cells": 14585,
+              "sheets": [
+                {
+                  "layer": 16,
+                  "cells": 14585,
+                  "area_mil2": 6508740.118768874
+                }
+              ],
+              "iterations": 5,
+              "iteration_delta_c": 0.024215585848436305,
+              "kcl_relative": 2.821316513745842e-11,
+              "electrical_energy_relative": 9.50028645362806e-12,
+              "thermal_energy_relative": 1.0902917301758001e-12,
+              "joule_w": 0.04074395645067516,
+              "applied_heat_w": 0.0,
+              "drop_mv": 20.732997519012002,
+              "temperature_rise_c": 10.517051798793506,
+              "thermal_boundary": "lumped_substrate",
+              "board_area_estimated": false,
+              "board_area_mm2": 4771.272770687478,
+              "heat_rejected_w": 0.040743956450719584,
+              "mesh_drop_relative": 0.0004468727572001764,
+              "mesh_temperature_relative": 0.0006327306060859623
+            }
+          ],
+          "step_mil": 30.492950283089975,
+          "cells": 14585,
+          "sheets": [
+            {
+              "layer": 16,
+              "cells": 14585,
+              "area_mil2": 6508740.118768874
+            }
+          ],
+          "iterations": 5,
+          "iteration_delta_c": 0.024215585848436305,
+          "kcl_relative": 2.821316513745842e-11,
+          "electrical_energy_relative": 9.50028645362806e-12,
+          "thermal_energy_relative": 1.0902917301758001e-12,
+          "joule_w": 0.04074395645067516,
+          "applied_heat_w": 0.0,
+          "drop_mv": 20.73299751901203,
+          "temperature_rise_c": 10.517051798793506,
+          "thermal_boundary": "lumped_substrate",
+          "board_area_estimated": false,
+          "board_area_mm2": 4771.272770687478,
+          "heat_rejected_w": 0.040743956450719584,
+          "mesh_drop_relative": 0.0004468727572001764,
+          "mesh_temperature_relative": 0.0006327306060859623,
+          "mesh_converged": true,
+          "layer_depths_estimated": true
+        }
+      }
+    }
+  }
+}

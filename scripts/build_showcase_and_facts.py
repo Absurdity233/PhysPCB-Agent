@@ -159,6 +159,52 @@ def _benchmark_topology(outcome: Dict[str, Any]) -> str:
     return f"{status} · {diff['anchors_checked']} 接点 · {len(diff['unverified_after'])} 项几何未验证"
 
 
+def _validation_rows(validation: Dict[str, Any]) -> List[Tuple[str, ...]]:
+    labels = {
+        "rectangular_sheet": ("矩形铜箔", "解析值与有限元"),
+        "necked_sheet": ("缩颈铜箔", "有限元"),
+        "four_layer_barrel": ("四层贯通孔", "孔壁电阻解析值"),
+    }
+    rows = []
+    for case in validation["cases"]:
+        actual = case["actual_mv"]
+        error = case["relative_error_pct"]
+        rows.append((
+            *labels[case["name"]],
+            f"{actual:.5f}" if actual is not None else "未验证",
+            f"{case['reference_mv']:.5f}",
+            f"{error:.3f}%" if error is not None else "未验证",
+            f"{case['tolerance_pct']:g}%",
+            "通过" if case["ok"] else "未通过",
+        ))
+    return rows
+
+
+def _validation_scope(validation: Dict[str, Any]) -> str:
+    return (
+        f"合成算例均采用 {validation['current_a']:g} A 和 {validation['isothermal_c']:g} °C 等温铜。"
+        f"铜箔参考值由 scikit-fem {validation['solver_version']} 在独立三角网格上计算。"
+        "验证范围限于直流压降，实板温升还需要独立测量。"
+    )
+
+
+def _four_layer_evidence(validation: Dict[str, Any]) -> str:
+    trace = validation["four_layer_board"]
+    d = trace["solver_diagnostics"]["after"]["ir_drop"]
+    if not d.get("verified") or not d.get("mesh_converged"):
+        return "四层板电热求解未验证。"
+    mesh = " → ".join(f"{level['cells']:,}" for level in d["levels"])
+    return (
+        f"四层板 {d['net_name']} 电源网采用 {mesh} 个铜面单元，细网格电热迭代 {d['iterations']} 次。"
+        f"压降 {d['drop_mv']:.3f} mV，峰值温升 {d['temperature_rise_c']:.3f} °C，"
+        f"加密后分别变化 {d['mesh_drop_relative']:.3%} 和 {d['mesh_temperature_relative']:.3%}。"
+        f"节点电流、电功率和热平衡相对误差依次为 {d['kcl_relative']:.2e}、"
+        f"{d['electrical_energy_relative']:.2e} 和 {d['thermal_energy_relative']:.2e}。"
+        + ("部分铜层间距按板厚估计。" if d.get("layer_depths_estimated") else "")
+        + f"剩余 {trace['after']['dfm_violations']:.0f} 项 DFM 违规，板级结论为 {trace['status']}。"
+    )
+
+
 def _benchmark_delivery(outcome: Dict[str, Any]) -> tuple[str, str, str]:
     repair = "通过" if outcome["repair_contract_passed"] else "失败"
     drc = {"not_requested": "未请求", "passed": "通过", "failed": "失败", "unverified": "未验证"}
@@ -184,6 +230,7 @@ def write_facts_md(
     stats: Dict[str, int],
     community: List[Dict[str, Any]],
     llm_traces: List[Dict[str, Any]],
+    validation: Dict[str, Any],
 ) -> Path:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     lines: List[str] = [
@@ -217,6 +264,21 @@ def write_facts_md(
         lines.append(
             f"| `{c['check_id']}` | `{c['category']}` | {c['name']} | {c['measured']} | {c['expected']} | {mark} {c['residual']} |"
         )
+
+    lines.extend([
+        "",
+        "### 直流压降交叉验证",
+        "",
+        _validation_scope(validation),
+        "",
+        "| 算例 | 参考来源 | PhysPCB (mV) | 参考值 (mV) | 相对误差 | 误差上限 | 结论 |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+        *("| " + " | ".join(row) + " |" for row in _validation_rows(validation)),
+        "",
+        "运行 `python scripts/validate_multiphysics.py` 可重新计算[数值与收敛记录](multiphysics-validation.json)。",
+        "",
+        _four_layer_evidence(validation),
+    ])
 
     lines.extend(
         [
@@ -311,6 +373,7 @@ def write_showcase_index_html(
     field2d_meta: Dict[str, Any],
     community: List[Dict[str, Any]],
     llm_traces: List[Dict[str, Any]],
+    validation: Dict[str, Any],
 ) -> Path:
     def _b64(p: Path) -> str:
         return base64.b64encode(p.read_bytes()).decode("ascii") if p.exists() else ""
@@ -333,6 +396,10 @@ def write_showcase_index_html(
         f"<td>{html.escape(c['name'])}</td><td>{html.escape(c['measured'])}</td>"
         f"<td class='ok'>{'✅ PASS' if c['passed'] else '❌ FAIL'} ({html.escape(c['residual'])})</td></tr>"
         for c in selftest["checks"]
+    )
+    validation_rows = "".join(
+        "<tr>" + "".join(f"<td>{html.escape(value)}</td>" for value in row) + "</tr>"
+        for row in _validation_rows(validation)
     )
     bench_rows = "".join(
         f"<tr><td><code>{html.escape(o['case_id'])}</code></td><td class='ok'>{'✅ PASS' if o['passed'] else '❌ FAIL'}</td>"
@@ -624,6 +691,14 @@ def write_showcase_index_html(
     <tbody>{st_rows}</tbody>
   </table>
 
+  <h3 id="dc-validation">直流压降交叉验证</h3>
+  <p>{html.escape(_validation_scope(validation))} <a href="multiphysics-validation.json">数值与收敛记录</a></p>
+  <table>
+    <thead><tr><th>算例</th><th>参考来源</th><th>PhysPCB (mV)</th><th>参考值 (mV)</th><th>相对误差</th><th>误差上限</th><th>结论</th></tr></thead>
+    <tbody>{validation_rows}</tbody>
+  </table>
+  <p>{html.escape(_four_layer_evidence(validation))}</p>
+
   <h2 id="bench">五、 <code>PhysPCB-Bench</code> {bench['total_cases']} 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <p>修复达标按案例约定判定。案例可以要求验证拒绝放行，例如覆铜超限或锁区约束无解。</p>
   <table>
@@ -641,6 +716,7 @@ def write_showcase_index_html(
   <pre><button class="copy-btn" onclick="copyCmd(this)">复制命令</button><code id="quickCmd">git clone https://github.com/Absurdity233/PhysPCB-Agent.git
 cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
 physpcb selftest                              # 20/20 解析解 + 2D 场解 + 3D 回流 + 9 类变异自证
+python scripts/validate_multiphysics.py        # 直流压降解析值与独立有限元交叉验证
 physpcb install-skill --target claude         # 一键挂载为 Claude/Codex/Antigravity/Cursor 下游技能
 physpcb ui --port 8765                        # 打开本地中文工作台（支持下载完整交付 ZIP / 唤起 EDA）
 pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
@@ -781,18 +857,33 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
 
 
 def main() -> None:
+    if __package__:
+        from .validate_multiphysics import run_validation
+    else:
+        from validate_multiphysics import run_validation
+
+    validation = run_validation()
+    validation_path = ROOT / "docs" / "multiphysics-validation.json"
     copied = _copy_real_cli_renders()
     pour_before, pour_after, jb, ja, pour_status = _export_pour_fdm_svgs()
     pdn_svg_path, pdn_meta = _export_pdn_bode_svg()
     field2d_svg_path, field2d_meta = _export_field_2d_svg()
     selftest = run_full_selftest(ROOT / "tests" / "fixtures" / "official_example")
     bench = evaluate_provider_on_bench(CASES_DIR, ROOT / "tmp_out" / "facts_bench", provider_key=None, verify_cli=False)
+    trace_path = Path(bench["trace_dir"]) / "case5_official_4layer_ai_board" / "trace.json"
+    trace = json.loads(trace_path.read_text(encoding="utf-8"))
+    validation["four_layer_board"] = {
+        key: trace[key] for key in ("case_id", "version", "status", "before", "after", "solver_diagnostics")
+    }
+    validation_path.write_text(
+        json.dumps(validation, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
+    )
     stats = _count_source_stats()
     community = _load_community_trials()
     llm_traces = _load_llm_traces()
-    facts_path = write_facts_md(selftest, bench, stats, community, llm_traces)
+    facts_path = write_facts_md(selftest, bench, stats, community, llm_traces, validation)
     showcase_path = write_showcase_index_html(
-        selftest, bench, stats, pour_before, pour_after, jb, ja, pour_status, pdn_svg_path, pdn_meta, field2d_svg_path, field2d_meta, community, llm_traces
+        selftest, bench, stats, pour_before, pour_after, jb, ja, pour_status, pdn_svg_path, pdn_meta, field2d_svg_path, field2d_meta, community, llm_traces, validation
     )
     print(
         json.dumps(
@@ -806,6 +897,8 @@ def main() -> None:
                 "field2d_svg": str(field2d_svg_path),
                 "field2d_meta": field2d_meta,
                 "selftest_ok": selftest["ok"],
+                "validation_ok": validation["ok"],
+                "validation_json": str(validation_path),
                 "selftest_score": f"{selftest['passed']}/{selftest['total']}",
                 "bench_score": f"{bench['passed_cases']}/{bench['total_cases']}",
                 "facts_md": str(facts_path),
@@ -815,7 +908,7 @@ def main() -> None:
             indent=2,
         )
     )
-    if not (selftest["ok"] and bench["total_cases"] and bench["passed_cases"] == bench["total_cases"]):
+    if not (validation["ok"] and selftest["ok"] and bench["total_cases"] and bench["passed_cases"] == bench["total_cases"]):
         sys.exit(1)
 
 

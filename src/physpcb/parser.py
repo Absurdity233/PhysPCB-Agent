@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from physpcb.native_paths import decode_poured, path_points, ring_area
 from physpcb.models import (
     LAYER_BOARD_OUTLINE,
     LAYER_BOTTOM,
@@ -101,46 +102,15 @@ def _extract_rect_or_poly_points(path_obj: Any) -> List[List[Tuple[float, float]
 
 
 def _extract_closed_copper_rings(path: Any) -> List[List[Tuple[float, float]]]:
-    """Decode only positively identified straight-edge copper contours.
-
-    Other analyses use the legacy projection. Its handling of native curved
-    commands can invent closed polygons and is unsuitable for connectivity.
-    """
+    """Decode closed LINE / ARC paths in mil. Invalid cutouts invalidate the set."""
     if not isinstance(path, list) or not path:
         return []
     sequences = path if isinstance(path[0], list) else [path]
-    result: List[List[Tuple[float, float]]] = []
-    for seq in sequences:
-        if not isinstance(seq, list) or not seq:
-            return []
-        if seq[0] == "R":
-            if len(seq) not in (5, 7) or any(
-                not isinstance(value, (int, float)) or not math.isfinite(value) for value in seq[1:]
-            ):
-                return []
-            if len(seq) == 7 and seq[5:] != [0, 0]:
-                return []
-            decoded = _extract_rect_or_poly_points(seq)
-            if not decoded:
-                return []
-            result.extend(decoded)
-            continue
-        points: List[Tuple[float, float]] = []
-        idx = 0
-        while idx < len(seq):
-            if seq[idx] == "L" and points:
-                idx += 1
-            pair = seq[idx:idx + 2]
-            if len(pair) != 2 or any(
-                not isinstance(value, (int, float)) or not math.isfinite(value) for value in pair
-            ):
-                return []
-            points.append((float(pair[0]), float(pair[1])))
-            idx += 2
-        if len(points) < 4 or points[0] != points[-1]:
-            return []
-        result.append(points)
-    return result
+    try:
+        rings = tuple(path_points(seq) for seq in sequences)
+        return [list(ring) for ring in rings] if not ring_area(rings).is_empty else []
+    except (ValueError, IndexError, TypeError, ArithmeticError):
+        return []
 
 
 def _parse_power_w(raw: Any) -> Optional[float]:
@@ -152,6 +122,56 @@ def _parse_power_w(raw: Any) -> Optional[float]:
         return None
     val = float(m.group(1))
     return val / 1000.0 if m.group(2) == "mw" else val
+
+
+def _check_poured_snapshots(
+    project: PcbProjectModel, snapshots: Dict[str, int], records: Dict[Tuple[str, str], V3Record],
+) -> None:
+    """Keep stale native copper for inspection but exclude it from connectivity.
+
+    The derived pour is valid for its source revision. An intersecting later
+    foreign conductor or a changed boundary requires an editor rebuild. Drop
+    older sibling pours of the same net too, since the cached island-pruning
+    decision may depend on plated paths to the stale layer.
+    """
+    from physpcb.copper import pad_shape, region_shape, track_shape, via_shape
+
+    latest = min(snapshots.values())
+    edited = []
+    for tr in project.tracks.values():
+        if tr.ticket > latest:
+            edited.append((tr.ticket, tr.layer_id, tr.net_name, track_shape(tr)))
+    for via in project.vias.values():
+        if via.ticket > latest:
+            edited.append((via.ticket, LAYER_MULTI, via.net_name, via_shape(via)))
+    for pad in project.all_pads():
+        key = ("COMPONENT", pad.component_id) if pad.component_id else ("PAD", pad.pad_id)
+        ticket = records[key].ticket
+        if ticket > latest:
+            edited.append((ticket, pad.layer_id, pad.net_name, pad_shape(pad)))
+    for kind, group in (("FILL", project.fill_regions), ("POUR", project.pours)):
+        for uid, region in group.items():
+            ticket = records[kind, uid].ticket
+            if ticket > latest:
+                edited.append((ticket, region.layer_id, region.net_name, region_shape(region)))
+    stale = {}
+    for uid, ticket in snapshots.items():
+        pour = project.pours[uid]
+        invalidated = records["POUR", uid].ticket
+        shape = None
+        for changed, layer, net, other in edited:
+            if changed <= ticket or net == pour.net_name or layer not in (LAYER_MULTI, pour.layer_id):
+                continue
+            if shape is None:
+                shape = region_shape(pour)
+            if shape.intersects(other):
+                invalidated = max(invalidated, changed)
+        if invalidated > ticket:
+            stale[pour.net_name] = max(stale.get(pour.net_name, 0), invalidated)
+    for uid, ticket in snapshots.items():
+        pour = project.pours[uid]
+        if ticket < stale.get(pour.net_name, 0):
+            pour.connectivity_polygons = []
 
 
 def _parse_voltage_v(raw: Any) -> Optional[float]:
@@ -606,24 +626,19 @@ def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
 
     # 5. Standalone PADs, LINE tracks, VIAs, POUR/POURED, BOARD_OUTLINE, STRING silkscreen
     poured_by_pour_id: Dict[str, List[List[Tuple[float, float]]]] = {}
-    verified_poured_by_pour_id: Dict[str, List[List[Tuple[float, float]]]] = {}
+    native_pours = {}
     for (rtype, rid), rec in folded_pcb.items():
         if rtype == "POURED" and rec.inner:
             try:
                 pid = str(json.loads(rid)[1])
             except Exception:
                 pid = rid
-            polys: List[List[Tuple[float, float]]] = []
-            closed_rings: List[List[Tuple[float, float]]] = []
-            has_unsupported_fill = False
-            for fill in rec.inner.get("pourFill") or []:
-                polys.extend(_extract_rect_or_poly_points(fill.get("path")))
-                if fill.get("fill") is True:
-                    rings = _extract_closed_copper_rings(fill.get("path"))
-                    has_unsupported_fill = has_unsupported_fill or not rings
-                    closed_rings.extend(rings)
-            poured_by_pour_id[pid] = polys
-            verified_poured_by_pour_id[pid] = [] if has_unsupported_fill else closed_rings
+            if ("POUR", pid) not in folded_pcb:
+                continue
+            fills = rec.inner.get("pourFill") or []
+            poured_by_pour_id[pid] = decode_poured(fills)
+            if poured_by_pour_id[pid] and fills[0].get("id"):
+                native_pours[pid] = rec.ticket
 
     for (rtype, rid), rec in folded_pcb.items():
         data = rec.inner or {}
@@ -691,27 +706,26 @@ def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
                 net_name=str(data.get("netName") or ""),
                 layer_id=int(data.get("layerId") or LAYER_TOP),
                 name=str(data.get("name") or rid),
-                outline_polygons=_extract_rect_or_poly_points(data.get("path")),
+                outline_polygons=_extract_closed_copper_rings(data.get("path")),
                 filled_polygons=poured_by_pour_id.get(rid, []),
-                connectivity_polygons=verified_poured_by_pour_id.get(rid, []),
+                connectivity_polygons=poured_by_pour_id.get(rid, []),
             )
         elif rtype == "FILL":
             lid = int(data.get("layerId") or 0)
             if lid in COPPER_LAYERS:
-                polys = _extract_rect_or_poly_points(data.get("path"))
-                if polys:
-                    project.fill_regions[rid] = FillRegionModel(
-                        fill_id=rid,
-                        net_name=str(data.get("netName") or ""),
-                        layer_id=lid,
-                        polygons=polys,
-                        connectivity_polygons=_extract_closed_copper_rings(data.get("path")),
-                    )
+                polys = _extract_closed_copper_rings(data.get("path"))
+                project.fill_regions[rid] = FillRegionModel(
+                    fill_id=rid,
+                    net_name=str(data.get("netName") or ""),
+                    layer_id=lid,
+                    polygons=polys,
+                    connectivity_polygons=polys,
+                )
         elif rtype == "BOARD" or (
             rtype == "POLY"
             and (int(data.get("layerId") or 0) == LAYER_BOARD_OUTLINE or data.get("polyType") == "BOARD_OUTLINE")
         ):
-            polys = _extract_rect_or_poly_points(data.get("path"))
+            polys = _extract_closed_copper_rings(data.get("path")) or _extract_rect_or_poly_points(data.get("path"))
             if polys and not project.board_outline:
                 project.board_outline = polys[0]
         elif rtype == "STRING":
@@ -733,6 +747,9 @@ def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
                     locked=bool(data.get("locked", False)),
                     raw=copy.deepcopy(data),
                 )
+
+    if native_pours:
+        _check_poured_snapshots(project, native_pours, folded_pcb)
 
     # Deduplicate nets discovered from tracks/pads/vias
     net_set = set(project.nets)

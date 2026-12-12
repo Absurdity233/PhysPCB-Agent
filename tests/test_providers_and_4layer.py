@@ -55,8 +55,8 @@ def test_real_official_5mb_4layer_ai_board_healing_and_plane_ir_drop(tmp_path: P
         stackup_code="JLC04161H-7628",
         validate_v3_format=False,
     )
-    # F1 is the 5V source. The curved inner-plane copper cache cannot yet
-    # prove that every specified load is connected in the saved geometry.
+    # The curved 5V plane is decoded. Both U4.1 and U4.3 lie on it, so
+    # this designator-only request still needs a confirmed load pin.
     assert not res.before.ir_drop.connectivity_verified
     assert not res.after.ir_drop.connectivity_verified
     assert res.status == "PARTIAL"

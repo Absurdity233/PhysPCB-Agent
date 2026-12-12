@@ -105,6 +105,7 @@ class FullAnalysisSnapshot:
     crosstalk: Optional[CrosstalkSiReport] = None
     pdn: Optional[PdnImpedanceReport] = None
     all_findings: List[PhysicsFinding] = field(default_factory=list)
+    pour_diagnostics: Dict[str, Any] = field(default_factory=dict)
 
     def summary_metrics(self) -> Dict[str, Optional[float]]:
         max_imp_err = max((abs(i.error_pct) for i in self.impedance.items), default=0.0)
@@ -334,6 +335,33 @@ def analyze_project(
                 max_temp_rise_c=power_spec.max_temp_rise_c,
             )
 
+    pour_diagnostics = {}
+    if target_pour_net and p_fdm and p_fdm.verified:
+        if target_pour_net == power_spec.net_name and pour_source_xy is None and pour_loads is None:
+            pour_diagnostics = ir.diagnostics
+        else:
+            secondary = PowerSpec(net_name=target_pour_net, source_xy=pour_source_xy,
+                                  source_layer_id=p_fdm.layer_id, copper_oz=copper_oz,
+                                  loads=[{"layer_id": p_fdm.layer_id, **load} for load in pour_loads or []])
+            pour_diagnostics = solve_ir_drop(project, secondary, copper=copper).diagnostics
+        if not pour_diagnostics.get("verified"):
+            p_fdm = unverified_pour_fdm(target_pour_net, pour_diagnostics.get("reason", "覆铜网格未收敛"),
+                                       layer_id=p_fdm.layer_id, copper_oz=copper_oz, endpoints=p_fdm.endpoints)
+        else:
+            # Keep a single finding for the same limit when both solvers flag it.
+            for field, limit, suffix, unit in (
+                ("drop_mv", power_spec.max_drop_mv, "VOLTAGE_DROP", "mV"),
+                ("temperature_rise_c", power_spec.max_temp_rise_c, "TEMPERATURE_RISE", "°C"),
+            ):
+                measured = pour_diagnostics[field]
+                if measured > limit and not any(f.code == f"POUR_FDM_{suffix}" for f in p_fdm.findings):
+                    p_fdm.findings.append(PhysicsFinding(
+                        finding_id=f"FVM_{target_pour_net}_{suffix}", engine="IR_DROP",
+                        code=f"POUR_FVM_{suffix}", severity="HIGH", net_name=target_pour_net,
+                        title=f"覆铜 {target_pour_net} FVM {'压降' if unit == 'mV' else '温升'}超限",
+                        measured_value=measured, limit_value=limit, unit=unit,
+                        evidence=f"FVM {measured:.4g} {unit} > {limit:g} {unit}",
+                    ))
     sch_info = infer_power_loads_from_project(project, nominal_voltage_v=power_spec.nominal_voltage_v) if include_schematic else None
     xtalk = analyze_crosstalk_si(project, stackup_code=stackup_code) if include_crosstalk else None
     pdn = (
@@ -366,6 +394,7 @@ def analyze_project(
         crosstalk=xtalk,
         pdn=pdn,
         all_findings=all_f,
+        pour_diagnostics=pour_diagnostics,
     )
 
 
@@ -1140,10 +1169,13 @@ def run_healing_loop(
     ]
     pour = getattr(current_snap, "pour_fdm", None)
     pour_ok = pour is None or (pour.verified and not pour.findings)
+    primary = current_snap.ir_drop
+    solved = getattr(primary, "diagnostics", {})
     physical_status = "HEALED" if (
-        current_snap.ir_drop.connectivity_verified
-        and current_snap.ir_drop.max_drop_mv <= power_spec.max_drop_mv
-        and current_snap.ir_drop.max_temp_rise_c <= power_spec.max_temp_rise_c
+        primary.connectivity_verified
+        and solved.get("verified", True)
+        and solved.get("drop_mv", primary.max_drop_mv) <= power_spec.max_drop_mv
+        and solved.get("temperature_rise_c", primary.max_temp_rise_c) <= power_spec.max_temp_rise_c
         and current_snap.dfm.total_violations == 0
         and len(actionable_imp_viols) == 0
         and pour_ok

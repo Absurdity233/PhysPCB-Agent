@@ -14,7 +14,14 @@ from typing import Dict, List, Optional
 from physpcb.agent.evaluator import run_benchmark_matrix
 from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
 from physpcb.agent.runtime import analyze_project, run_healing_loop
-from physpcb.certificate import ENGINEERING_PROFILES, summarize_cli_verification, verify_signoff_certificate, write_signoff_certificate
+from physpcb.certificate import (
+    ENGINEERING_PROFILES,
+    run_solver_diagnostics,
+    solver_diagnostics,
+    summarize_cli_verification,
+    verify_signoff_certificate,
+    write_signoff_certificate,
+)
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.mcp_server import serve_stdio
 from physpcb.models import ConstraintLock, PowerSpec
@@ -208,6 +215,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             json.dumps(
                 {
                     "metrics": snap.summary_metrics(),
+                    "solver_diagnostics": solver_diagnostics(snap),
                     "pcb_uuid": proj.pcb_doc_uuid,
                     "power_connectivity_verified": snap.ir_drop.connectivity_verified,
                     "power_endpoints": [asdict(endpoint) for endpoint in snap.ir_drop.endpoints],
@@ -260,6 +268,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "elapsed_s": res.elapsed_s,
                     "before": res.before.summary_metrics(),
                     "after": res.after.summary_metrics(),
+                    "solver_diagnostics": run_solver_diagnostics(res),
                     "topology": res.topology,
                     "power_connectivity_verified": res.after.ir_drop.connectivity_verified,
                     "power_endpoints": [asdict(endpoint) for endpoint in res.after.ir_drop.endpoints],

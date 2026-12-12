@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 from physpcb import __version__
 from physpcb.agent.providers import BUILTIN_PROVIDERS, UnifiedLLMClient
 from physpcb.agent.runtime import HealingRunResult, run_healing_loop
-from physpcb.certificate import summarize_delivery_verification
+from physpcb.certificate import run_solver_diagnostics, summarize_delivery_verification
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.report import generate_html_report
 
@@ -65,7 +65,20 @@ def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str
         if not any(s.status == "ROLLED_BACK" for s in res.timeline):
             reasons.append("Expected at least 1 O(1) rollback step")
 
-    if contract.get("expect_unverified_power"):
+    if contract.get("expect_verified_multiphysics"):
+        for stage, snapshot in (("before", res.before), ("after", res.after)):
+            d = snapshot.ir_drop.diagnostics
+            if not (snapshot.ir_drop.connectivity_verified and d.get("verified")
+                    and d.get("mesh_converged") and d.get("cells", 0) > 0
+                    and all(d.get(key, float("inf")) <= d["limits"][key]
+                            for key in ("kcl_relative", "electrical_energy_relative", "thermal_energy_relative"))):
+                reasons.append(f"{stage} rail requires a converged, conservative multilayer solve")
+        if physical_status != "PARTIAL" or not res.after.dfm.total_violations:
+            reasons.append("Expected PARTIAL for remaining DFM violations on the four-layer board")
+        if (res.after.ir_drop.max_drop_mv > res.effective_limits["max_drop_mv"]
+                or res.after.ir_drop.max_temp_rise_c > res.effective_limits["max_temp_rise_c"]):
+            reasons.append("Multilayer rail exceeds configured limits")
+    elif contract.get("expect_unverified_power"):
         if res.after.ir_drop.connectivity_verified or physical_status != "PARTIAL":
             reasons.append("Expected PARTIAL because the available copper geometry cannot verify the power path")
     elif contract.get("expect_residual_pour_findings"):
@@ -265,6 +278,7 @@ def evaluate_provider_on_bench(
         # Save sanitized trace JSON (never contains API keys)
         trace_payload = {
             "case_id": cid,
+            "solver_diagnostics": run_solver_diagnostics(res),
             "version": __version__,
             "decision_source": res.decision_source,
             "status": res.status,

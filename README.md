@@ -1,4 +1,4 @@
-<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v0.9.0</code></h1>
+<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v1.0.0</code></h1>
 
 <p align="center"><strong>AI 时代 PCB 物理场微创手术台：面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的多物理场原地自愈与官方 DRC 复验 Agent</strong></p>
 
@@ -78,7 +78,23 @@ flowchart LR
 
 ---
 
-## v0.9.0 铜几何与拓扑保护
+## v1.0.0 可信多物理场求解
+
+含覆铜、静态铜区或指定热源的电源网络自动进入电热耦合求解。走线按一维支路建模，覆铜按层划分二维有限体积。与覆铜重叠的同层直线段并入铜面，避免同一块铜重复导电。孔壁按相邻铜层中心距逐段加入同一矩阵。孔环和焊盘按实际相交面积分配电流，铜颈、挖空边界和小焊盘局部加密。原生覆铜支持带符号圆弧、热焊盘连接和多重挖空。
+
+| 检查 | 默认验收条件 |
+| --- | --- |
+| 网格 | 至少两级不同数量的网格，步长逐次减半。最大压降变化 ≤ 2%，峰值温升变化 ≤ 3%，默认最多 3 级、每级合计 60,000 个铜面单元 |
+| 电热反馈 | 按温度更新铜电阻，再由焦耳热和负载耗散更新温度。最大温度变化 < 0.1 °C，最多 40 次 |
+| 守恒 | 最大节点电流残差与总供电电流之比 ≤ 10⁻⁶，输入电功与焦耳热相对偏差 ≤ 0.5%，热平衡相对偏差 ≤ 1% |
+
+端点缺铜、铜岛断开、超出预算或守恒失败时，结果标为未验证并阻止放行。CLI、MCP、工作台、评测 Trace 和证书使用 `solver_diagnostics`，HTML 的「电热求解与守恒检查」分列原板和交付板。纯走线网络默认保留 IPC 经验温升和电气守恒检查。Python 接口 `physpcb.physics.multiphysics.solve_multiphysics(project, spec)` 可为纯走线显式启用耦合模型。
+
+**模型范围**　默认环境 25 °C，铜热导率 385 W/(m·K)，基材按 0.30 W/(m·K) 接入集总板温节点，双面各按 14 W/(m²·K) 对流。缺少有效板框时固定供电端温度。稳态温升是给定边界下的估计，未包含完整三维封装、机箱气流或实测校准。独立 2.5D FDM 继续用于覆铜电流拥挤和瞬态分析。
+
+**复现验证**　安装 `pip install -e ".[dev]"` 后运行 `python scripts/validate_multiphysics.py`。在 20 °C、3 A 等温条件下，用独立 scikit-fem 三角网格复算矩形和缩颈铜片，用方阻公式和环形截面积分别校核矩形铜片与四层孔壁。详见[逐级网格和误差数据](docs/multiphysics-validation.json)及[事实账本](docs/FACTS.md)。该对照覆盖直流压降，未验证实板绝对温度。
+
+## 铜几何与拓扑保护
 
 每轮修复前后，系统按层建立实际铜箔接触图。走线、焊盘、孔环、静态铜区和已铺铜区共用同一套几何。A* 经过原有分支接点，在两个采样点之间检查整段路径。事务会拦截原有连接丢失、新增异网接触和新增的未验证铜几何。请求官方保存复验时，系统还会用保存后的文件重新建图，比对修复候选与原板。
 
@@ -88,11 +104,11 @@ HTML 报告的「原板与交付板的拓扑差异」展示接点数、连通分
 
 运行 `pytest -q tests/test_topology_protection.py tests/test_copper_dfm_return.py tests/test_multilayer_conduction.py tests/test_tx_model_parity.py` 可复现拓扑、物理层与事务一致性回归。
 
-## 核心技术体系（v0.9）
+## 核心技术体系（v1.0）
 
 1. **官方 V3 Append-Only 增量内存折叠事务引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠，支持静态铜填充区 `FILL` 解析避障、全钻孔 `Hole vs Hole` 与铺铜 SMD 焊盘呼吸走廊防封堵门禁；支持原地增量折叠与 $O(1)$ 内存+磁盘同步回滚，机械锁位移严格 `= 0.0000 mm`。
 2. **九大纯 Python 确定性物理、电磁、热与微创工艺内核（零商业软件依赖）**：
-   - `ir_drop.py`：2D 节点导纳矩阵（$G\cdot V=I$）直流压降、多层内电层 2D 扩散电阻桥接、IPC-2152 温升；
+   - `ir_drop.py`、`multiphysics.py` 和 `fvm_mesh.py` 共同求解走线、分段孔壁和多层铜面的电流分布与稳态温升。
    - `pour_fdm.py` 提供 2.5D Hybrid Nodal-FDM 覆铜跨桥及 Crank-Nicolson 2D 瞬态热求解。只有确认端点联通后才报告数值，任一覆铜电热指标超限都会阻止放行。
    - `field_2d_em.py` + `impedance.py`：第一性原理 2D 截面变介电常数拉普拉斯静电场 FVM 求解器（交叉验证微带 `+0.59%`、带状线 `+1.80%`、CPWG `-1.60%`、奇偶模差分 `+1.95%`）+ 16 套嘉立创标准叠层 + 椭圆积分 CPWG + `±0.02mm` 蚀刻公差灵敏度；
    - `pdn_peec.py` + `crosstalk_si.py`：FastHenry2 风格 PEEC 频域 PDN 反谐振扫频与双曲线优化对比（官方 4 层板峰值压低 `-27.95 dB`）+ openEMS/Wadell 奇偶模平行串扰与趋肤损耗；
@@ -168,7 +184,7 @@ CI 使用 `physpcb eval --baseline-only --strict --matrix-out tmp_out/ci_matrix.
 | `cases/case2_highspeed_impedance_astar` | 正常 | **嘉立创叠层 USB 90Ω 差分阻抗自洽调宽** + **45° A* 绕障重布线** | `SPI_CLK` 绕避 `GND` 过孔碰撞清零、USB 差分阻抗收敛进 `±10%` 且间距 ≥ 5 mil |
 | `cases/case3_narrow_corridor_rollback` | 异常 A | **窄走廊碰撞 DRC → $O(1)$ 回滚 → Tier 2 异层并联分流自愈** | 必现 `ROLLED_BACK` 与 `add_parallel_layer_shunt COMMITTED`、压降降幅 ≥ 80% |
 | `cases/case4_infeasible_lock` | 异常 B | **物理极限无解硬锁拒止**（20A 走 10mil 1oz 锁死加宽换层） | 返回 `REJECTED_INFEASIBLE`、原工程 SHA-256 0 字节改动、输出 3 套折中方案 |
-| `cases/case5_official_4layer_ai_board` | 官方真实 4 层板 | **嘉立创官方 5MB / 295 器件 4 层 AI 实板**（CH32V203 + 2×HT16K33A + Type-C） | 修正 USB 差分阻抗与丝印压焊盘，5V 内层弧形覆铜连通性保留为未验证，最终返回 `PARTIAL` |
+| `cases/case5_official_4layer_ai_board` | 官方真实 4 层板 | **嘉立创官方 5MB / 295 器件 4 层 AI 实板**（CH32V203 + 2×HT16K33A + Type-C） | 5V 由 F1.2 向 U2.28、U3.28、U4.1 分别供电 1、1、0.5 A。修复前后均需通过弧形覆铜网格收敛和守恒验证。部分层距由插值估计，剩余 DFM 违规使板级结论为 `PARTIAL` |
 
 ## 社区 3 块开源工程的历史试修记录（[`community/README.md`](community/README.md)）
 
