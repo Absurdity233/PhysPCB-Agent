@@ -1,0 +1,574 @@
+{
+  "vendor": "Google Gemini",
+  "model": "gemini-3.8-flash",
+  "passed_cases": 5,
+  "total_cases": 5,
+  "total_llm_steps": 19,
+  "total_fallback_steps": 4,
+  "cases": {
+    "case1_power_pour_neck": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "428e086d874b4c88c2cbf3bae322744eb25b50d514d83ceabc36573f5639862e",
+      "sha256_after": "79777f616a2e66529bb7b939563801d3c0286a6e0a77445093518f10d38a943e",
+      "before": {
+        "max_drop_mv": 296.8,
+        "max_temp_rise_c": 227.27,
+        "pour_peak_j_a_mm2": 200.53,
+        "pour_peak_dt_c": 776.89,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 10.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 10.0,
+        "edge_violations": 0.0,
+        "total_findings": 13.0
+      },
+      "after": {
+        "max_drop_mv": 53.3,
+        "max_temp_rise_c": 24.01,
+        "pour_peak_j_a_mm2": 75.32,
+        "pour_peak_dt_c": 697.62,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 1.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "bridge_pour_neck",
+          "status": "COMMITTED",
+          "records_appended": 44,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "覆铜层 PWR_PLANE(L2) 在位置 [636.0, 814.0] 存在严重 2D 电流缩颈拥挤，局部电流密度达到 200.5 A/mm²，局部理论温升达 776.9°C，为当前最严重的热瓶颈。",
+          "alternatives_considered": [
+            "直接加宽 VBUS_PWR 走线 c101000000000001",
+            "对 PWR_PLANE 缩颈热点使用对层铜箔跨接搭桥 (bridge_pour_neck)"
+          ],
+          "reason": "优先消除局部极端温升与超高电流密度缩颈，跨层架桥可有效分流覆铜缝隙电流并防止板料过热烧毁。 -> Bridged PWR_PLANE(L2) pour neck across (636.0, 814.0) with 2x L1 parallel strap(s) (max 49.0mil) + 24 stitching vias",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 296.8
+        },
+        {
+          "round": 2,
+          "operator": "widen_trace_in_corridor",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "优先采用低扰动的 Tier 1 走线加宽算子处理过载走线，达到 IPC-2152 推荐线宽以根除 IR-Drop 与温升超标问题。 -> 算子受限未执行: Corridor too narrow to widen tracks ['c101000000000001'] safely on single layer",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 296.8
+        },
+        {
+          "round": 3,
+          "operator": "add_parallel_layer_shunt",
+          "status": "COMMITTED",
+          "records_appended": 9,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "电源网 VBUS_PWR 走线 c101000000000001 承载 3.5A 电流导致严重压降 (296.8mV) 与温升 (+227.3°C)，且单层加宽因通道狭窄已回滚失败。",
+          "alternatives_considered": [
+            "执行 push_shove_corridor 推挤周围走线",
+            "采用 Tier 2 算子 add_parallel_layer_shunt 在临近层建立并联分流层与过孔阵列"
+          ],
+          "reason": "由于单层加宽因通道空间受限已回滚失败，采用多层并联分流算子可在不破坏同层间距的前提下彻底分流高电流并抑制 IR-Drop 与温升。 -> Created 1 opposite-layer parallel shunt(s) with stitching vias",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 55.06
+        },
+        {
+          "round": 4,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "过孔 95818bc1 (150, 860) 电流过载达到 1.59A，温升 51.9°C 超标，需要增加过孔阵列进行分流减压降与温升。",
+          "alternatives_considered": [
+            "在 [150.0, 860.0] 处为 VBUS_PWR 添加过孔阵列分流",
+            "执行 fix_silkscreen_and_dfm 清除丝印与 DFM 违规"
+          ],
+          "reason": "优先消除严重过孔电流过载与超标温升（+51.9°C），在此处增加过孔阵列并联分流是最直接有效的热与电源完整性修复手段。 -> Placed 2 parallel vias + 4 electrical tie-stub(s) on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 55.06,
+          "drop_after_mv": 54.09
+        },
+        {
+          "round": 5,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "过孔 1fda75de 在 [1050.0, 860.0] 承受 1.45A 电流导致温升超标 (+42.0°C)，同时 PWR_PLANE 存在缩颈过热 (但 bridge:PWR_PLANE 已尝试过)，需优先给过载过孔添加并联过孔阵列以分流降温。",
+          "alternatives_considered": [
+            "在 [1050.0, 860.0] 为网络 VBUS_PWR 增加过孔阵列分流",
+            "执行 fix_silkscreen_and_dfm 消除 10 处丝印上焊盘问题"
+          ],
+          "reason": "优先消除高优先级严重过孔电流过载温升风险，通过并在锚点附近添加并联过孔有效降低单孔电流密度与温升。 -> Placed 2 parallel vias + 4 electrical tie-stub(s) on VBUS_PWR near (1050.0, 860.0)",
+          "drop_before_mv": 54.09,
+          "drop_after_mv": 53.3
+        },
+        {
+          "round": 6,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 10,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "PWR_PLANE覆铜桥接算子已尝试过(bridge:PWR_PLANE)，但存在10处丝印压焊盘DFM隐患待修复。",
+          "alternatives_considered": [
+            "执行 fix_silkscreen_and_dfm 一键清除所有丝印压焊盘违规",
+            "直接判定 DONE 退出"
+          ],
+          "reason": "丝印压焊盘违规共10处且覆铜缩颈已尝试过对应算子，优先清理可修复的DFM缺陷。 -> Cleared 10 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 53.3,
+          "drop_after_mv": 53.3
+        }
+      ]
+    },
+    "case2_highspeed_impedance_astar": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "356655abfccb5cc23724ff3e044ad7dfa22433b69c3bc4caa34491d832e6db11",
+      "sha256_after": "0a56081bd3df7e0b13772090a01a490a99dd1cd1c271d7d4e47b5a70c155f309",
+      "before": {
+        "max_drop_mv": 32.45,
+        "max_temp_rise_c": 19.95,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 53.4,
+        "impedance_violations": 1.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 12.0,
+        "clearance_violations": 3.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 13.0
+      },
+      "after": {
+        "max_drop_mv": 32.45,
+        "max_temp_rise_c": 19.95,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 0.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "local_astar_reroute",
+          "status": "COMMITTED",
+          "records_appended": 5,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "检测到严重短路/间距违例（SPI_CLK与GND间距0.0mil）、差分阻抗失配（USB_DM/USB_DP偏高53.4%）及丝印违例。短路/极小间距违例为最高优先级物理缺陷。",
+          "alternatives_considered": [
+            "执行 local_astar_reroute 重布短路线段 c201000000000005 消除短路风险",
+            "执行 tune_impedance_width 修复差分线 USB_DM/USB_DP 阻抗"
+          ],
+          "reason": "异网0.0mil短路间距属于严重功能性电气违例，应优先使用A*局部重布线消除致命短路。 -> A* rerouted c201000000000005 into 4 collision-free 45° segment(s) (len=364.853 mil)",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        },
+        {
+          "round": 2,
+          "operator": "tune_impedance_width",
+          "status": "COMMITTED",
+          "records_appended": 2,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "USB差分对USB_DM/USB_DP阻抗高达138.07Ω（目标90Ω，误差53.4%），线宽偏细，存在2段未锁定差分走线亟待调整。",
+          "alternatives_considered": [
+            "执行tune_impedance_width将USB_DM/USB_DP线宽调整至推荐的9.76mil",
+            "执行fix_silkscreen_and_dfm修复9处丝印上焊盘问题"
+          ],
+          "reason": "差分阻抗偏差53.4%为当前最高优先级的信号完整性缺陷，调整线宽至9.76mil可直接匹配90Ω差分目标。 -> Tuned impedance width on 2 track(s): {'c201000000000002': (4.5, 9.76), 'c201000000000003': (4.5, 9.76)}",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        },
+        {
+          "round": 3,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 9,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "IR Drop和温升均在设计规范以内，阻抗与线间距违规已清除，仅剩余9处丝印上焊盘（silk_on_pad）DFM违规需要修复。",
+          "alternatives_considered": [
+            "执行 fix_silkscreen_and_dfm 批量修复丝印重叠焊盘缺陷",
+            "直接返回 DONE 忽略丝印层制造缺陷"
+          ],
+          "reason": "通过标准DFM修复算子一次性清除剩余9处丝印压焊盘违规，消除可制造性风险。 -> Cleared 9 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 32.45,
+          "drop_after_mv": 32.45
+        }
+      ]
+    },
+    "case3_narrow_corridor_rollback": {
+      "status": "HEALED",
+      "passed": true,
+      "sha256_before": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+      "sha256_after": "3a1be7e9cb98197a833af07af665f188a81c6d426872a274dead7b4e86f48097",
+      "before": {
+        "max_drop_mv": 296.8,
+        "max_temp_rise_c": 227.27,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 10.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 10.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "after": {
+        "max_drop_mv": 39.93,
+        "max_temp_rise_c": 21.59,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 0.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 0.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "force_widen_probe",
+          "status": "ROLLED_BACK",
+          "records_appended": 1,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "电源网 VBUS_PWR 存在严重压降 (296.8 mV) 及走线温升超标 (+227.3°C)，当前系统配置了 demonstrate_rollback_probe=true 且尚未进行回滚探测。",
+          "alternatives_considered": [
+            "直接执行安全走线加宽 widen_trace_in_corridor",
+            "执行强制加宽探测 force_widen_probe 触发回滚机制"
+          ],
+          "reason": "系统开启了 demonstrate_rollback_probe 且未发生过回滚，应优先执行 force_widen_probe 以验证物理回滚机制。 -> 门禁拦截并 O(1) 事务回滚: Clearance DRC violation (+2): Distance=0.00mil (0.000mm) < 5.0mil (JLCPCB) between c301000000000001 and c301000000000002",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 296.8
+        },
+        {
+          "round": 2,
+          "operator": "add_parallel_layer_shunt",
+          "status": "COMMITTED",
+          "records_appended": 9,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "VBUS_PWR在c301000000000001处存在严重IR-Drop(296.8mV)与温升(+227.3°C)，上一轮直接加宽因与邻线间距不足触发DRC回滚，需在未锁定换层约束下采用平行层分流或挤出走线空间。",
+          "alternatives_considered": [
+            "执行 push_shove_corridor 推挤相邻走线 c301000000000002 释放空间",
+            "执行 add_parallel_layer_shunt 在另一层添加平行分流走线及过孔"
+          ],
+          "reason": "单层强行加宽已发生DRC干涉回滚，采用平行层分流方案可在避免同层走线间距破坏的同时有效降低阻抗与温升。 -> Created 1 opposite-layer parallel shunt(s) with stitching vias",
+          "drop_before_mv": 296.8,
+          "drop_after_mv": 42.47
+        },
+        {
+          "round": 3,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "VBUS_PWR过孔36a06b28处承载1.73A电流导致温升达到62.8°C，严重超标（阈值30°C），需要补充过孔阵列以分流降低热阻与寄生电阻。",
+          "alternatives_considered": [
+            "在[150.0, 860.0]过孔热点处添加过孔阵列",
+            "直接执行fix_silkscreen_and_dfm修复丝印问题"
+          ],
+          "reason": "针对过孔过载严重超温缺陷，优先通过在热点处增加过孔阵列以分担1.73A电流，显著抑制过孔温升。 -> Placed 2 parallel vias + 4 electrical tie-stub(s) on VBUS_PWR near (150.0, 860.0)",
+          "drop_before_mv": 42.47,
+          "drop_after_mv": 41.22
+        },
+        {
+          "round": 4,
+          "operator": "add_via_array",
+          "status": "COMMITTED",
+          "records_appended": 6,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "过孔 d52ce412 (1050, 860) 承载 1.75A 电流导致温升高达 64.02°C，超过 30°C 上限，存在过孔电流过载瓶颈；同时存在 10 处丝印上焊盘 DFM 问题。",
+          "alternatives_considered": [
+            "在过孔处 (1050, 860) 增设并联过孔阵列以分流降低单孔电流与温升",
+            "直接执行 fix_silkscreen_and_dfm 清除丝印上焊盘问题"
+          ],
+          "reason": "优先消除最高优先级的过孔热超标瓶颈，在 (1050, 860) 注入并联过孔阵列分担大电流。 -> Placed 2 parallel vias + 4 electrical tie-stub(s) on VBUS_PWR near (1050.0, 860.0)",
+          "drop_before_mv": 41.22,
+          "drop_after_mv": 39.93
+        },
+        {
+          "round": 5,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 10,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "IR-Drop与温升已满足指标要求，当前剩余10处丝印压焊盘(silk_on_pad) DFM缺陷。",
+          "alternatives_considered": [
+            "执行 fix_silkscreen_and_dfm 自动消除丝印压焊盘违规",
+            "直接结束流程（会残留DFM可制造性违规）"
+          ],
+          "reason": "IR降和热指标均已达标，调用一键修复算子清理全部丝印压焊盘DFM缺陷。 -> Cleared 10 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 39.93,
+          "drop_after_mv": 39.93
+        }
+      ]
+    },
+    "case4_infeasible_lock": {
+      "status": "REJECTED_INFEASIBLE",
+      "passed": true,
+      "sha256_before": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+      "sha256_after": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+      "before": {
+        "max_drop_mv": 2123.61,
+        "max_temp_rise_c": 350.0,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 9.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "after": {
+        "max_drop_mv": 2123.61,
+        "max_temp_rise_c": 350.0,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 0.0,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 0.0,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 9.0,
+        "clearance_violations": 0.0,
+        "silk_violations": 9.0,
+        "edge_violations": 0.0,
+        "total_findings": 12.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "FEASIBILITY_GUARD",
+          "status": "REJECTED_INFEASIBLE",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "IPC-2152 minimum required width for 20.0A at +20C (1.0oz) is 483.8 mil (12.29 mm), but existing max width is 10.0 mil (0.25 mm) and both widening & layer-change are locked.; Option 1: Upgrade copper thickness to 2 oz or 3 oz at JLCPCB.; Option 2: Release layer-change lock to allow parallel bottom-layer shunt + via array.; Option 3: Expose solder mask window (open-window tinning) or add copper busbar.",
+          "drop_before_mv": 2123.61,
+          "drop_after_mv": 2123.61
+        }
+      ]
+    },
+    "case5_official_4layer_ai_board": {
+      "status": "PARTIAL",
+      "passed": true,
+      "sha256_before": "0536f385f9fd4093fc865629a34dd69347afbb7f13863bf1e8d77bb8db64d7e0",
+      "sha256_after": "baf2990aee155f7430e311a7da253e4b76f746a4e7293caa3b1735901f8a8c83",
+      "before": {
+        "max_drop_mv": 18.97,
+        "max_temp_rise_c": 33.76,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 7.1,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 12.1,
+        "impedance_violations": 1.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 59.0,
+        "clearance_violations": 5.0,
+        "silk_violations": 13.0,
+        "edge_violations": 0.0,
+        "total_findings": 66.0
+      },
+      "after": {
+        "max_drop_mv": 6.7,
+        "max_temp_rise_c": 19.04,
+        "pour_peak_j_a_mm2": 0.0,
+        "pour_peak_dt_c": 0.0,
+        "avg_loop_area_mm2": 7.1,
+        "split_crossings": 0.0,
+        "impedance_max_err_pct": 2.6,
+        "impedance_violations": 0.0,
+        "worst_next_db": -99.0,
+        "pdn_max_z_mohm": 0.0,
+        "dfm_violations": 46.0,
+        "clearance_violations": 5.0,
+        "silk_violations": 0.0,
+        "edge_violations": 0.0,
+        "total_findings": 51.0
+      },
+      "steps": [
+        {
+          "round": 1,
+          "operator": "widen_trace_in_corridor",
+          "status": "COMMITTED",
+          "records_appended": 5,
+          "lock_displacement_mm": 0.0,
+          "source": "fallback:deterministic_planner (llm_err=HTTPStatusError)",
+          "diagnostics_summary": "电源网 5V 存在 5 段待加宽瓶颈走线",
+          "alternatives_considered": [
+            "Tier 1 安全走廊加宽",
+            "Tier 1.5 PNS 局部推挤",
+            "Tier 2 异层并联分流"
+          ],
+          "reason": "沿无碰撞安全走廊加宽主功率走线 ['e395682cc8014010', '2a6f347ab33eb1b4', '3e95b5e2345587b4', '06f083c7dba1bcd8', 'fe3e6d7edb509269'] 至 35.0 mil。 -> Widened 5 track(s): {'e395682cc8014010': (20.0, 35.0), '2a6f347ab33eb1b4': (8.0, 26.24), '3e95b5e2345587b4': (8.0, 26.24), '06f083c7dba1bcd8': (8.0, 35.0), 'fe3e6d7edb509269': (8.0, 35.0)}",
+          "drop_before_mv": 18.97,
+          "drop_after_mv": 6.7
+        },
+        {
+          "round": 2,
+          "operator": "tune_impedance_width",
+          "status": "COMMITTED",
+          "records_appended": 75,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "电源网络IR Drop与温升达标，但差分对USB_DM/USB_DP阻抗测量为100.88Ω，超出90Ω目标12.1%，需调节线宽修复阻抗失配。",
+          "alternatives_considered": [
+            "执行tune_impedance_width将USB差分对线宽调整至推荐的8.47mil",
+            "执行fix_silkscreen_and_dfm消除丝印上焊盘问题"
+          ],
+          "reason": "优先修复电气性能缺陷，将USB差分线宽调整至8.47mil以消除12.1%的阻抗失配。 -> Tuned impedance width on 75 track(s): {'3ffd1411028d1025': (7.5, 8.47), '92a5a4ead1710b28': (7.5, 8.47), '412b2fbba8208213': (7.5, 8.47), '3218262153555153': (7.5, 8.47), 'b5384cbf753218a6': (7.5, 8.47), '20702a133bb1c3fe': (7.5, 8.47), 'a9df25b2ca116150': (7.5, 8.47), 'c285746b86a9b7e6': (7.5, 8.47), '2b57f082f49349b8': (7.5, 8.47), '4261bc39ec091e50': (7.5, 8.47), '2b8109a54aa3e3ae': (7.5, 8.47), 'c36bf6c6dbe1ec96': (7.5, 8.47), '45ceff0518c440ce': (7.5, 8.47), '98ed4d5804edf094': (7.5, 8.47), '62dac51231e2ec2a': (7.5, 8.47), '2a6355a765f7d433': (7.5, 8.47), '92884c02676e0658': (7.5, 8.47), '6ecfac650415914d': (7.5, 8.47), '275381dbe5419a69': (7.5, 8.47), 'da8dd5c515652e80': (7.5, 8.47), '15f658553c4f2eb2': (7.5, 8.47), '76ee56370a55c121': (7.5, 8.47), '60d3432fe83930f2': (7.5, 8.47), '825ed02af2730bf4': (7.5, 8.47), 'f459b9a81d649e8e': (7.5, 8.47), 'fce7363eadb94f29': (5.0, 8.47), '60322a46fc9b8331': (7.5, 8.47), '5d6e96a84678f91f': (7.5, 8.47), '898f86bd048311bb': (7.5, 8.47), '03ac5a4d0078c73d': (7.5, 8.47), '322af0704caaf7a8': (7.5, 8.47), '1139f582682c141e': (7.5, 8.47), '39c0d7d9d7da8b2a': (7.5, 8.47), 'f30299fbe7b6fc3a': (5.0, 7.56), 'dbfd8ec116ff7e14': (5.0, 7.56), '054bae03347ac450': (7.5, 8.47), '0ba91f7905b3540f': (7.5, 8.47), 'a0e822b5db336201': (7.5, 8.47), '15f2f970ccfac3f6': (7.5, 8.47), '4c250065bbff1ca4': (7.5, 8.47), 'e27c2ec9722cbf56': (7.5, 8.47), '314dde1f8b745090': (7.5, 8.47), '5fad597dd312cd69': (7.5, 8.47), '4d98dc13ca1ce410': (7.5, 8.47), '45100ac4f99b4d25': (7.5, 8.47), '81a3d15396acbc5b': (7.5, 8.47), '49bad9863015763b': (7.5, 8.47), '4a1f77e6a0d6eae9': (7.5, 8.47), '16951b2794db5137': (7.5, 8.47), '014a0adb5aa6cad9': (7.5, 8.47), '8a9bef5a85486fb2': (7.5, 8.47), '794b5f03f59b7b1c': (7.5, 8.47), 'd31eae4e80c90c83': (7.5, 8.47), '28925533e60294f8': (7.5, 8.47), 'f1adbcc7e5e1209c': (7.5, 8.47), '689356b1713c8c71': (7.5, 8.47), 'c38a1038cc43ef5a': (7.5, 8.47), '833801ff18daed26': (7.5, 8.47), 'b43e76f425f2073f': (7.5, 8.47), 'c24c02c39abe52a4': (7.5, 8.47), 'd3e74fc4b7673468': (7.5, 8.47), 'fa042276fee05308': (7.5, 8.47), '977e2e64a5410308': (7.5, 8.47), 'cac2cc3f304a88bd': (7.5, 8.47), 'ca7507c221c04ab3': (7.5, 8.47), '384033218e0c07d8': (7.5, 8.47), 'b9f7f22ce351df4d': (7.5, 8.47), '09771b27411f0470': (7.5, 8.47), 'ad07ffb547376feb': (7.5, 8.47), '8b779ffa8237a561': (7.5, 8.47), '4b679c7e66700b2e': (7.5, 8.47), '51e54723d2aa2312': (7.5, 8.47), '3224001bc3d48b35': (7.5, 8.47), 'c6b1f43a8e51b688': (7.5, 8.47), 'ad655b265f15aafc': (7.5, 8.47)}",
+          "drop_before_mv": 6.7,
+          "drop_after_mv": 6.7
+        },
+        {
+          "round": 3,
+          "operator": "fix_silkscreen_and_dfm",
+          "status": "COMMITTED",
+          "records_appended": 13,
+          "lock_displacement_mm": 0.0,
+          "source": "fallback:deterministic_planner (llm_err=HTTPStatusError)",
+          "diagnostics_summary": "存在 13 处丝印压焊盘与 0 处板边越界",
+          "alternatives_considered": [
+            "Tier 1 丝印八向自动避让 + 板边内移",
+            "人工隐藏丝印"
+          ],
+          "reason": "清理丝印压焊盘并内移越界板边走线以满足嘉立创量产 DFM 规范。 -> Cleared 13 silkscreen-on-pad overlap(s) and nudged 0 edge track(s)",
+          "drop_before_mv": 6.7,
+          "drop_after_mv": 6.7
+        },
+        {
+          "round": 4,
+          "operator": "relocate_decoupling_cap",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "将远置去耦电容 C1 贴近 U4 电源/地焊盘并通过 45° A* 重连以缩减环路电感。 -> 算子受限未执行: No collision-free pad pocket + A* route near (2307.4, -1335.42)",
+          "drop_before_mv": 6.7,
+          "drop_after_mv": 6.7
+        },
+        {
+          "round": 5,
+          "operator": "relocate_decoupling_cap",
+          "status": "ROLLED_BACK",
+          "records_appended": 15,
+          "lock_displacement_mm": 0.0,
+          "source": "fallback:deterministic_planner (llm_err=HTTPStatusError)",
+          "diagnostics_summary": "去耦电容 C2 距 U2 环路面积达 10.24 mm²",
+          "alternatives_considered": [
+            "Tier 3 挪近去耦电容并 45° A* 重连",
+            "仅增补局部过孔"
+          ],
+          "reason": "将远置去耦电容 C2 贴近 U2 电源/地焊盘并通过 45° A* 重连以缩减环路电感。 -> 门禁拦截并 O(1) 事务回滚: Clearance DRC violation (+1): Distance=0.89mil (0.023mm) < 5.0mil (JLCPCB) between 0d6ca6794d8d4814 and c6f8775d195ebce7:e42",
+          "drop_before_mv": 6.7,
+          "drop_after_mv": 6.7
+        },
+        {
+          "round": 6,
+          "operator": "relocate_decoupling_cap",
+          "status": "ROLLED_BACK",
+          "records_appended": 10,
+          "lock_displacement_mm": 0.0,
+          "source": "fallback:deterministic_planner (llm_err=HTTPStatusError)",
+          "diagnostics_summary": "去耦电容 C3 距 U2 环路面积达 27.99 mm²",
+          "alternatives_considered": [
+            "Tier 3 挪近去耦电容并 45° A* 重连",
+            "仅增补局部过孔"
+          ],
+          "reason": "将远置去耦电容 C3 贴近 U2 电源/地焊盘并通过 45° A* 重连以缩减环路电感。 -> 门禁拦截并 O(1) 事务回滚: Clearance DRC violation (+2): Distance=0.89mil (0.023mm) < 5.0mil (JLCPCB) between 0d6ca6794d8d4814 and c6f8775d195ebce7:e42",
+          "drop_before_mv": 6.7,
+          "drop_after_mv": 6.7
+        },
+        {
+          "round": 7,
+          "operator": "relocate_decoupling_cap",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "将远置去耦电容 C4 贴近 U4 电源/地焊盘并通过 45° A* 重连以缩减环路电感。 -> 算子受限未执行: No collision-free pad pocket + A* route near (2307.4, -1335.42)",
+          "drop_before_mv": 6.7,
+          "drop_after_mv": 6.7
+        },
+        {
+          "round": 8,
+          "operator": "relocate_decoupling_cap",
+          "status": "ROLLED_BACK",
+          "records_appended": 0,
+          "lock_displacement_mm": 0.0,
+          "source": "llm:Google Gemini/gemini-3.8-flash",
+          "diagnostics_summary": "",
+          "alternatives_considered": [],
+          "reason": "将远置去耦电容 C15 贴近 U4 电源/地焊盘并通过 45° A* 重连以缩减环路电感。 -> 算子受限未执行: No collision-free pad pocket + A* route near (2307.4, -1335.42)",
+          "drop_before_mv": 6.7,
+          "drop_after_mv": 6.7
+        }
+      ]
+    }
+  }
+}

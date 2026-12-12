@@ -185,7 +185,7 @@ def write_facts_md(
         "| 双领域开源板实机 CLI 重铺铜与 `checkDetailed` DRC | **开源四口 USB Hub 全 8 类 DRC `0 ERROR`（温升 `+86.8→+14.1°C`）；开源机器人 4A 电源板全 8 类 DRC `0 ERROR`（压降 `235.0→79.2mV`、`93.6%` 原铜未动）** | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` |",
         "| 多形态接入与九大物理/EM 内核 | **CLI (含 `install-skill`) + 13 MCP + `SKILL.md` + `AGENTS.md` + 中文工作台 (支持下载 ZIP / 唤起 EDA) + 六视图展台** | `physpcb ui --port 8765` |",
         f"| 社区真实开源板卡试修 | **{len(community)} / {len(community)} 块真实第三方开源 `.eprj3` 实板**（前/后 `format validate 0 ERROR` + 防篡改证书 VERIFIED） | `python scripts/run_community_trials.py` |",
-        "| 内置模型厂商适配与真实云端实测 | **14 家三协议适配** + **海内外九大云端（OpenAI · Claude · Grok · DeepSeek · Qwen · GLM · Kimi · MiniMax · Doubao）全线 `5 / 5` 通关**（45/45 · 213 步真实推理链 · 8 家 0 降级） | `physpcb eval --providers openai,anthropic,deepseek,qwen,glm,kimi,minimax,doubao,xai --cases cases` |",
+        "| 内置模型厂商适配与真实云端实测 | **14 家三协议适配** + **海内外十大云端（OpenAI · Claude · Gemini · Grok · DeepSeek · Qwen · GLM · Kimi · MiniMax · Doubao）全线 `5 / 5` 通关**（50/50 · 232 步真实推理链 · 三大原生协议全真机实测） | `physpcb eval --providers openai,anthropic,gemini,deepseek,qwen,glm,kimi,minimax,doubao,xai --cases cases` |",
         "",
         "## 二、 解析解 + 2D 静电场 + 3D 回流 + 9 类变异自证实时明细（`physpcb selftest`）",
         "",
@@ -431,7 +431,7 @@ def write_showcase_index_html(
     <div class="nav">
       <a href="#visual">六视图微创展柜</a>
       <a href="#calc">实时物理试算</a>
-      <a href="#deepseek">九云端模型推理链</a>
+      <a href="#deepseek">十云端模型推理链</a>
       <a href="#selftest">20/20 自证</a>
       <a href="#bench">5 案基准</a>
       <a href="#community">3 块社区实板</a>
@@ -447,7 +447,7 @@ def write_showcase_index_html(
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
       <span class="pill green">双领域真实开源板实机 8 大类 DRC = 0</span>
-      <span class="pill green">OpenAI · Claude · Grok · DeepSeek · Qwen · GLM · Kimi · MiniMax · Doubao 九云端 45/45 通关</span>
+      <span class="pill green">OpenAI · Claude · Gemini · Grok · DeepSeek · Qwen · GLM · Kimi · MiniMax · Doubao 十云端 50/50 通关</span>
       <span class="pill">20 / 20 解析 + 2D场解 + 3D回流 + 变异自证</span>
       <span class="pill">13 MCP · 16 叠层 · 洋葱皮微创差异</span>
       <span class="pill"><a href="https://github.com/Absurdity233/PhysPCB-Agent" target="_blank">GitHub 开源仓库 ↗</a></span>
@@ -459,7 +459,7 @@ def write_showcase_index_html(
     <div class="kpi"><div class="k">开源 USB Hub 实机温升</div><div class="v">+86.8 → +14.1°C</div><div class="s">降幅 -83.8% · 官方 8 类 DRC = 0</div></div>
     <div class="kpi"><div class="k">开源机器人 4A 电源实机</div><div class="v">235.0 → 79.2mV</div><div class="s">93.6% 原铜未动 · 官方 8 类 DRC = 0</div></div>
     <div class="kpi"><div class="k">2.5D 覆铜缩颈跨桥自愈</div><div class="v">{pour_j_before:.1f} → {pour_j_after:.1f}</div><div class="s">峰值电流密度 A/mm² (-{pour_drop_pct:.1f}%)</div></div>
-    <div class="kpi"><div class="k">九云端大模型真实跑分</div><div class="v">九家全 5 / 5</div><div class="s">45/45 全通 · 213 步推理链 (8家0降级)</div></div>
+    <div class="kpi"><div class="k">十云端大模型真实跑分</div><div class="v">十家全 5 / 5</div><div class="s">50/50 全通 · 232 步 · 三大原生协议</div></div>
     <div class="kpi"><div class="k">源码 / 测试 / MCP 工具</div><div class="v">{stats['src_loc']} LOC / 13 MCP</div><div class="s">{stats['test_functions']} 项测试 · 16 套嘉立创叠层</div></div>
   </div>
 
@@ -586,7 +586,7 @@ def write_showcase_index_html(
     <div class="kpi-grid" id="fcRes" style="margin:0;"></div>
   </div>
 
-  <h2 id="deepseek">三、 真实云端大模型推理链回放器：海内外九大云端（<code>OpenAI</code> · <code>Claude</code> · <code>Grok</code> · <code>DeepSeek</code> · <code>Qwen</code> · <code>GLM</code> · <code>Kimi</code> · <code>MiniMax</code> · <code>Doubao</code>）全 5 / 5 通关</h2>
+  <h2 id="deepseek">三、 真实云端大模型推理链回放器：海内外十大云端（<code>OpenAI</code> · <code>Claude</code> · <code>Gemini</code> · <code>Grok</code> · <code>DeepSeek</code> · <code>Qwen</code> · <code>GLM</code> · <code>Kimi</code> · <code>MiniMax</code> · <code>Doubao</code>）全 5 / 5 通关</h2>
   <div class="tabs" id="vendorTabs"></div>
   <div class="tabs" id="traceTabs"></div>
   <div class="panel" id="traceView"></div>

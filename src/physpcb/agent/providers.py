@@ -35,7 +35,7 @@ class ProviderSpec:
 BUILTIN_PROVIDERS: Dict[str, ProviderSpec] = {
     "openai": ProviderSpec("OpenAI", "openai_compatible", "https://api.openai.com/v1", "gpt-4.1-mini", "OPENAI_API_KEY"),
     "anthropic": ProviderSpec("Anthropic", "anthropic", "https://api.anthropic.com/v1", "claude-sonnet-4-20250514", "ANTHROPIC_API_KEY"),
-    "gemini": ProviderSpec("Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", "GEMINI_API_KEY"),
+    "gemini": ProviderSpec("Google Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.8-flash", "GEMINI_API_KEY"),
     "deepseek": ProviderSpec("DeepSeek", "openai_compatible", "https://api.deepseek.com/v1", "deepseek-chat", "DEEPSEEK_API_KEY"),
     "qwen": ProviderSpec("Alibaba Qwen", "openai_compatible", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY"),
     "glm": ProviderSpec("Zhipu GLM", "openai_compatible", "https://open.bigmodel.cn/api/paas/v4", "glm-4.7", "ZHIPU_API_KEY"),
@@ -181,17 +181,37 @@ class UnifiedLLMClient:
 
             if self.spec.protocol == "gemini":
                 url = f"{self.spec.base_url}/models/{self.spec.model}:generateContent?key={api_key}"
-                resp = client.post(
-                    url,
-                    json={
-                        "systemInstruction": {"parts": [{"text": system_prompt}]},
-                        "contents": [{"parts": [{"text": user_prompt}]}],
-                        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
-                    },
-                )
+                gen_cfg: Dict[str, Any] = {"temperature": 0.1, "responseMimeType": "application/json"}
+                if "3.8" in self.spec.model or "2.5" in self.spec.model:
+                    gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+                g_payload: Dict[str, Any] = {
+                    "systemInstruction": {"parts": [{"text": system_prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                    "generationConfig": gen_cfg,
+                }
+                resp = None
+                for net_attempt in range(5):
+                    try:
+                        resp = client.post(url, json=g_payload)
+                    except httpx.TransportError:
+                        if net_attempt < 4:
+                            time.sleep(2.0 * (net_attempt + 1))
+                            continue
+                        raise
+                    sc = getattr(resp, "status_code", 200)
+                    if sc == 400 and "thinkingConfig" in gen_cfg:
+                        gen_cfg.pop("thinkingConfig", None)
+                        continue
+                    if sc in (429, 500, 502, 503, 504) and net_attempt < 4:
+                        time.sleep(10.0 * (net_attempt + 1) if sc == 429 else 2.5 * (net_attempt + 1))
+                        continue
+                    break
+                assert resp is not None
                 resp.raise_for_status()
                 data = resp.json()
-                return data["candidates"][0]["content"]["parts"][0]["text"]
+                parts = data["candidates"][0]["content"]["parts"]
+                non_thought = [p.get("text", "") for p in parts if not p.get("thought")]
+                return "".join(non_thought) if non_thought else parts[0].get("text", "")
 
             # Default: OpenAI-compatible chat completions
             model_lower = self.spec.model.lower()
