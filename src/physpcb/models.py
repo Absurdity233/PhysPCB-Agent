@@ -245,6 +245,10 @@ class PowerSpec:
     source_pin: Optional[str] = None
     source_pad_id: Optional[str] = None
     source_layer_id: Optional[int] = None
+    # PDN returns use a pad_id or a designator/pin pair, optionally with a layer_id.
+    # A load names its corresponding ground pad via loads[i]["return_pad"].
+    source_return: Optional[Dict[str, Any]] = None
+    element_limits: Dict[str, Dict[str, float]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

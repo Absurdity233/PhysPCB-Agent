@@ -67,14 +67,14 @@ def test_electrothermal_feedback_closes_both_energy_balances(outline):
     assert all(d[k] <= tol for k, tol in d["limits"].items())
 
 
-def test_trace_ipc_current_balance_failure(monkeypatch):
+def test_trace_current_balance_failure(monkeypatch):
     board = PcbProjectModel("", "", tracks={"t": TrackModel("t", 1, "V", 1, 0, 0, 100, 0, 10)})
     spec = PowerSpec("V", source_xy=(0, 0), loads=[{"xy": (100, 0), "current_a": 0.2}])
-    original = ir_drop.spsolve
-    monkeypatch.setattr(ir_drop, "spsolve", lambda a, b: original(a, b) * 1.05)
+    original = mp.spsolve
+    monkeypatch.setattr(mp, "spsolve", lambda a, b: original(a, b) * 1.05)
     result = ir_drop.solve_ir_drop(board, spec)
     assert not result.connectivity_verified
-    assert result.diagnostics["kcl_relative"] == pytest.approx(0.05)
+    assert "kcl_relative residual exceeds tolerance: 0.05" in result.diagnostics["reason"]
 
 
 def test_secondary_solver_can_veto_acceptable_fdm(monkeypatch):

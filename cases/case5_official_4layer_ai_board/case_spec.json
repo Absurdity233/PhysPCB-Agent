@@ -8,10 +8,11 @@
     "net_name": "5V",
     "source_designator": "F1",
     "source_pin": "2",
+    "source_return": {"designator": "J1", "pin": "B1A12"},
     "loads": [
-      {"designator": "U2", "pin": "28", "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
-      {"designator": "U3", "pin": "28", "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
-      {"designator": "U4", "pin": "1", "current_a": 0.5, "confidence": "MEDIUM", "reason": "ME6211 VIN"}
+      {"designator": "U2", "pin": "28", "return_pad": {"designator": "U2", "pin": "1"}, "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
+      {"designator": "U3", "pin": "28", "return_pad": {"designator": "U3", "pin": "1"}, "current_a": 1.0, "confidence": "MEDIUM", "reason": "HT16K33A LED matrix driver"},
+      {"designator": "U4", "pin": "1", "return_pad": {"designator": "U4", "pin": "2"}, "current_a": 0.5, "confidence": "MEDIUM", "reason": "ME6211 VIN"}
     ],
     "max_drop_mv": 50.0,
     "max_temp_rise_c": 25.0,
@@ -22,6 +23,7 @@
   },
   "contract": {
     "expect_verified_multiphysics": true,
+    "max_dfm_after": 41,
     "max_impedance_violations_after": 0,
     "max_silk_after": 0,
     "max_clearance_after": 6

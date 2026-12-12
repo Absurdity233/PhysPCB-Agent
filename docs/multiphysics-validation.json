@@ -53,7 +53,8 @@
             "temperature_rise_c": 0.0,
             "thermal_boundary": "isothermal",
             "board_area_estimated": true,
-            "board_area_mm2": null
+            "board_area_mm2": null,
+            "spreading_model": null
           },
           {
             "step_mil": 4.0,
@@ -77,6 +78,7 @@
             "thermal_boundary": "isothermal",
             "board_area_estimated": true,
             "board_area_mm2": null,
+            "spreading_model": null,
             "mesh_drop_relative": 0.005144259823898776,
             "mesh_temperature_relative": 0.0
           }
@@ -102,9 +104,24 @@
         "thermal_boundary": "isothermal",
         "board_area_estimated": true,
         "board_area_mm2": null,
+        "spreading_model": null,
         "mesh_drop_relative": 0.005144259823898776,
         "mesh_temperature_relative": 0.0,
         "mesh_converged": true,
+        "adjoint": {
+          "verified": true,
+          "objective": "maximum_load_drop_mv",
+          "assumptions": "Fixed temperature, topology, contacts and mesh. Equal subgradient at tied loads.",
+          "active_load_indices": [
+            0
+          ],
+          "adjoint_residual": 2.5160318273265148e-11,
+          "reciprocity_relative": 1.9080660136075065e-15,
+          "tracks": [],
+          "via_segments": []
+        },
+        "elements": [],
+        "ipc_peak_rise_c": 0.0,
         "layer_depths_estimated": true
       },
       "fem": [
@@ -170,7 +187,8 @@
             "temperature_rise_c": 0.0,
             "thermal_boundary": "isothermal",
             "board_area_estimated": true,
-            "board_area_mm2": null
+            "board_area_mm2": null,
+            "spreading_model": null
           },
           {
             "step_mil": 4.0,
@@ -194,6 +212,7 @@
             "thermal_boundary": "isothermal",
             "board_area_estimated": true,
             "board_area_mm2": null,
+            "spreading_model": null,
             "mesh_drop_relative": 0.005925634430268864,
             "mesh_temperature_relative": 0.0
           }
@@ -219,9 +238,24 @@
         "thermal_boundary": "isothermal",
         "board_area_estimated": true,
         "board_area_mm2": null,
+        "spreading_model": null,
         "mesh_drop_relative": 0.005925634430268864,
         "mesh_temperature_relative": 0.0,
         "mesh_converged": true,
+        "adjoint": {
+          "verified": true,
+          "objective": "maximum_load_drop_mv",
+          "assumptions": "Fixed temperature, topology, contacts and mesh. Equal subgradient at tied loads.",
+          "active_load_indices": [
+            0
+          ],
+          "adjoint_residual": 9.2228447101661e-12,
+          "reciprocity_relative": 1.8481429495360986e-16,
+          "tracks": [],
+          "via_segments": []
+        },
+        "elements": [],
+        "ipc_peak_rise_c": 0.0,
         "layer_depths_estimated": true
       },
       "fem": [
@@ -280,7 +314,8 @@
             "temperature_rise_c": 0.0,
             "thermal_boundary": "isothermal",
             "board_area_estimated": true,
-            "board_area_mm2": null
+            "board_area_mm2": null,
+            "spreading_model": null
           }
         ],
         "step_mil": null,
@@ -298,7 +333,99 @@
         "thermal_boundary": "isothermal",
         "board_area_estimated": true,
         "board_area_mm2": null,
+        "spreading_model": null,
         "mesh_converged": null,
+        "adjoint": {
+          "verified": true,
+          "objective": "maximum_load_drop_mv",
+          "assumptions": "Fixed temperature, topology, contacts and mesh. Equal subgradient at tied loads.",
+          "active_load_indices": [
+            0
+          ],
+          "adjoint_residual": 0.0,
+          "reciprocity_relative": 0.0,
+          "tracks": [],
+          "via_segments": [
+            {
+              "element_id": "barrel",
+              "layer_id": 1,
+              "to_layer_id": 15,
+              "r_ohm": 9.634238830422315e-05,
+              "d_drop_mv_per_ohm": 2999.9999999999936
+            },
+            {
+              "element_id": "barrel",
+              "layer_id": 15,
+              "to_layer_id": 16,
+              "r_ohm": 0.001252451047954901,
+              "d_drop_mv_per_ohm": 2999.999999999993
+            },
+            {
+              "element_id": "barrel",
+              "layer_id": 16,
+              "to_layer_id": 2,
+              "r_ohm": 0.00014451358245633463,
+              "d_drop_mv_per_ohm": 2999.999999999997
+            }
+          ]
+        },
+        "elements": [
+          {
+            "element_id": "barrel",
+            "kind": "VIA",
+            "layer_id": 1,
+            "start_xy": [
+              0,
+              0
+            ],
+            "end_xy": [
+              0,
+              0
+            ],
+            "width_mil": 12,
+            "current_a": 2.9999999999999964,
+            "current_density_a_mm2": 167.64916758275476,
+            "temp_rise_c": 0.0,
+            "ipc_temp_rise_c": 244.3144632495487
+          },
+          {
+            "element_id": "barrel",
+            "kind": "VIA",
+            "layer_id": 15,
+            "start_xy": [
+              0,
+              0
+            ],
+            "end_xy": [
+              0,
+              0
+            ],
+            "width_mil": 12,
+            "current_a": 2.9999999999999964,
+            "current_density_a_mm2": 167.64916758275476,
+            "temp_rise_c": 0.0,
+            "ipc_temp_rise_c": 244.3144632495487
+          },
+          {
+            "element_id": "barrel",
+            "kind": "VIA",
+            "layer_id": 16,
+            "start_xy": [
+              0,
+              0
+            ],
+            "end_xy": [
+              0,
+              0
+            ],
+            "width_mil": 12,
+            "current_a": 3.0000000000000004,
+            "current_density_a_mm2": 167.64916758275498,
+            "temp_rise_c": 0.0,
+            "ipc_temp_rise_c": 244.3144632495495
+          }
+        ],
+        "ipc_peak_rise_c": 244.3144632495495,
         "layer_depths_estimated": false
       },
       "analytical_mv": 4.4799210561463765,
@@ -309,11 +436,11 @@
   ],
   "four_layer_board": {
     "case_id": "case5_official_4layer_ai_board",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "status": "PARTIAL",
     "before": {
-      "max_drop_mv": 20.73,
-      "max_temp_rise_c": 10.52,
+      "max_drop_mv": 22.59,
+      "max_temp_rise_c": 6.59,
       "pour_peak_j_a_mm2": null,
       "pour_peak_dt_c": null,
       "avg_loop_area_mm2": 7.1,
@@ -329,8 +456,8 @@
       "total_findings": 62.0
     },
     "after": {
-      "max_drop_mv": 20.73,
-      "max_temp_rise_c": 10.52,
+      "max_drop_mv": 22.59,
+      "max_temp_rise_c": 6.59,
       "pour_peak_j_a_mm2": null,
       "pour_peak_dt_c": null,
       "avg_loop_area_mm2": 7.1,
@@ -374,19 +501,20 @@
                   "area_mil2": 6508740.118768874
                 }
               ],
-              "iterations": 5,
-              "iteration_delta_c": 0.024239791665635835,
-              "kcl_relative": 2.4619595251351712e-11,
-              "electrical_energy_relative": 8.84305564593385e-12,
-              "thermal_energy_relative": 6.739125286885452e-13,
-              "joule_w": 0.04069149561829104,
+              "iterations": 4,
+              "iteration_delta_c": 0.06304260809772089,
+              "kcl_relative": 1.1853984460685751e-11,
+              "electrical_energy_relative": 3.5844786465208793e-12,
+              "thermal_energy_relative": 3.8483457531695553e-13,
+              "joule_w": 0.04524971718307227,
               "applied_heat_w": 0.0,
-              "drop_mv": 20.723732507245657,
-              "temperature_rise_c": 10.523706259352394,
+              "drop_mv": 22.584112900201134,
+              "temperature_rise_c": 6.59309605003706,
               "thermal_boundary": "lumped_substrate",
               "board_area_estimated": false,
               "board_area_mm2": 4771.272770687478,
-              "heat_rejected_w": 0.04069149561831845
+              "spreading_model": "45deg_trace_radial_via",
+              "heat_rejected_w": 0.045249717183083786
             },
             {
               "step_mil": 30.492950283089975,
@@ -398,21 +526,22 @@
                   "area_mil2": 6508740.118768874
                 }
               ],
-              "iterations": 5,
-              "iteration_delta_c": 0.024215585848436305,
-              "kcl_relative": 2.821316513745842e-11,
-              "electrical_energy_relative": 9.50028645362806e-12,
-              "thermal_energy_relative": 1.0902917301758001e-12,
-              "joule_w": 0.04074395645067516,
+              "iterations": 4,
+              "iteration_delta_c": 0.06301843151747111,
+              "kcl_relative": 3.5652547580866664e-11,
+              "electrical_energy_relative": 1.4332007306561332e-11,
+              "thermal_energy_relative": 4.267283569101194e-13,
+              "joule_w": 0.04530225869277615,
               "applied_heat_w": 0.0,
-              "drop_mv": 20.732997519012002,
-              "temperature_rise_c": 10.517051798793506,
+              "drop_mv": 22.593610961561538,
+              "temperature_rise_c": 6.591365502499835,
               "thermal_boundary": "lumped_substrate",
               "board_area_estimated": false,
               "board_area_mm2": 4771.272770687478,
-              "heat_rejected_w": 0.040743956450719584,
-              "mesh_drop_relative": 0.0004468727572001764,
-              "mesh_temperature_relative": 0.0006327306060859623
+              "spreading_model": "45deg_trace_radial_via",
+              "heat_rejected_w": 0.04530225869279548,
+              "mesh_drop_relative": 0.0004203870455485263,
+              "mesh_temperature_relative": 0.0002625476521622651
             }
           ],
           "step_mil": 30.492950283089975,
@@ -424,23 +553,2257 @@
               "area_mil2": 6508740.118768874
             }
           ],
-          "iterations": 5,
-          "iteration_delta_c": 0.024215585848436305,
-          "kcl_relative": 2.821316513745842e-11,
-          "electrical_energy_relative": 9.50028645362806e-12,
-          "thermal_energy_relative": 1.0902917301758001e-12,
-          "joule_w": 0.04074395645067516,
+          "iterations": 4,
+          "iteration_delta_c": 0.06301843151747111,
+          "kcl_relative": 3.5652547580866664e-11,
+          "electrical_energy_relative": 1.4332007306561332e-11,
+          "thermal_energy_relative": 4.267283569101194e-13,
+          "joule_w": 0.04530225869277615,
           "applied_heat_w": 0.0,
-          "drop_mv": 20.73299751901203,
-          "temperature_rise_c": 10.517051798793506,
+          "drop_mv": 22.593610961561872,
+          "temperature_rise_c": 6.591365502499835,
           "thermal_boundary": "lumped_substrate",
           "board_area_estimated": false,
           "board_area_mm2": 4771.272770687478,
-          "heat_rejected_w": 0.040743956450719584,
-          "mesh_drop_relative": 0.0004468727572001764,
-          "mesh_temperature_relative": 0.0006327306060859623,
+          "spreading_model": "45deg_trace_radial_via",
+          "heat_rejected_w": 0.04530225869279548,
+          "mesh_drop_relative": 0.0004203870455485263,
+          "mesh_temperature_relative": 0.0002625476521622651,
           "mesh_converged": true,
-          "layer_depths_estimated": true
+          "adjoint": {
+            "verified": true,
+            "objective": "maximum_load_drop_mv",
+            "assumptions": "Fixed temperature, topology, contacts and mesh. Equal subgradient at tied loads.",
+            "active_load_indices": [
+              0
+            ],
+            "adjoint_residual": 1.0913936421275139e-11,
+            "reciprocity_relative": 2.3033814456592464e-15,
+            "tracks": [
+              {
+                "element_id": "2a6f347ab33eb1b4",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -0.8445640007914924
+              },
+              {
+                "element_id": "3e95b5e2345587b4",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -0.8272129514681238
+              },
+              {
+                "element_id": "e395682cc8014010",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -0.11739608405639085
+              },
+              {
+                "element_id": "fc99f009d1747e2e",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -0.02990563724304098
+              },
+              {
+                "element_id": "171d74ae26b1129a",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -0.0007268783980741652
+              },
+              {
+                "element_id": "211177435bfa1e0b",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -0.0003956805298220803
+              },
+              {
+                "element_id": "620e1bda0545465f",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.3566855963704603e-07
+              },
+              {
+                "element_id": "d3d796a7bb1567d6",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -2.0957292429862812e-08
+              },
+              {
+                "element_id": "fc1764ea0c6fa49c",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.5087183141982376e-09
+              },
+              {
+                "element_id": "6c7293b622a7cbce",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -1.9895818175188405e-10
+              },
+              {
+                "element_id": "52840c5466560583",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -6.758193541832203e-15
+              },
+              {
+                "element_id": "fe3e6d7edb509269",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -4.813784433269389e-15
+              },
+              {
+                "element_id": "b3525451cd60b2da",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.3877787807826457e-15
+              },
+              {
+                "element_id": "a9677a2e1d04535d",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -4.92736983777032e-17
+              },
+              {
+                "element_id": "644eb185ea5290db",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -9.60415553764269e-18
+              },
+              {
+                "element_id": "f2f7e6701892477e",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -2.5175743698251665e-24
+              },
+              {
+                "element_id": "e49df6805cd045bd",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -8.914974944712924e-25
+              },
+              {
+                "element_id": "0c48ade54871e4fe",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -8.47851453240525e-26
+              },
+              {
+                "element_id": "b3f5de8029dbbb38",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.347471779662674e-26
+              },
+              {
+                "element_id": "1a4ecd0479f98074",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.2081013879246725e-26
+              },
+              {
+                "element_id": "5b94df3d1b6feaa2",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -8.737076271430033e-27
+              },
+              {
+                "element_id": "5270fe802e0b5aed",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -7.072692413500637e-28
+              },
+              {
+                "element_id": "7826aae13ef0dabe",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -3.575587813920083e-28
+              },
+              {
+                "element_id": "34f09c351e54e412",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -3.0602469582159916e-28
+              },
+              {
+                "element_id": "9b89aa0302937f3a",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.3691733450682324e-28
+              },
+              {
+                "element_id": "b62719e6806cb3fb",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -2.3599169803243893e-29
+              },
+              {
+                "element_id": "81c14cea4f0f6420",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.8932313511543448e-29
+              },
+              {
+                "element_id": "ee7fa95f4bb6da71",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.948951907349295e-30
+              },
+              {
+                "element_id": "272551d1a0610bcb",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 0.0
+              },
+              {
+                "element_id": "d7235f11bb8f236d",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 2.2901278801860302e-27
+              },
+              {
+                "element_id": "fae92982fd39d932",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 3.081855410350941e-26
+              },
+              {
+                "element_id": "d75d9cad49ae4d53",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 5.408257125333877e-25
+              },
+              {
+                "element_id": "0bcf09a31dad5926",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 1.606190535751043e-24
+              },
+              {
+                "element_id": "d045d8934962973d",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": 1.1622589417575081e-10
+              },
+              {
+                "element_id": "06f083c7dba1bcd8",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": 1.0650612339274393e-08
+              },
+              {
+                "element_id": "fa250eae2743c81e",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 2.8797569026808536e-06
+              },
+              {
+                "element_id": "abc5ad3938ba054e",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": 1.8022824328576056e-05
+              },
+              {
+                "element_id": "2d168e9650c635ca",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": 3.984463170996742e-05
+              }
+            ],
+            "via_segments": [
+              {
+                "element_id": "0e252a564a13e1f0",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005067172281047332,
+                "d_drop_mv_per_ohm": 1.6752518275093292e-20
+              },
+              {
+                "element_id": "0e252a564a13e1f0",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005067281349221524,
+                "d_drop_mv_per_ohm": 1.67461204693722e-20
+              },
+              {
+                "element_id": "0e252a564a13e1f0",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005067334824494779,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "243b36a008d35e26",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005071957652952845,
+                "d_drop_mv_per_ohm": -0.7719875325052439
+              },
+              {
+                "element_id": "243b36a008d35e26",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005070507752701861,
+                "d_drop_mv_per_ohm": -0.7719875325043116
+              },
+              {
+                "element_id": "243b36a008d35e26",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005069738141066897,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "24c455f3107912fb",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005065930622695071,
+                "d_drop_mv_per_ohm": 3.7473126538696234e-22
+              },
+              {
+                "element_id": "24c455f3107912fb",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005065945598610445,
+                "d_drop_mv_per_ohm": 3.747290498339863e-22
+              },
+              {
+                "element_id": "24c455f3107912fb",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.000506595294118469,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "42e506e56fbb6627",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005067391865255504,
+                "d_drop_mv_per_ohm": -3.2468769642145404e-20
+              },
+              {
+                "element_id": "42e506e56fbb6627",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005067512201503069,
+                "d_drop_mv_per_ohm": -3.246722761388562e-20
+              },
+              {
+                "element_id": "42e506e56fbb6627",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005067571201424621,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "477ef126b402b70a",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005068271759584869,
+                "d_drop_mv_per_ohm": 7.815026016701342e-20
+              },
+              {
+                "element_id": "477ef126b402b70a",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005068426778467395,
+                "d_drop_mv_per_ohm": 7.812339841188122e-20
+              },
+              {
+                "element_id": "477ef126b402b70a",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005068502783013767,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "51761c41e42729cb",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005083037897003904,
+                "d_drop_mv_per_ohm": 1.2535344172541036
+              },
+              {
+                "element_id": "51761c41e42729cb",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005075657782065694,
+                "d_drop_mv_per_ohm": 1.2535344172522331
+              },
+              {
+                "element_id": "51761c41e42729cb",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005071884266873787,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "6a7b4cffe4c17f84",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005068080804179557,
+                "d_drop_mv_per_ohm": 2.8557361219609337e-21
+              },
+              {
+                "element_id": "6a7b4cffe4c17f84",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005068221707551218,
+                "d_drop_mv_per_ohm": 2.851310079946147e-21
+              },
+              {
+                "element_id": "6a7b4cffe4c17f84",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.000506829079137295,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "7138ee8da5078997",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.000509619526349718,
+                "d_drop_mv_per_ohm": 2499.999999812102
+              },
+              {
+                "element_id": "7138ee8da5078997",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005084147173968924,
+                "d_drop_mv_per_ohm": 2499.9999998121
+              },
+              {
+                "element_id": "7138ee8da5078997",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005077113024962133,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "7e2dc343eb4416cc",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005069714143238906,
+                "d_drop_mv_per_ohm": -9.984770457800213e-21
+              },
+              {
+                "element_id": "7e2dc343eb4416cc",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005070009234685673,
+                "d_drop_mv_per_ohm": -9.992947400920366e-21
+              },
+              {
+                "element_id": "7e2dc343eb4416cc",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005070153915715396,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "b14ba684acc7f3b0",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005067371555592222,
+                "d_drop_mv_per_ohm": 2.7225860320492476e-22
+              },
+              {
+                "element_id": "b14ba684acc7f3b0",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005067472387739847,
+                "d_drop_mv_per_ohm": 2.7224776855425593e-22
+              },
+              {
+                "element_id": "b14ba684acc7f3b0",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005067521824953656,
+                "d_drop_mv_per_ohm": 1.46480316291111e-27
+              },
+              {
+                "element_id": "c13eaf7752758012",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005087358941684119,
+                "d_drop_mv_per_ohm": 999.9999999992236
+              },
+              {
+                "element_id": "c13eaf7752758012",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005076707090261757,
+                "d_drop_mv_per_ohm": 999.9999999992293
+              },
+              {
+                "element_id": "c13eaf7752758012",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005071304503714928,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "f232e51d2c1ffe4e",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005065885088062509,
+                "d_drop_mv_per_ohm": 4.2201869461536973e-22
+              },
+              {
+                "element_id": "f232e51d2c1ffe4e",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005065897318462921,
+                "d_drop_mv_per_ohm": 4.235981933343362e-22
+              },
+              {
+                "element_id": "f232e51d2c1ffe4e",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.000506590331493264,
+                "d_drop_mv_per_ohm": 0.0
+              }
+            ]
+          },
+          "elements": [
+            {
+              "element_id": "0e252a564a13e1f0",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 12.0,
+              "current_a": 6.632943480679079e-12,
+              "current_density_a_mm2": 3.70669151053103e-10,
+              "temp_rise_c": 0.4183073638324516,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "0e252a564a13e1f0",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 12.0,
+              "current_a": 6.632800713189947e-12,
+              "current_density_a_mm2": 3.7066117276953266e-10,
+              "temp_rise_c": 0.4255220566281489,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "0e252a564a13e1f0",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4255220566281489,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "243b36a008d35e26",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.571695260335399,
+              "current_density_a_mm2": 31.948078168745344,
+              "temp_rise_c": 0.7010938281766915,
+              "ipc_temp_rise_c": 5.645261113876851
+            },
+            {
+              "element_id": "243b36a008d35e26",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.5716952603354024,
+              "current_density_a_mm2": 31.948078168745536,
+              "temp_rise_c": 0.6265772307227349,
+              "ipc_temp_rise_c": 5.645261113876928
+            },
+            {
+              "element_id": "243b36a008d35e26",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.5510548302382934,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "24c455f3107912fb",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.536658198499391e-13,
+              "current_density_a_mm2": 5.329376028332262e-11,
+              "temp_rise_c": 0.35223900315955303,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "24c455f3107912fb",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.536630006292556e-13,
+              "current_density_a_mm2": 5.3293602736655675e-11,
+              "temp_rise_c": 0.3532740333279047,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "24c455f3107912fb",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.3532740333279047,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "42e506e56fbb6627",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 12.0,
+              "current_a": 7.079397535677173e-12,
+              "current_density_a_mm2": 3.95618367947895e-10,
+              "temp_rise_c": 0.4297852444115217,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "42e506e56fbb6627",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 12.0,
+              "current_a": 7.07922942396859e-12,
+              "current_density_a_mm2": 3.956089733518933e-10,
+              "temp_rise_c": 0.4378059265361285,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "42e506e56fbb6627",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4378059265361285,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "477ef126b402b70a",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.706811337743233e-12,
+              "current_density_a_mm2": 5.424462802185004e-10,
+              "temp_rise_c": 0.47574947358051023,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "477ef126b402b70a",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.704803149232037e-12,
+              "current_density_a_mm2": 5.4233405650775e-10,
+              "temp_rise_c": 0.4864746735983189,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "477ef126b402b70a",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4864746735983189,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "51761c41e42729cb",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9283047396624688,
+              "current_density_a_mm2": 51.87650562251299,
+              "temp_rise_c": 1.427184923502338,
+              "ipc_temp_rise_c": 16.988387636428048
+            },
+            {
+              "element_id": "51761c41e42729cb",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9283047396624609,
+              "current_density_a_mm2": 51.87650562251254,
+              "temp_rise_c": 1.0475381600938458,
+              "ipc_temp_rise_c": 16.988387636427717
+            },
+            {
+              "element_id": "51761c41e42729cb",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.6632254611667177,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "6a7b4cffe4c17f84",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.7798773191698717e-12,
+              "current_density_a_mm2": 9.946498365275148e-11,
+              "temp_rise_c": 0.465619027670619,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "6a7b4cffe4c17f84",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.7781164632700592e-12,
+              "current_density_a_mm2": 9.936658164413924e-11,
+              "temp_rise_c": 0.4754141537613394,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "6a7b4cffe4c17f84",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4754141537613394,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 12.0,
+              "current_a": 2.49999999991082,
+              "current_density_a_mm2": 139.70763964731213,
+              "temp_rise_c": 2.1829624967071837,
+              "ipc_temp_rise_c": 161.43280770402168
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 12.0,
+              "current_a": 2.4999999999108176,
+              "current_density_a_mm2": 139.70763964731202,
+              "temp_rise_c": 1.6525167804677454,
+              "ipc_temp_rise_c": 161.43280770402143
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.9362676472824373,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7e2dc343eb4416cc",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.0918766730120814e-11,
+              "current_density_a_mm2": 6.101740511116779e-10,
+              "temp_rise_c": 0.5532178846678497,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7e2dc343eb4416cc",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.0918131221481252e-11,
+              "current_density_a_mm2": 6.101385369468732e-10,
+              "temp_rise_c": 0.5727228536766418,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7e2dc343eb4416cc",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.5727228536766418,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b14ba684acc7f3b0",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 12.0,
+              "current_a": 8.28443457482614e-13,
+              "current_density_a_mm2": 4.6295952012113233e-11,
+              "temp_rise_c": 0.4282458297766207,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b14ba684acc7f3b0",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 12.0,
+              "current_a": 8.28426973183024e-13,
+              "current_density_a_mm2": 4.6295030819078415e-11,
+              "temp_rise_c": 0.43522709325049436,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b14ba684acc7f3b0",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.7116092795443182e-15,
+              "current_density_a_mm2": 9.56499569808413e-14,
+              "temp_rise_c": 0.43522709325049436,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "c13eaf7752758012",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9999999999995003,
+              "current_density_a_mm2": 55.883055860890394,
+              "temp_rise_c": 1.7360529984457798,
+              "ipc_temp_rise_c": 20.117902066039814
+            },
+            {
+              "element_id": "c13eaf7752758012",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9999999999995024,
+              "current_density_a_mm2": 55.883055860890515,
+              "temp_rise_c": 1.1867621358630307,
+              "ipc_temp_rise_c": 20.117902066039914
+            },
+            {
+              "element_id": "c13eaf7752758012",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.6330492608265357,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f232e51d2c1ffe4e",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.010175747213561e-12,
+              "current_density_a_mm2": 5.645170771088033e-11,
+              "temp_rise_c": 0.34983558970091005,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f232e51d2c1ffe4e",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.0118854665350408e-12,
+              "current_density_a_mm2": 5.6547252051229084e-11,
+              "temp_rise_c": 0.35068096639397595,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f232e51d2c1ffe4e",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.35068096639397595,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "06f083c7dba1bcd8",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2374.406,
+                -1284.7215
+              ],
+              "end_xy": [
+                2315.55375,
+                -1343.57375
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.0000000000000286,
+              "current_density_a_mm2": 140.60742407199504,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 19.042073483472315
+            },
+            {
+              "element_id": "06f083c7dba1bcd8",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2315.55375,
+                -1343.57375
+              ],
+              "end_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.12636327009068044,
+              "current_density_a_mm2": 17.76761390476384,
+              "temp_rise_c": 1.651383371110026,
+              "ipc_temp_rise_c": 0.172959115454538
+            },
+            {
+              "element_id": "0bcf09a31dad5926",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2510.2325,
+                -1794.563
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 20.0,
+              "current_a": 7.063939001195385e-12,
+              "current_density_a_mm2": 3.972969067039025e-10,
+              "temp_rise_c": 0.4248071756730489,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "0c48ade54871e4fe",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1509.1305
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.774863682529583e-12,
+              "current_density_a_mm2": 9.98236041917651e-11,
+              "temp_rise_c": 0.4603554845631059,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "171d74ae26b1129a",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                475.0,
+                -1204.8
+              ],
+              "end_xy": [
+                474.8035,
+                -1204.013
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3337422974053472,
+              "current_density_a_mm2": 46.926644742034206,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 1.5723817319186293
+            },
+            {
+              "element_id": "1a4ecd0479f98074",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1990.5485,
+                -1062.281
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 20.0,
+              "current_a": 9.556405282221155e-13,
+              "current_density_a_mm2": 5.37480612048434e-11,
+              "temp_rise_c": 0.3516709257704984,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "211177435bfa1e0b",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.9,
+                -1800.0
+              ],
+              "end_xy": [
+                2246.8952403,
+                -1800.0049942
+              ],
+              "width_mil": 20.0,
+              "current_a": 7.743922317262982e-14,
+              "current_density_a_mm2": 4.355411876975806e-12,
+              "temp_rise_c": 2.6533607471970417,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "211177435bfa1e0b",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.8952403,
+                -1800.0049942
+              ],
+              "end_xy": [
+                2246.4535,
+                -1800.4685
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.103655962933448,
+              "current_density_a_mm2": 62.07288880390597,
+              "temp_rise_c": 2.6533607471970417,
+              "ipc_temp_rise_c": 5.264619423542595
+            },
+            {
+              "element_id": "272551d1a0610bcb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0,
+                -1570.0
+              ],
+              "end_xy": [
+                2307.0362242,
+                -1570.011695
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4681432331127873,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "272551d1a0610bcb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0362242,
+                -1570.011695
+              ],
+              "end_xy": [
+                2307.477,
+                -1570.154
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4681438390369871,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "2a6f347ab33eb1b4",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                474.8035,
+                -1308.3435
+              ],
+              "end_xy": [
+                400.0005,
+                -1383.1465
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.000000000000047,
+              "current_density_a_mm2": 140.60742407199763,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 19.042073483473107
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "end_xy": [
+                2306.49275,
+                -1352.63475
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.06267808334978693,
+              "current_density_a_mm2": 8.81300384558309,
+              "temp_rise_c": 1.5584515131581997,
+              "ipc_temp_rise_c": 0.0351468412246471
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2306.49275,
+                -1352.63475
+              ],
+              "end_xy": [
+                2294.68175,
+                -1364.44575
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.07949963666530178,
+              "current_density_a_mm2": 11.178239126167293,
+              "temp_rise_c": 1.5527115939754719,
+              "ipc_temp_rise_c": 0.060331498045219444
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2294.68175,
+                -1364.44575
+              ],
+              "end_xy": [
+                2291.729,
+                -1367.3985
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.16315501727247955,
+              "current_density_a_mm2": 22.940806703104553,
+              "temp_rise_c": 1.4718319234194885,
+              "ipc_temp_rise_c": 0.3091503678557771
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2291.729,
+                -1367.3985
+              ],
+              "end_xy": [
+                2256.296,
+                -1402.8315
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.07169526033527715,
+              "current_density_a_mm2": 10.080885873914111,
+              "temp_rise_c": 1.42646742244976,
+              "ipc_temp_rise_c": 0.047704149750105354
+            },
+            {
+              "element_id": "34f09c351e54e412",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1990.0,
+                -1063.0
+              ],
+              "end_xy": [
+                1990.0192891,
+                -1062.974715
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.0845900977583965e-12,
+              "current_density_a_mm2": 6.100056792791882e-11,
+              "temp_rise_c": 0.3514980142761952,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "34f09c351e54e412",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1990.0192891,
+                -1062.974715
+              ],
+              "end_xy": [
+                1990.5485,
+                -1062.281
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.301704770670371e-13,
+              "current_density_a_mm2": 4.669125292840479e-11,
+              "temp_rise_c": 0.35149819596970827,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "3e95b5e2345587b4",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                474.8035,
+                -1204.013
+              ],
+              "end_xy": [
+                474.8035,
+                -1204.82
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3337422974053472,
+              "current_density_a_mm2": 46.926644742034206,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 1.5723817319186293
+            },
+            {
+              "element_id": "3e95b5e2345587b4",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                474.8035,
+                -1204.82
+              ],
+              "end_xy": [
+                474.8035,
+                -1308.3435
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.000000000000047,
+              "current_density_a_mm2": 140.60742407199763,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 19.042073483473107
+            },
+            {
+              "element_id": "5270fe802e0b5aed",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0,
+                -1510.0
+              ],
+              "end_xy": [
+                2307.0092533,
+                -1509.9831326
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.45891343449718003,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "5270fe802e0b5aed",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0092533,
+                -1509.9831326
+              ],
+              "end_xy": [
+                2307.477,
+                -1509.1305
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.154259178994587e-13,
+              "current_density_a_mm2": 4.586197513495269e-11,
+              "temp_rise_c": 0.4589155247869024,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "52840c5466560583",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1335.9025
+              ],
+              "end_xy": [
+                2232.674,
+                -1363.4615
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.500000000000436,
+              "current_density_a_mm2": 46.86914135737121,
+              "temp_rise_c": 0.7480292401716679,
+              "ipc_temp_rise_c": 2.0202484660359095
+            },
+            {
+              "element_id": "5b94df3d1b6feaa2",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2486.6105,
+                -1690.2325
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.273645273693549e-13,
+              "current_density_a_mm2": 4.653343798477812e-11,
+              "temp_rise_c": 0.4244411848555561,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "620e1bda0545465f",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2295.666,
+                -1365.43
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.2422520562025824,
+              "current_density_a_mm2": 13.624975039515322,
+              "temp_rise_c": 1.4827467989982364,
+              "ipc_temp_rise_c": 0.16773570655653353
+            },
+            {
+              "element_id": "644eb185ea5290db",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2375.0,
+                -1204.8
+              ],
+              "end_xy": [
+                2374.406,
+                -1204.013
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3221672404445023,
+              "current_density_a_mm2": 45.299105799283225,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 1.4511669089689607
+            },
+            {
+              "element_id": "6c7293b622a7cbce",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "end_xy": [
+                2307.477,
+                -1353.619
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.04529186917407399,
+              "current_density_a_mm2": 4.245582037314773,
+              "temp_rise_c": 1.5584515131581997,
+              "ipc_temp_rise_c": 0.008611214783938217
+            },
+            {
+              "element_id": "7826aae13ef0dabe",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1930.0,
+                -1063.0
+              ],
+              "end_xy": [
+                1929.9816035,
+                -1062.9721535
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.3492309757761066,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7826aae13ef0dabe",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1929.9816035,
+                -1062.9721535
+              ],
+              "end_xy": [
+                1929.525,
+                -1062.281
+              ],
+              "width_mil": 20.0,
+              "current_a": 9.16082684950811e-13,
+              "current_density_a_mm2": 5.152321062715473e-11,
+              "temp_rise_c": 0.34923111121898637,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "81c14cea4f0f6420",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                400.0,
+                -1383.5
+              ],
+              "end_xy": [
+                400.0000566,
+                -1383.4600001
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.7107329066928665e-12,
+              "current_density_a_mm2": 9.62166989141095e-11,
+              "temp_rise_c": 2.483447582368685,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "81c14cea4f0f6420",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                400.0000566,
+                -1383.4600001
+              ],
+              "end_xy": [
+                400.0005,
+                -1383.1465
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.1827471379417211e-13,
+              "current_density_a_mm2": 1.2276418098659852e-11,
+              "temp_rise_c": 2.4834525811845336,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "9b89aa0302937f3a",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2486.5,
+                -1690.0
+              ],
+              "end_xy": [
+                2486.5073704,
+                -1690.0155078
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.0083235823805934e-12,
+              "current_density_a_mm2": 1.1295408224862732e-10,
+              "temp_rise_c": 0.42332311290884633,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "9b89aa0302937f3a",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2486.5073704,
+                -1690.0155078
+              ],
+              "end_xy": [
+                2486.6105,
+                -1690.2325
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.611747979748064e-13,
+              "current_density_a_mm2": 4.843502800758192e-11,
+              "temp_rise_c": 0.42332322013840945,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "a9677a2e1d04535d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6,
+                -1335.4
+              ],
+              "end_xy": [
+                2232.6028828,
+                -1335.4195755
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.7480443140130223,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "a9677a2e1d04535d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6028828,
+                -1335.4195755
+              ],
+              "end_xy": [
+                2232.674,
+                -1335.9025
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.2272348258846621,
+              "current_density_a_mm2": 21.300602351393152,
+              "temp_rise_c": 0.7480443140130223,
+              "ipc_temp_rise_c": 0.3365168405512297
+            },
+            {
+              "element_id": "abc5ad3938ba054e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2256.296,
+                -1402.8315
+              ],
+              "end_xy": [
+                2232.674,
+                -1402.8315
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.07169526033527715,
+              "current_density_a_mm2": 10.080885873914111,
+              "temp_rise_c": 1.42646742244976,
+              "ipc_temp_rise_c": 0.047704149750105354
+            },
+            {
+              "element_id": "b3525451cd60b2da",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1363.4615
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.5000000000004324,
+              "current_density_a_mm2": 28.121484814422526,
+              "temp_rise_c": 0.7292909799355227,
+              "ipc_temp_rise_c": 0.8706799637668969
+            },
+            {
+              "element_id": "b3f5de8029dbbb38",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1929.525,
+                -1062.281
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.0055205123779648e-12,
+              "current_density_a_mm2": 5.655345963880568e-11,
+              "temp_rise_c": 0.3493718179021302,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b62719e6806cb3fb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6,
+                -1403.5
+              ],
+              "end_xy": [
+                2232.6043742,
+                -1403.4604842
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.66154672758289e-13,
+              "current_density_a_mm2": 4.871511095378454e-11,
+              "temp_rise_c": 0.7842726351495364,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b62719e6806cb3fb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6043742,
+                -1403.4604842
+              ],
+              "end_xy": [
+                2232.674,
+                -1402.8315
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.7207990357028417e-13,
+              "current_density_a_mm2": 1.530258175310935e-11,
+              "temp_rise_c": 0.7842762472221931,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d045d8934962973d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4,
+                -1335.4
+              ],
+              "end_xy": [
+                2307.4000845,
+                -1335.4199996
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 1.5602539578642918,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d045d8934962973d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4000845,
+                -1335.4199996
+              ],
+              "end_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.002082875909699571,
+              "current_density_a_mm2": 0.19524521088297447,
+              "temp_rise_c": 1.5602539578642918,
+              "ipc_temp_rise_c": 7.863520833664951e-06
+            },
+            {
+              "element_id": "d3d796a7bb1567d6",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1353.619
+              ],
+              "end_xy": [
+                2297.6345,
+                -1363.4615
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.11732259003081857,
+              "current_density_a_mm2": 10.997618113125103,
+              "temp_rise_c": 1.5549225849803636,
+              "ipc_temp_rise_c": 0.07490695512966838
+            },
+            {
+              "element_id": "d7235f11bb8f236d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.0,
+                -1760.6
+              ],
+              "end_xy": [
+                2350.0135835,
+                -1760.608637
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.5332329753941936,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d7235f11bb8f236d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.0135835,
+                -1760.608637
+              ],
+              "end_xy": [
+                2350.784,
+                -1761.0985
+              ],
+              "width_mil": 20.0,
+              "current_a": 4.566011276769872e-12,
+              "current_density_a_mm2": 2.568060335641098e-10,
+              "temp_rise_c": 0.533239413269486,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d75d9cad49ae4d53",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.784,
+                -1761.0985
+              ],
+              "end_xy": [
+                2350.784,
+                -1760.63
+              ],
+              "width_mil": 20.0,
+              "current_a": 4.566011276769872e-12,
+              "current_density_a_mm2": 2.568060335641098e-10,
+              "temp_rise_c": 0.533239413269486,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d75d9cad49ae4d53",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.784,
+                -1760.63
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.0915345123478175e-11,
+              "current_density_a_mm2": 6.13911424267614e-10,
+              "temp_rise_c": 0.5407802591458517,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "e395682cc8014010",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.4535,
+                -1800.4685
+              ],
+              "end_xy": [
+                2246.89,
+                -1800.4685
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.103655962933448,
+              "current_density_a_mm2": 62.07288880390597,
+              "temp_rise_c": 2.6533607471970417,
+              "ipc_temp_rise_c": 5.264619423542595
+            },
+            {
+              "element_id": "e395682cc8014010",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.89,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.499999999910821,
+              "current_density_a_mm2": 140.60742406697534,
+              "temp_rise_c": 2.652840686774405,
+              "ipc_temp_rise_c": 33.76188934650167
+            },
+            {
+              "element_id": "e49df6805cd045bd",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                289.7645,
+                -1361.493
+              ],
+              "end_xy": [
+                289.7645,
+                -1360.63
+              ],
+              "width_mil": 20.0,
+              "current_a": 5.886392329921288e-14,
+              "current_density_a_mm2": 3.3106818503494313e-12,
+              "temp_rise_c": 0.4109199954822238,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "e49df6805cd045bd",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                289.7645,
+                -1360.63
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 20.0,
+              "current_a": 6.6289871968616235e-12,
+              "current_density_a_mm2": 3.7283392558276855e-10,
+              "temp_rise_c": 0.4137071937307429,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "ee7fa95f4bb6da71",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                290.0,
+                -1360.6
+              ],
+              "end_xy": [
+                289.9926029,
+                -1360.6280493
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4109162523804345,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "ee7fa95f4bb6da71",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                289.9926029,
+                -1360.6280493
+              ],
+              "end_xy": [
+                289.7645,
+                -1361.493
+              ],
+              "width_mil": 20.0,
+              "current_a": 5.886392329921288e-14,
+              "current_density_a_mm2": 3.3106818503494313e-12,
+              "temp_rise_c": 0.4109199954822238,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f2f7e6701892477e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1570.154
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 20.0,
+              "current_a": 9.712449825726839e-12,
+              "current_density_a_mm2": 5.462570205695636e-10,
+              "temp_rise_c": 0.46988874036121175,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "fa250eae2743c81e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1402.8315
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0716952603349554,
+              "current_density_a_mm2": 4.032354349547548,
+              "temp_rise_c": 0.7842762472221931,
+              "ipc_temp_rise_c": 0.010540459756270113
+            },
+            {
+              "element_id": "fae92982fd39d932",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2509.4,
+                -1795.0
+              ],
+              "end_xy": [
+                2510.2325,
+                -1794.563
+              ],
+              "width_mil": 20.0,
+              "current_a": 6.3448881726474274e-12,
+              "current_density_a_mm2": 3.5685535279231883e-10,
+              "temp_rise_c": 0.4221279676408227,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "fc1764ea0c6fa49c",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2297.6345,
+                -1363.4615
+              ],
+              "end_xy": [
+                2295.666,
+                -1365.43
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.11732259003083287,
+              "current_density_a_mm2": 6.598570867875865,
+              "temp_rise_c": 1.4897491124087816,
+              "ipc_temp_rise_c": 0.03228315035238249
+            },
+            {
+              "element_id": "fc99f009d1747e2e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                400.0005,
+                -1383.1465
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.9999999999994899,
+              "current_density_a_mm2": 56.24296962876772,
+              "temp_rise_c": 2.4834525811845336,
+              "ipc_temp_rise_c": 4.207437094711792
+            },
+            {
+              "element_id": "fe3e6d7edb509269",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2374.406,
+                -1204.013
+              ],
+              "end_xy": [
+                2374.406,
+                -1204.82
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3221672404445023,
+              "current_density_a_mm2": 45.299105799283225,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 1.4511669089689607
+            },
+            {
+              "element_id": "fe3e6d7edb509269",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2374.406,
+                -1204.82
+              ],
+              "end_xy": [
+                2374.406,
+                -1284.7215
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.0000000000000286,
+              "current_density_a_mm2": 140.60742407199504,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 19.042073483472315
+            }
+          ],
+          "ipc_peak_rise_c": 161.43280770402168,
+          "layer_depths_estimated": true,
+          "element_violations": [
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 161.43280770402168,
+              "limit": 25.0
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 15,
+              "field": "ipc_temp_rise_c",
+              "value": 161.43280770402143,
+              "limit": 25.0
+            },
+            {
+              "element_id": "e395682cc8014010",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 33.76188934650167,
+              "limit": 25.0
+            }
+          ]
         }
       },
       "after": {
@@ -471,19 +2834,20 @@
                   "area_mil2": 6508740.118768874
                 }
               ],
-              "iterations": 5,
-              "iteration_delta_c": 0.024239791665635835,
-              "kcl_relative": 2.4619595251351712e-11,
-              "electrical_energy_relative": 8.84305564593385e-12,
-              "thermal_energy_relative": 6.739125286885452e-13,
-              "joule_w": 0.04069149561829104,
+              "iterations": 4,
+              "iteration_delta_c": 0.06304260809772089,
+              "kcl_relative": 1.1853984460685751e-11,
+              "electrical_energy_relative": 3.5844786465208793e-12,
+              "thermal_energy_relative": 3.8483457531695553e-13,
+              "joule_w": 0.04524971718307227,
               "applied_heat_w": 0.0,
-              "drop_mv": 20.723732507245657,
-              "temperature_rise_c": 10.523706259352394,
+              "drop_mv": 22.584112900201134,
+              "temperature_rise_c": 6.59309605003706,
               "thermal_boundary": "lumped_substrate",
               "board_area_estimated": false,
               "board_area_mm2": 4771.272770687478,
-              "heat_rejected_w": 0.04069149561831845
+              "spreading_model": "45deg_trace_radial_via",
+              "heat_rejected_w": 0.045249717183083786
             },
             {
               "step_mil": 30.492950283089975,
@@ -495,21 +2859,22 @@
                   "area_mil2": 6508740.118768874
                 }
               ],
-              "iterations": 5,
-              "iteration_delta_c": 0.024215585848436305,
-              "kcl_relative": 2.821316513745842e-11,
-              "electrical_energy_relative": 9.50028645362806e-12,
-              "thermal_energy_relative": 1.0902917301758001e-12,
-              "joule_w": 0.04074395645067516,
+              "iterations": 4,
+              "iteration_delta_c": 0.06301843151747111,
+              "kcl_relative": 3.5652547580866664e-11,
+              "electrical_energy_relative": 1.4332007306561332e-11,
+              "thermal_energy_relative": 4.267283569101194e-13,
+              "joule_w": 0.04530225869277615,
               "applied_heat_w": 0.0,
-              "drop_mv": 20.732997519012002,
-              "temperature_rise_c": 10.517051798793506,
+              "drop_mv": 22.593610961561538,
+              "temperature_rise_c": 6.591365502499835,
               "thermal_boundary": "lumped_substrate",
               "board_area_estimated": false,
               "board_area_mm2": 4771.272770687478,
-              "heat_rejected_w": 0.040743956450719584,
-              "mesh_drop_relative": 0.0004468727572001764,
-              "mesh_temperature_relative": 0.0006327306060859623
+              "spreading_model": "45deg_trace_radial_via",
+              "heat_rejected_w": 0.04530225869279548,
+              "mesh_drop_relative": 0.0004203870455485263,
+              "mesh_temperature_relative": 0.0002625476521622651
             }
           ],
           "step_mil": 30.492950283089975,
@@ -521,23 +2886,2257 @@
               "area_mil2": 6508740.118768874
             }
           ],
-          "iterations": 5,
-          "iteration_delta_c": 0.024215585848436305,
-          "kcl_relative": 2.821316513745842e-11,
-          "electrical_energy_relative": 9.50028645362806e-12,
-          "thermal_energy_relative": 1.0902917301758001e-12,
-          "joule_w": 0.04074395645067516,
+          "iterations": 4,
+          "iteration_delta_c": 0.06301843151747111,
+          "kcl_relative": 3.5652547580866664e-11,
+          "electrical_energy_relative": 1.4332007306561332e-11,
+          "thermal_energy_relative": 4.267283569101194e-13,
+          "joule_w": 0.04530225869277615,
           "applied_heat_w": 0.0,
-          "drop_mv": 20.73299751901203,
-          "temperature_rise_c": 10.517051798793506,
+          "drop_mv": 22.593610961561872,
+          "temperature_rise_c": 6.591365502499835,
           "thermal_boundary": "lumped_substrate",
           "board_area_estimated": false,
           "board_area_mm2": 4771.272770687478,
-          "heat_rejected_w": 0.040743956450719584,
-          "mesh_drop_relative": 0.0004468727572001764,
-          "mesh_temperature_relative": 0.0006327306060859623,
+          "spreading_model": "45deg_trace_radial_via",
+          "heat_rejected_w": 0.04530225869279548,
+          "mesh_drop_relative": 0.0004203870455485263,
+          "mesh_temperature_relative": 0.0002625476521622651,
           "mesh_converged": true,
-          "layer_depths_estimated": true
+          "adjoint": {
+            "verified": true,
+            "objective": "maximum_load_drop_mv",
+            "assumptions": "Fixed temperature, topology, contacts and mesh. Equal subgradient at tied loads.",
+            "active_load_indices": [
+              0
+            ],
+            "adjoint_residual": 1.0913936421275139e-11,
+            "reciprocity_relative": 2.3033814456592464e-15,
+            "tracks": [
+              {
+                "element_id": "2a6f347ab33eb1b4",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -0.8445640007914924
+              },
+              {
+                "element_id": "3e95b5e2345587b4",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -0.8272129514681238
+              },
+              {
+                "element_id": "e395682cc8014010",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -0.11739608405639085
+              },
+              {
+                "element_id": "fc99f009d1747e2e",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -0.02990563724304098
+              },
+              {
+                "element_id": "171d74ae26b1129a",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -0.0007268783980741652
+              },
+              {
+                "element_id": "211177435bfa1e0b",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -0.0003956805298220803
+              },
+              {
+                "element_id": "620e1bda0545465f",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.3566855963704603e-07
+              },
+              {
+                "element_id": "d3d796a7bb1567d6",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -2.0957292429862812e-08
+              },
+              {
+                "element_id": "fc1764ea0c6fa49c",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.5087183141982376e-09
+              },
+              {
+                "element_id": "6c7293b622a7cbce",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -1.9895818175188405e-10
+              },
+              {
+                "element_id": "52840c5466560583",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -6.758193541832203e-15
+              },
+              {
+                "element_id": "fe3e6d7edb509269",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -4.813784433269389e-15
+              },
+              {
+                "element_id": "b3525451cd60b2da",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.3877787807826457e-15
+              },
+              {
+                "element_id": "a9677a2e1d04535d",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": -4.92736983777032e-17
+              },
+              {
+                "element_id": "644eb185ea5290db",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": -9.60415553764269e-18
+              },
+              {
+                "element_id": "f2f7e6701892477e",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -2.5175743698251665e-24
+              },
+              {
+                "element_id": "e49df6805cd045bd",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -8.914974944712924e-25
+              },
+              {
+                "element_id": "0c48ade54871e4fe",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -8.47851453240525e-26
+              },
+              {
+                "element_id": "b3f5de8029dbbb38",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.347471779662674e-26
+              },
+              {
+                "element_id": "1a4ecd0479f98074",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.2081013879246725e-26
+              },
+              {
+                "element_id": "5b94df3d1b6feaa2",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -8.737076271430033e-27
+              },
+              {
+                "element_id": "5270fe802e0b5aed",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -7.072692413500637e-28
+              },
+              {
+                "element_id": "7826aae13ef0dabe",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -3.575587813920083e-28
+              },
+              {
+                "element_id": "34f09c351e54e412",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -3.0602469582159916e-28
+              },
+              {
+                "element_id": "9b89aa0302937f3a",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.3691733450682324e-28
+              },
+              {
+                "element_id": "b62719e6806cb3fb",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -2.3599169803243893e-29
+              },
+              {
+                "element_id": "81c14cea4f0f6420",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.8932313511543448e-29
+              },
+              {
+                "element_id": "ee7fa95f4bb6da71",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": -1.948951907349295e-30
+              },
+              {
+                "element_id": "272551d1a0610bcb",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 0.0
+              },
+              {
+                "element_id": "d7235f11bb8f236d",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 2.2901278801860302e-27
+              },
+              {
+                "element_id": "fae92982fd39d932",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 3.081855410350941e-26
+              },
+              {
+                "element_id": "d75d9cad49ae4d53",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 5.408257125333877e-25
+              },
+              {
+                "element_id": "0bcf09a31dad5926",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 1.606190535751043e-24
+              },
+              {
+                "element_id": "d045d8934962973d",
+                "layer_id": 1,
+                "width_mil": 12.0,
+                "d_drop_mv_per_mil": 1.1622589417575081e-10
+              },
+              {
+                "element_id": "06f083c7dba1bcd8",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": 1.0650612339274393e-08
+              },
+              {
+                "element_id": "fa250eae2743c81e",
+                "layer_id": 1,
+                "width_mil": 20.0,
+                "d_drop_mv_per_mil": 2.8797569026808536e-06
+              },
+              {
+                "element_id": "abc5ad3938ba054e",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": 1.8022824328576056e-05
+              },
+              {
+                "element_id": "2d168e9650c635ca",
+                "layer_id": 1,
+                "width_mil": 8.0,
+                "d_drop_mv_per_mil": 3.984463170996742e-05
+              }
+            ],
+            "via_segments": [
+              {
+                "element_id": "0e252a564a13e1f0",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005067172281047332,
+                "d_drop_mv_per_ohm": 1.6752518275093292e-20
+              },
+              {
+                "element_id": "0e252a564a13e1f0",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005067281349221524,
+                "d_drop_mv_per_ohm": 1.67461204693722e-20
+              },
+              {
+                "element_id": "0e252a564a13e1f0",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005067334824494779,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "243b36a008d35e26",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005071957652952845,
+                "d_drop_mv_per_ohm": -0.7719875325052439
+              },
+              {
+                "element_id": "243b36a008d35e26",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005070507752701861,
+                "d_drop_mv_per_ohm": -0.7719875325043116
+              },
+              {
+                "element_id": "243b36a008d35e26",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005069738141066897,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "24c455f3107912fb",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005065930622695071,
+                "d_drop_mv_per_ohm": 3.7473126538696234e-22
+              },
+              {
+                "element_id": "24c455f3107912fb",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005065945598610445,
+                "d_drop_mv_per_ohm": 3.747290498339863e-22
+              },
+              {
+                "element_id": "24c455f3107912fb",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.000506595294118469,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "42e506e56fbb6627",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005067391865255504,
+                "d_drop_mv_per_ohm": -3.2468769642145404e-20
+              },
+              {
+                "element_id": "42e506e56fbb6627",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005067512201503069,
+                "d_drop_mv_per_ohm": -3.246722761388562e-20
+              },
+              {
+                "element_id": "42e506e56fbb6627",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005067571201424621,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "477ef126b402b70a",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005068271759584869,
+                "d_drop_mv_per_ohm": 7.815026016701342e-20
+              },
+              {
+                "element_id": "477ef126b402b70a",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005068426778467395,
+                "d_drop_mv_per_ohm": 7.812339841188122e-20
+              },
+              {
+                "element_id": "477ef126b402b70a",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005068502783013767,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "51761c41e42729cb",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005083037897003904,
+                "d_drop_mv_per_ohm": 1.2535344172541036
+              },
+              {
+                "element_id": "51761c41e42729cb",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005075657782065694,
+                "d_drop_mv_per_ohm": 1.2535344172522331
+              },
+              {
+                "element_id": "51761c41e42729cb",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005071884266873787,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "6a7b4cffe4c17f84",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005068080804179557,
+                "d_drop_mv_per_ohm": 2.8557361219609337e-21
+              },
+              {
+                "element_id": "6a7b4cffe4c17f84",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005068221707551218,
+                "d_drop_mv_per_ohm": 2.851310079946147e-21
+              },
+              {
+                "element_id": "6a7b4cffe4c17f84",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.000506829079137295,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "7138ee8da5078997",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.000509619526349718,
+                "d_drop_mv_per_ohm": 2499.999999812102
+              },
+              {
+                "element_id": "7138ee8da5078997",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005084147173968924,
+                "d_drop_mv_per_ohm": 2499.9999998121
+              },
+              {
+                "element_id": "7138ee8da5078997",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005077113024962133,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "7e2dc343eb4416cc",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005069714143238906,
+                "d_drop_mv_per_ohm": -9.984770457800213e-21
+              },
+              {
+                "element_id": "7e2dc343eb4416cc",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005070009234685673,
+                "d_drop_mv_per_ohm": -9.992947400920366e-21
+              },
+              {
+                "element_id": "7e2dc343eb4416cc",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005070153915715396,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "b14ba684acc7f3b0",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005067371555592222,
+                "d_drop_mv_per_ohm": 2.7225860320492476e-22
+              },
+              {
+                "element_id": "b14ba684acc7f3b0",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005067472387739847,
+                "d_drop_mv_per_ohm": 2.7224776855425593e-22
+              },
+              {
+                "element_id": "b14ba684acc7f3b0",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005067521824953656,
+                "d_drop_mv_per_ohm": 1.46480316291111e-27
+              },
+              {
+                "element_id": "c13eaf7752758012",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005087358941684119,
+                "d_drop_mv_per_ohm": 999.9999999992236
+              },
+              {
+                "element_id": "c13eaf7752758012",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005076707090261757,
+                "d_drop_mv_per_ohm": 999.9999999992293
+              },
+              {
+                "element_id": "c13eaf7752758012",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.0005071304503714928,
+                "d_drop_mv_per_ohm": 0.0
+              },
+              {
+                "element_id": "f232e51d2c1ffe4e",
+                "layer_id": 1,
+                "to_layer_id": 15,
+                "r_ohm": 0.0005065885088062509,
+                "d_drop_mv_per_ohm": 4.2201869461536973e-22
+              },
+              {
+                "element_id": "f232e51d2c1ffe4e",
+                "layer_id": 15,
+                "to_layer_id": 16,
+                "r_ohm": 0.0005065897318462921,
+                "d_drop_mv_per_ohm": 4.235981933343362e-22
+              },
+              {
+                "element_id": "f232e51d2c1ffe4e",
+                "layer_id": 16,
+                "to_layer_id": 2,
+                "r_ohm": 0.000506590331493264,
+                "d_drop_mv_per_ohm": 0.0
+              }
+            ]
+          },
+          "elements": [
+            {
+              "element_id": "0e252a564a13e1f0",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 12.0,
+              "current_a": 6.632943480679079e-12,
+              "current_density_a_mm2": 3.70669151053103e-10,
+              "temp_rise_c": 0.4183073638324516,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "0e252a564a13e1f0",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 12.0,
+              "current_a": 6.632800713189947e-12,
+              "current_density_a_mm2": 3.7066117276953266e-10,
+              "temp_rise_c": 0.4255220566281489,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "0e252a564a13e1f0",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4255220566281489,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "243b36a008d35e26",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.571695260335399,
+              "current_density_a_mm2": 31.948078168745344,
+              "temp_rise_c": 0.7010938281766915,
+              "ipc_temp_rise_c": 5.645261113876851
+            },
+            {
+              "element_id": "243b36a008d35e26",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.5716952603354024,
+              "current_density_a_mm2": 31.948078168745536,
+              "temp_rise_c": 0.6265772307227349,
+              "ipc_temp_rise_c": 5.645261113876928
+            },
+            {
+              "element_id": "243b36a008d35e26",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.5510548302382934,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "24c455f3107912fb",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.536658198499391e-13,
+              "current_density_a_mm2": 5.329376028332262e-11,
+              "temp_rise_c": 0.35223900315955303,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "24c455f3107912fb",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.536630006292556e-13,
+              "current_density_a_mm2": 5.3293602736655675e-11,
+              "temp_rise_c": 0.3532740333279047,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "24c455f3107912fb",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.3532740333279047,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "42e506e56fbb6627",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 12.0,
+              "current_a": 7.079397535677173e-12,
+              "current_density_a_mm2": 3.95618367947895e-10,
+              "temp_rise_c": 0.4297852444115217,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "42e506e56fbb6627",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 12.0,
+              "current_a": 7.07922942396859e-12,
+              "current_density_a_mm2": 3.956089733518933e-10,
+              "temp_rise_c": 0.4378059265361285,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "42e506e56fbb6627",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4378059265361285,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "477ef126b402b70a",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.706811337743233e-12,
+              "current_density_a_mm2": 5.424462802185004e-10,
+              "temp_rise_c": 0.47574947358051023,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "477ef126b402b70a",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 12.0,
+              "current_a": 9.704803149232037e-12,
+              "current_density_a_mm2": 5.4233405650775e-10,
+              "temp_rise_c": 0.4864746735983189,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "477ef126b402b70a",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4864746735983189,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "51761c41e42729cb",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9283047396624688,
+              "current_density_a_mm2": 51.87650562251299,
+              "temp_rise_c": 1.427184923502338,
+              "ipc_temp_rise_c": 16.988387636428048
+            },
+            {
+              "element_id": "51761c41e42729cb",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9283047396624609,
+              "current_density_a_mm2": 51.87650562251254,
+              "temp_rise_c": 1.0475381600938458,
+              "ipc_temp_rise_c": 16.988387636427717
+            },
+            {
+              "element_id": "51761c41e42729cb",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.6632254611667177,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "6a7b4cffe4c17f84",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.7798773191698717e-12,
+              "current_density_a_mm2": 9.946498365275148e-11,
+              "temp_rise_c": 0.465619027670619,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "6a7b4cffe4c17f84",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.7781164632700592e-12,
+              "current_density_a_mm2": 9.936658164413924e-11,
+              "temp_rise_c": 0.4754141537613394,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "6a7b4cffe4c17f84",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4754141537613394,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 12.0,
+              "current_a": 2.49999999991082,
+              "current_density_a_mm2": 139.70763964731213,
+              "temp_rise_c": 2.1829624967071837,
+              "ipc_temp_rise_c": 161.43280770402168
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 12.0,
+              "current_a": 2.4999999999108176,
+              "current_density_a_mm2": 139.70763964731202,
+              "temp_rise_c": 1.6525167804677454,
+              "ipc_temp_rise_c": 161.43280770402143
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.9362676472824373,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7e2dc343eb4416cc",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.0918766730120814e-11,
+              "current_density_a_mm2": 6.101740511116779e-10,
+              "temp_rise_c": 0.5532178846678497,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7e2dc343eb4416cc",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.0918131221481252e-11,
+              "current_density_a_mm2": 6.101385369468732e-10,
+              "temp_rise_c": 0.5727228536766418,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7e2dc343eb4416cc",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.5727228536766418,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b14ba684acc7f3b0",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 12.0,
+              "current_a": 8.28443457482614e-13,
+              "current_density_a_mm2": 4.6295952012113233e-11,
+              "temp_rise_c": 0.4282458297766207,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b14ba684acc7f3b0",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 12.0,
+              "current_a": 8.28426973183024e-13,
+              "current_density_a_mm2": 4.6295030819078415e-11,
+              "temp_rise_c": 0.43522709325049436,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b14ba684acc7f3b0",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.7116092795443182e-15,
+              "current_density_a_mm2": 9.56499569808413e-14,
+              "temp_rise_c": 0.43522709325049436,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "c13eaf7752758012",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9999999999995003,
+              "current_density_a_mm2": 55.883055860890394,
+              "temp_rise_c": 1.7360529984457798,
+              "ipc_temp_rise_c": 20.117902066039814
+            },
+            {
+              "element_id": "c13eaf7752758012",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.9999999999995024,
+              "current_density_a_mm2": 55.883055860890515,
+              "temp_rise_c": 1.1867621358630307,
+              "ipc_temp_rise_c": 20.117902066039914
+            },
+            {
+              "element_id": "c13eaf7752758012",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.6330492608265357,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f232e51d2c1ffe4e",
+              "kind": "VIA",
+              "layer_id": 1,
+              "start_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.010175747213561e-12,
+              "current_density_a_mm2": 5.645170771088033e-11,
+              "temp_rise_c": 0.34983558970091005,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f232e51d2c1ffe4e",
+              "kind": "VIA",
+              "layer_id": 15,
+              "start_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 1.0118854665350408e-12,
+              "current_density_a_mm2": 5.6547252051229084e-11,
+              "temp_rise_c": 0.35068096639397595,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f232e51d2c1ffe4e",
+              "kind": "VIA",
+              "layer_id": 16,
+              "start_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.35068096639397595,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "06f083c7dba1bcd8",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2374.406,
+                -1284.7215
+              ],
+              "end_xy": [
+                2315.55375,
+                -1343.57375
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.0000000000000286,
+              "current_density_a_mm2": 140.60742407199504,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 19.042073483472315
+            },
+            {
+              "element_id": "06f083c7dba1bcd8",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2315.55375,
+                -1343.57375
+              ],
+              "end_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.12636327009068044,
+              "current_density_a_mm2": 17.76761390476384,
+              "temp_rise_c": 1.651383371110026,
+              "ipc_temp_rise_c": 0.172959115454538
+            },
+            {
+              "element_id": "0bcf09a31dad5926",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2510.2325,
+                -1794.563
+              ],
+              "end_xy": [
+                2510.2325,
+                -1755.193
+              ],
+              "width_mil": 20.0,
+              "current_a": 7.063939001195385e-12,
+              "current_density_a_mm2": 3.972969067039025e-10,
+              "temp_rise_c": 0.4248071756730489,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "0c48ade54871e4fe",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1509.1305
+              ],
+              "end_xy": [
+                2307.477,
+                -1485.5085
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.774863682529583e-12,
+              "current_density_a_mm2": 9.98236041917651e-11,
+              "temp_rise_c": 0.4603554845631059,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "171d74ae26b1129a",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                475.0,
+                -1204.8
+              ],
+              "end_xy": [
+                474.8035,
+                -1204.013
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3337422974053472,
+              "current_density_a_mm2": 46.926644742034206,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 1.5723817319186293
+            },
+            {
+              "element_id": "1a4ecd0479f98074",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1990.5485,
+                -1062.281
+              ],
+              "end_xy": [
+                1990.5485,
+                -1036.6905
+              ],
+              "width_mil": 20.0,
+              "current_a": 9.556405282221155e-13,
+              "current_density_a_mm2": 5.37480612048434e-11,
+              "temp_rise_c": 0.3516709257704984,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "211177435bfa1e0b",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.9,
+                -1800.0
+              ],
+              "end_xy": [
+                2246.8952403,
+                -1800.0049942
+              ],
+              "width_mil": 20.0,
+              "current_a": 7.743922317262982e-14,
+              "current_density_a_mm2": 4.355411876975806e-12,
+              "temp_rise_c": 2.6533607471970417,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "211177435bfa1e0b",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.8952403,
+                -1800.0049942
+              ],
+              "end_xy": [
+                2246.4535,
+                -1800.4685
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.103655962933448,
+              "current_density_a_mm2": 62.07288880390597,
+              "temp_rise_c": 2.6533607471970417,
+              "ipc_temp_rise_c": 5.264619423542595
+            },
+            {
+              "element_id": "272551d1a0610bcb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0,
+                -1570.0
+              ],
+              "end_xy": [
+                2307.0362242,
+                -1570.011695
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4681432331127873,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "272551d1a0610bcb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0362242,
+                -1570.011695
+              ],
+              "end_xy": [
+                2307.477,
+                -1570.154
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4681438390369871,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "2a6f347ab33eb1b4",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                474.8035,
+                -1308.3435
+              ],
+              "end_xy": [
+                400.0005,
+                -1383.1465
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.000000000000047,
+              "current_density_a_mm2": 140.60742407199763,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 19.042073483473107
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "end_xy": [
+                2306.49275,
+                -1352.63475
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.06267808334978693,
+              "current_density_a_mm2": 8.81300384558309,
+              "temp_rise_c": 1.5584515131581997,
+              "ipc_temp_rise_c": 0.0351468412246471
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2306.49275,
+                -1352.63475
+              ],
+              "end_xy": [
+                2294.68175,
+                -1364.44575
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.07949963666530178,
+              "current_density_a_mm2": 11.178239126167293,
+              "temp_rise_c": 1.5527115939754719,
+              "ipc_temp_rise_c": 0.060331498045219444
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2294.68175,
+                -1364.44575
+              ],
+              "end_xy": [
+                2291.729,
+                -1367.3985
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.16315501727247955,
+              "current_density_a_mm2": 22.940806703104553,
+              "temp_rise_c": 1.4718319234194885,
+              "ipc_temp_rise_c": 0.3091503678557771
+            },
+            {
+              "element_id": "2d168e9650c635ca",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2291.729,
+                -1367.3985
+              ],
+              "end_xy": [
+                2256.296,
+                -1402.8315
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.07169526033527715,
+              "current_density_a_mm2": 10.080885873914111,
+              "temp_rise_c": 1.42646742244976,
+              "ipc_temp_rise_c": 0.047704149750105354
+            },
+            {
+              "element_id": "34f09c351e54e412",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1990.0,
+                -1063.0
+              ],
+              "end_xy": [
+                1990.0192891,
+                -1062.974715
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.0845900977583965e-12,
+              "current_density_a_mm2": 6.100056792791882e-11,
+              "temp_rise_c": 0.3514980142761952,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "34f09c351e54e412",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1990.0192891,
+                -1062.974715
+              ],
+              "end_xy": [
+                1990.5485,
+                -1062.281
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.301704770670371e-13,
+              "current_density_a_mm2": 4.669125292840479e-11,
+              "temp_rise_c": 0.35149819596970827,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "3e95b5e2345587b4",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                474.8035,
+                -1204.013
+              ],
+              "end_xy": [
+                474.8035,
+                -1204.82
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3337422974053472,
+              "current_density_a_mm2": 46.926644742034206,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 1.5723817319186293
+            },
+            {
+              "element_id": "3e95b5e2345587b4",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                474.8035,
+                -1204.82
+              ],
+              "end_xy": [
+                474.8035,
+                -1308.3435
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.000000000000047,
+              "current_density_a_mm2": 140.60742407199763,
+              "temp_rise_c": 6.591192861043279,
+              "ipc_temp_rise_c": 19.042073483473107
+            },
+            {
+              "element_id": "5270fe802e0b5aed",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0,
+                -1510.0
+              ],
+              "end_xy": [
+                2307.0092533,
+                -1509.9831326
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.45891343449718003,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "5270fe802e0b5aed",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.0092533,
+                -1509.9831326
+              ],
+              "end_xy": [
+                2307.477,
+                -1509.1305
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.154259178994587e-13,
+              "current_density_a_mm2": 4.586197513495269e-11,
+              "temp_rise_c": 0.4589155247869024,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "52840c5466560583",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1335.9025
+              ],
+              "end_xy": [
+                2232.674,
+                -1363.4615
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.500000000000436,
+              "current_density_a_mm2": 46.86914135737121,
+              "temp_rise_c": 0.7480292401716679,
+              "ipc_temp_rise_c": 2.0202484660359095
+            },
+            {
+              "element_id": "5b94df3d1b6feaa2",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2486.6105,
+                -1690.2325
+              ],
+              "end_xy": [
+                2486.6105,
+                -1715.823
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.273645273693549e-13,
+              "current_density_a_mm2": 4.653343798477812e-11,
+              "temp_rise_c": 0.4244411848555561,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "620e1bda0545465f",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2295.666,
+                -1365.43
+              ],
+              "end_xy": [
+                2295.666,
+                -1371.3355
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.2422520562025824,
+              "current_density_a_mm2": 13.624975039515322,
+              "temp_rise_c": 1.4827467989982364,
+              "ipc_temp_rise_c": 0.16773570655653353
+            },
+            {
+              "element_id": "644eb185ea5290db",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2375.0,
+                -1204.8
+              ],
+              "end_xy": [
+                2374.406,
+                -1204.013
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3221672404445023,
+              "current_density_a_mm2": 45.299105799283225,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 1.4511669089689607
+            },
+            {
+              "element_id": "6c7293b622a7cbce",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "end_xy": [
+                2307.477,
+                -1353.619
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.04529186917407399,
+              "current_density_a_mm2": 4.245582037314773,
+              "temp_rise_c": 1.5584515131581997,
+              "ipc_temp_rise_c": 0.008611214783938217
+            },
+            {
+              "element_id": "7826aae13ef0dabe",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1930.0,
+                -1063.0
+              ],
+              "end_xy": [
+                1929.9816035,
+                -1062.9721535
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.3492309757761066,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "7826aae13ef0dabe",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1929.9816035,
+                -1062.9721535
+              ],
+              "end_xy": [
+                1929.525,
+                -1062.281
+              ],
+              "width_mil": 20.0,
+              "current_a": 9.16082684950811e-13,
+              "current_density_a_mm2": 5.152321062715473e-11,
+              "temp_rise_c": 0.34923111121898637,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "81c14cea4f0f6420",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                400.0,
+                -1383.5
+              ],
+              "end_xy": [
+                400.0000566,
+                -1383.4600001
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.7107329066928665e-12,
+              "current_density_a_mm2": 9.62166989141095e-11,
+              "temp_rise_c": 2.483447582368685,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "81c14cea4f0f6420",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                400.0000566,
+                -1383.4600001
+              ],
+              "end_xy": [
+                400.0005,
+                -1383.1465
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.1827471379417211e-13,
+              "current_density_a_mm2": 1.2276418098659852e-11,
+              "temp_rise_c": 2.4834525811845336,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "9b89aa0302937f3a",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2486.5,
+                -1690.0
+              ],
+              "end_xy": [
+                2486.5073704,
+                -1690.0155078
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.0083235823805934e-12,
+              "current_density_a_mm2": 1.1295408224862732e-10,
+              "temp_rise_c": 0.42332311290884633,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "9b89aa0302937f3a",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2486.5073704,
+                -1690.0155078
+              ],
+              "end_xy": [
+                2486.6105,
+                -1690.2325
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.611747979748064e-13,
+              "current_density_a_mm2": 4.843502800758192e-11,
+              "temp_rise_c": 0.42332322013840945,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "a9677a2e1d04535d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6,
+                -1335.4
+              ],
+              "end_xy": [
+                2232.6028828,
+                -1335.4195755
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.7480443140130223,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "a9677a2e1d04535d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6028828,
+                -1335.4195755
+              ],
+              "end_xy": [
+                2232.674,
+                -1335.9025
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.2272348258846621,
+              "current_density_a_mm2": 21.300602351393152,
+              "temp_rise_c": 0.7480443140130223,
+              "ipc_temp_rise_c": 0.3365168405512297
+            },
+            {
+              "element_id": "abc5ad3938ba054e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2256.296,
+                -1402.8315
+              ],
+              "end_xy": [
+                2232.674,
+                -1402.8315
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.07169526033527715,
+              "current_density_a_mm2": 10.080885873914111,
+              "temp_rise_c": 1.42646742244976,
+              "ipc_temp_rise_c": 0.047704149750105354
+            },
+            {
+              "element_id": "b3525451cd60b2da",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1363.4615
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.5000000000004324,
+              "current_density_a_mm2": 28.121484814422526,
+              "temp_rise_c": 0.7292909799355227,
+              "ipc_temp_rise_c": 0.8706799637668969
+            },
+            {
+              "element_id": "b3f5de8029dbbb38",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                1929.525,
+                -1062.281
+              ],
+              "end_xy": [
+                1929.525,
+                -1036.6905
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.0055205123779648e-12,
+              "current_density_a_mm2": 5.655345963880568e-11,
+              "temp_rise_c": 0.3493718179021302,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b62719e6806cb3fb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6,
+                -1403.5
+              ],
+              "end_xy": [
+                2232.6043742,
+                -1403.4604842
+              ],
+              "width_mil": 20.0,
+              "current_a": 8.66154672758289e-13,
+              "current_density_a_mm2": 4.871511095378454e-11,
+              "temp_rise_c": 0.7842726351495364,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "b62719e6806cb3fb",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.6043742,
+                -1403.4604842
+              ],
+              "end_xy": [
+                2232.674,
+                -1402.8315
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.7207990357028417e-13,
+              "current_density_a_mm2": 1.530258175310935e-11,
+              "temp_rise_c": 0.7842762472221931,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d045d8934962973d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4,
+                -1335.4
+              ],
+              "end_xy": [
+                2307.4000845,
+                -1335.4199996
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 1.5602539578642918,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d045d8934962973d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.4000845,
+                -1335.4199996
+              ],
+              "end_xy": [
+                2307.4687,
+                -1351.6588
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.002082875909699571,
+              "current_density_a_mm2": 0.19524521088297447,
+              "temp_rise_c": 1.5602539578642918,
+              "ipc_temp_rise_c": 7.863520833664951e-06
+            },
+            {
+              "element_id": "d3d796a7bb1567d6",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1353.619
+              ],
+              "end_xy": [
+                2297.6345,
+                -1363.4615
+              ],
+              "width_mil": 12.0,
+              "current_a": 0.11732259003081857,
+              "current_density_a_mm2": 10.997618113125103,
+              "temp_rise_c": 1.5549225849803636,
+              "ipc_temp_rise_c": 0.07490695512966838
+            },
+            {
+              "element_id": "d7235f11bb8f236d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.0,
+                -1760.6
+              ],
+              "end_xy": [
+                2350.0135835,
+                -1760.608637
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.5332329753941936,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d7235f11bb8f236d",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.0135835,
+                -1760.608637
+              ],
+              "end_xy": [
+                2350.784,
+                -1761.0985
+              ],
+              "width_mil": 20.0,
+              "current_a": 4.566011276769872e-12,
+              "current_density_a_mm2": 2.568060335641098e-10,
+              "temp_rise_c": 0.533239413269486,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d75d9cad49ae4d53",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.784,
+                -1761.0985
+              ],
+              "end_xy": [
+                2350.784,
+                -1760.63
+              ],
+              "width_mil": 20.0,
+              "current_a": 4.566011276769872e-12,
+              "current_density_a_mm2": 2.568060335641098e-10,
+              "temp_rise_c": 0.533239413269486,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "d75d9cad49ae4d53",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2350.784,
+                -1760.63
+              ],
+              "end_xy": [
+                2350.784,
+                -1717.7915
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.0915345123478175e-11,
+              "current_density_a_mm2": 6.13911424267614e-10,
+              "temp_rise_c": 0.5407802591458517,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "e395682cc8014010",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.4535,
+                -1800.4685
+              ],
+              "end_xy": [
+                2246.89,
+                -1800.4685
+              ],
+              "width_mil": 20.0,
+              "current_a": 1.103655962933448,
+              "current_density_a_mm2": 62.07288880390597,
+              "temp_rise_c": 2.6533607471970417,
+              "ipc_temp_rise_c": 5.264619423542595
+            },
+            {
+              "element_id": "e395682cc8014010",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2246.89,
+                -1800.4685
+              ],
+              "end_xy": [
+                2283.855,
+                -1800.4685
+              ],
+              "width_mil": 20.0,
+              "current_a": 2.499999999910821,
+              "current_density_a_mm2": 140.60742406697534,
+              "temp_rise_c": 2.652840686774405,
+              "ipc_temp_rise_c": 33.76188934650167
+            },
+            {
+              "element_id": "e49df6805cd045bd",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                289.7645,
+                -1361.493
+              ],
+              "end_xy": [
+                289.7645,
+                -1360.63
+              ],
+              "width_mil": 20.0,
+              "current_a": 5.886392329921288e-14,
+              "current_density_a_mm2": 3.3106818503494313e-12,
+              "temp_rise_c": 0.4109199954822238,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "e49df6805cd045bd",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                289.7645,
+                -1360.63
+              ],
+              "end_xy": [
+                289.7645,
+                -1318.186
+              ],
+              "width_mil": 20.0,
+              "current_a": 6.6289871968616235e-12,
+              "current_density_a_mm2": 3.7283392558276855e-10,
+              "temp_rise_c": 0.4137071937307429,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "ee7fa95f4bb6da71",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                290.0,
+                -1360.6
+              ],
+              "end_xy": [
+                289.9926029,
+                -1360.6280493
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0,
+              "current_density_a_mm2": 0.0,
+              "temp_rise_c": 0.4109162523804345,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "ee7fa95f4bb6da71",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                289.9926029,
+                -1360.6280493
+              ],
+              "end_xy": [
+                289.7645,
+                -1361.493
+              ],
+              "width_mil": 20.0,
+              "current_a": 5.886392329921288e-14,
+              "current_density_a_mm2": 3.3106818503494313e-12,
+              "temp_rise_c": 0.4109199954822238,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "f2f7e6701892477e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2307.477,
+                -1570.154
+              ],
+              "end_xy": [
+                2307.477,
+                -1595.7445
+              ],
+              "width_mil": 20.0,
+              "current_a": 9.712449825726839e-12,
+              "current_density_a_mm2": 5.462570205695636e-10,
+              "temp_rise_c": 0.46988874036121175,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "fa250eae2743c81e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2232.674,
+                -1402.8315
+              ],
+              "end_xy": [
+                2232.674,
+                -1379.2095
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.0716952603349554,
+              "current_density_a_mm2": 4.032354349547548,
+              "temp_rise_c": 0.7842762472221931,
+              "ipc_temp_rise_c": 0.010540459756270113
+            },
+            {
+              "element_id": "fae92982fd39d932",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2509.4,
+                -1795.0
+              ],
+              "end_xy": [
+                2510.2325,
+                -1794.563
+              ],
+              "width_mil": 20.0,
+              "current_a": 6.3448881726474274e-12,
+              "current_density_a_mm2": 3.5685535279231883e-10,
+              "temp_rise_c": 0.4221279676408227,
+              "ipc_temp_rise_c": 0.0
+            },
+            {
+              "element_id": "fc1764ea0c6fa49c",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2297.6345,
+                -1363.4615
+              ],
+              "end_xy": [
+                2295.666,
+                -1365.43
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.11732259003083287,
+              "current_density_a_mm2": 6.598570867875865,
+              "temp_rise_c": 1.4897491124087816,
+              "ipc_temp_rise_c": 0.03228315035238249
+            },
+            {
+              "element_id": "fc99f009d1747e2e",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                400.0005,
+                -1383.1465
+              ],
+              "end_xy": [
+                400.0005,
+                -1359.5245
+              ],
+              "width_mil": 20.0,
+              "current_a": 0.9999999999994899,
+              "current_density_a_mm2": 56.24296962876772,
+              "temp_rise_c": 2.4834525811845336,
+              "ipc_temp_rise_c": 4.207437094711792
+            },
+            {
+              "element_id": "fe3e6d7edb509269",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2374.406,
+                -1204.013
+              ],
+              "end_xy": [
+                2374.406,
+                -1204.82
+              ],
+              "width_mil": 8.0,
+              "current_a": 0.3221672404445023,
+              "current_density_a_mm2": 45.299105799283225,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 1.4511669089689607
+            },
+            {
+              "element_id": "fe3e6d7edb509269",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "start_xy": [
+                2374.406,
+                -1204.82
+              ],
+              "end_xy": [
+                2374.406,
+                -1284.7215
+              ],
+              "width_mil": 8.0,
+              "current_a": 1.0000000000000286,
+              "current_density_a_mm2": 140.60742407199504,
+              "temp_rise_c": 5.268691784540861,
+              "ipc_temp_rise_c": 19.042073483472315
+            }
+          ],
+          "ipc_peak_rise_c": 161.43280770402168,
+          "layer_depths_estimated": true,
+          "element_violations": [
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 161.43280770402168,
+              "limit": 25.0
+            },
+            {
+              "element_id": "7138ee8da5078997",
+              "kind": "VIA",
+              "layer_id": 15,
+              "field": "ipc_temp_rise_c",
+              "value": 161.43280770402143,
+              "limit": 25.0
+            },
+            {
+              "element_id": "e395682cc8014010",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 33.76188934650167,
+              "limit": 25.0
+            }
+          ]
         }
       }
     }

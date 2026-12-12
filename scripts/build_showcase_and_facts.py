@@ -8,12 +8,15 @@ import html
 import json
 import shutil
 import sys
+from tempfile import TemporaryDirectory
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from physpcb import __version__
 from physpcb.agent.evaluator import evaluate_provider_on_bench
+from physpcb.agent.optimizer import optimize_project
+from physpcb.project_config import load_project_config
 from physpcb.selftest import run_full_selftest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -188,6 +191,47 @@ def _validation_scope(validation: Dict[str, Any]) -> str:
     )
 
 
+def _search_evidence():
+    summary = []
+    for case, name, label in (("case3_narrow_corridor_rollback", "case3", "窄走廊"),
+                               ("case5_official_4layer_ai_board", "case5", "四层板")):
+        project = CASES_DIR / case / "project"
+        config = load_project_config(project, ROOT / "docs" / f"physpcb.{name}.json")
+        with TemporaryDirectory(dir=ROOT / "tmp_out") as tmp:
+            report = optimize_project(project, Path(tmp) / "trial", config)
+            if report["status"] != "IMPROVED" or not report["all_corners_within_limits"]:
+                raise ValueError(f"Optimization regression in {case}")
+            if name == "case3" and not report["delivery"]["offline_passed"]:
+                raise ValueError(f"Delivery regression in {case}: {report['delivery']['failed']}")
+            for ext in ("html", "json"):
+                dest = ROOT / "docs" / f"optimization-{name}.{ext}"
+                if ext == "json":
+                    public = {k: v for k, v in report.items() if k not in {"best_project", "report_path"}}
+                    dest.write_text(json.dumps(public, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+                                    encoding="utf-8")
+                else:
+                    shutil.copyfile(report["report_path"], dest)
+        selected = next(c for c in report["candidates"] if c["id"] == report["selected"])
+        old, new = report["candidates"][0]["objectives"], selected["objectives"]
+        text = (f"{label}在 {len(report['verified_corners'])} 个工况下的最差压降由 {old['drop_mv']:.2f} "
+                f"降至 {new['drop_mv']:.2f} mV，峰值温升由 {old['temp_c']:.2f} 降至 {new['temp_c']:.2f} °C。"
+                f"最差工况 DFM 违规 {new['dfm']} 项。"
+                f"共搜索 {len(report['search_rounds'])} 轮。")
+        failures = report["delivery"]["failed"]
+        labels = dict(elements="元件载流与温升", dfm="DFM", impedance="受控阻抗", pdn="PDN")
+        text += ("离线交付未通过，涉及" + "、".join(labels.get(f, f) for f in failures) + "。"
+                 if failures else "离线交付检查通过。")
+        pdn = report["pdn"]
+        if pdn["verified"]:
+            text += (f"重新解析两份 PCB 并自适应扫描 {pdn['frequency_points']} 个频点后，标称工况 PDN 峰值为 {pdn['before_peak_mohm']:.2f} → "
+                     f"{pdn['after_peak_mohm']:.2f} mΩ，目标为 {pdn['target_mohm']:.2f} mΩ，"
+                     f"{'已达标' if pdn['meets_target'] else '未达标'}。")
+        else:
+            text += "PDN 证据不足，未验证。"
+        summary.append((name, text))
+    return summary
+
+
 def _four_layer_evidence(validation: Dict[str, Any]) -> str:
     trace = validation["four_layer_board"]
     d = trace["solver_diagnostics"]["after"]["ir_drop"]
@@ -278,6 +322,13 @@ def write_facts_md(
         "运行 `python scripts/validate_multiphysics.py` 可重新计算[数值与收敛记录](multiphysics-validation.json)。",
         "",
         _four_layer_evidence(validation),
+        "",
+        "### 自主物理优化",
+        "",
+        "独立离线搜索，未请求官方 DRC。下列温升和阻抗为模型估算。",
+        "",
+        *(f"- {text} [候选报告](optimization-{name}.html) · [复验数据](optimization-{name}.json)"
+          for name, text in validation["optimization"]),
     ])
 
     lines.extend(
@@ -570,7 +621,7 @@ def write_showcase_index_html(
     <button class="tab-btn" id="tabBtnRob" onclick="switchCurtainTab('rob')">🤖 渲染 2：开源机器人 4A 电源板</button>
     <button class="tab-btn" id="tabBtnOnion" onclick="switchCurtainTab('onion')">🔬 微创 3：洋葱皮差异 + 局部显微（93.6% 未动）</button>
     <button class="tab-btn" id="tabBtnFdm" onclick="switchCurtainTab('fdm')">🌡️ 2.5D 覆铜跨桥 FDM（-{pour_drop_pct:.1f}%）</button>
-    <button class="tab-btn" id="tabBtnPdn" onclick="switchCurtainTab('pdn')">⚡ 频域 5：4 层板 PEEC PDN 双曲线（-27.95dB）</button>
+    <button class="tab-btn" id="tabBtnPdn" onclick="switchCurtainTab('pdn')">频域 5 · 假设追加电容的 PDN 预测（-{pdn_meta['peak_reduction_db']:.2f} dB）</button>
     <button class="tab-btn" id="tabBtnF2d" onclick="switchCurtainTab('f2d')">🧲 电磁场 6：2D 静电场奇偶模差分 90Ω</button>
   </div>
 
@@ -648,7 +699,7 @@ def write_showcase_index_html(
       <span class="caption-chip">测试实板：<strong>官方 5MB 4 层 295 器件实板 (`{pdn_meta['net_name']}`)</strong></span>
       <span class="caption-chip">识别去耦电容：<strong>{pdn_meta['decap_count']} 颗</strong></span>
       <span class="caption-chip">层间平面电容：<strong>{pdn_meta['plane_cap_pf']} pF</strong></span>
-      <span class="caption-chip">带内峰值阻抗：<strong>{pdn_meta['max_z_mohm']} → {pdn_meta['remediated_max_z_mohm']} mΩ (-{pdn_meta['peak_reduction_db']:.1f} dB)</strong>（目标 {pdn_meta['target_z_mohm']} mΩ）</span>
+      <span class="caption-chip">假设追加电容后的带内峰值阻抗 <strong>{pdn_meta['max_z_mohm']} → {pdn_meta['remediated_max_z_mohm']} mΩ (-{pdn_meta['peak_reduction_db']:.1f} dB)</strong>（目标 {pdn_meta['target_z_mohm']} mΩ）</span>
     </div>
   </div>
 
@@ -698,6 +749,9 @@ def write_showcase_index_html(
     <tbody>{validation_rows}</tbody>
   </table>
   <p>{html.escape(_four_layer_evidence(validation))}</p>
+  <h3 id="optimization">自主物理优化与落盘复验</h3>
+  <p>独立离线搜索，未请求官方 DRC。下列温升和阻抗为模型估算。</p>
+  {''.join(f'<p>{html.escape(text)} <a href="optimization-{name}.html">候选报告</a> · <a href="optimization-{name}.json">复验数据</a></p>' for name, text in validation["optimization"])}
 
   <h2 id="bench">五、 <code>PhysPCB-Bench</code> {bench['total_cases']} 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <p>修复达标按案例约定判定。案例可以要求验证拒绝放行，例如覆铜超限或锁区约束无解。</p>
@@ -879,6 +933,7 @@ def main() -> None:
         json.dumps(validation, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
     )
     stats = _count_source_stats()
+    validation["optimization"] = _search_evidence()
     community = _load_community_trials()
     llm_traces = _load_llm_traces()
     facts_path = write_facts_md(selftest, bench, stats, community, llm_traces, validation)

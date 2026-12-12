@@ -61,6 +61,7 @@ from physpcb.physics.ir_drop import IrDropReport, ipc_min_width_mil, solve_ir_dr
 from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_return
 from physpcb.physics.pdn_peec import PdnImpedanceReport, analyze_pdn_peec
 from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d, unverified_pour_fdm
+from physpcb.physics.element_limits import check_elements, element_regressions
 from physpcb.schematic import SchematicInferenceReport, infer_power_loads_from_project
 from physpcb.tx_engine import HardwareTransactionManager, sha256_file
 
@@ -303,9 +304,12 @@ def analyze_project(
     include_crosstalk: bool = False,
     include_pdn: bool = False,
     copper: Optional[CopperModel] = None,
+    rail_cache=None,
 ) -> FullAnalysisSnapshot:
     copper = copper or CopperModel(project)
-    ir = solve_ir_drop(project, power_spec, lock=lock, copper=copper)
+    solve = rail_cache.solve if rail_cache is not None else solve_ir_drop
+    ir = solve(project, power_spec, lock=lock, copper=copper)
+    ir.diagnostics["element_violations"] = check_elements(ir, power_spec)
     lr = analyze_loop_and_return(project, copper=copper)
     dfm = analyze_dfm_geometry(
         project, min_clearance_mil=min_clearance_mil, min_edge_clearance_mil=min_edge_clearance_mil, copper=copper,
@@ -343,7 +347,7 @@ def analyze_project(
             secondary = PowerSpec(net_name=target_pour_net, source_xy=pour_source_xy,
                                   source_layer_id=p_fdm.layer_id, copper_oz=copper_oz,
                                   loads=[{"layer_id": p_fdm.layer_id, **load} for load in pour_loads or []])
-            pour_diagnostics = solve_ir_drop(project, secondary, copper=copper).diagnostics
+            pour_diagnostics = solve(project, secondary, copper=copper).diagnostics
         if not pour_diagnostics.get("verified"):
             p_fdm = unverified_pour_fdm(target_pour_net, pour_diagnostics.get("reason", "覆铜网格未收敛"),
                                        layer_id=p_fdm.layer_id, copper_oz=copper_oz, endpoints=p_fdm.endpoints)
@@ -1077,7 +1081,7 @@ def run_healing_loop(
         lock_ok, disp_mm, lock_viols = tx.verify_lock_integrity(cp)
         max_lock_disp_mm = max(max_lock_disp_mm, disp_mm)
 
-        candidate_copper = CopperModel(tx.project)
+        candidate_copper = current_copper.updated(tx.project)
         diff = compare_topology(current_copper, candidate_copper)
         reasoning_trace["topology"] = diff.summary()
         after_snap = analyze_board(tx.project, copper=candidate_copper)
@@ -1086,7 +1090,11 @@ def run_healing_loop(
             current_snap.pour_fdm.findings if current_snap.pour_fdm else [],
             after_snap.pour_fdm.findings if after_snap.pour_fdm else [],
         )
-        drc_ok = not new_findings and not new_pour_findings
+        regressions = element_regressions(
+            getattr(current_snap.ir_drop, "diagnostics", {}).get("element_violations", []),
+            getattr(after_snap.ir_drop, "diagnostics", {}).get("element_violations", []),
+        )
+        drc_ok = not new_findings and not new_pour_findings and not regressions
         connectivity_ok = not current_snap.ir_drop.connectivity_verified or after_snap.ir_drop.connectivity_verified
         if current_snap.pour_fdm and current_snap.pour_fdm.verified:
             connectivity_ok = connectivity_ok and bool(after_snap.pour_fdm and after_snap.pour_fdm.verified)
@@ -1094,6 +1102,8 @@ def run_healing_loop(
         drc_detail = ""
         if new_findings:
             drc_detail = f"New DFM violation (+{len(new_findings)}): " + new_findings[0].evidence
+        if regressions:
+            drc_detail += f" 新增或加重元件过载 {regressions[0]}"
         pour_detail = " | ".join(f"新增覆铜检查问题 {f.code} · {f.title}" for f in new_pour_findings)
 
         if not (fmt_ok and lock_ok and drc_ok and connectivity_ok and diff.preserved):
@@ -1174,6 +1184,7 @@ def run_healing_loop(
     physical_status = "HEALED" if (
         primary.connectivity_verified
         and solved.get("verified", True)
+        and not solved.get("element_violations")
         and solved.get("drop_mv", primary.max_drop_mv) <= power_spec.max_drop_mv
         and solved.get("temperature_rise_c", primary.max_temp_rise_c) <= power_spec.max_temp_rise_c
         and current_snap.dfm.total_violations == 0

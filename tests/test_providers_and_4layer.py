@@ -289,7 +289,20 @@ def test_v04_kernel_upgrades_pour_bridge_stripline_via_ties_and_incremental_matr
     assert out_va.ok and out_va.details["tie_stubs"] >= 2
     ir_after = solve_ir_drop(tx.project, v_spec)
     via_t_after = max(b.temp_rise_c for b in ir_after.branch_metrics if b.kind == "VIA")
-    assert via_t_after < via_t_before * 0.45
+    # Keep the original IPC screen regression separate from the coupled
+    # temperature field, which includes substrate and neighboring trace losses.
+    def ipc_peak(report):
+        return max(el["ipc_temp_rise_c"] for el in report.diagnostics["elements"] if el["kind"] == "VIA")
+
+    assert ipc_peak(ir_after) < ipc_peak(ir_before) * 0.45
+    assert 0 < via_t_after < via_t_before
+    assert ir_after.diagnostics["joule_w"] < ir_before.diagnostics["joule_w"]
+    for report in (ir_before, ir_after):
+        solver = report.diagnostics
+        via_amps = [el["current_a"] for el in solver["elements"] if el["kind"] == "VIA" and el["layer_id"] == 1]
+        assert max(via_amps) <= 3.0 + 1e-6
+        assert solver["thermal_energy_relative"] < 1e-6
+        assert abs(3.0 * solver["drop_mv"] / 1000 - solver["joule_w"]) < 1e-7
     # Verify incremental in-memory fold matches fresh full disk parse
     reparsed = parse_epcb2(tx.epcb2_path)
     assert set(tx.project.tracks.keys()) == set(reparsed.tracks.keys())
@@ -305,7 +318,15 @@ def test_v04_kernel_upgrades_pour_bridge_stripline_via_ties_and_incremental_matr
     )
     merged = run_benchmark_matrix(ROOT / "cases", eval_dir / "runs", eval_dir / "MODEL_MATRIX.md", providers=["openai"], include_baseline=False, merge_history=True)
     ds = next(r for r in merged if r["provider_key"] == "deepseek")
-    assert ds["status"] == "PASSED" and ds["passed_cases"] == 5
+    assert ds["status"] == "SKIPPED_NO_KEY"
+    archived = json.loads(reg.read_text(encoding="utf-8"))
+    assert any(r["provider_key"] == "deepseek" and r["passed_cases"] == 5 for r in archived)
+    from physpcb.agent.evaluator import _fingerprint
+    archived[0]["benchmark_fingerprint"] = _fingerprint(ROOT / "cases", False)
+    reg.write_text(json.dumps(archived), encoding="utf-8")
+    current = run_benchmark_matrix(ROOT / "cases", eval_dir / "runs", eval_dir / "MODEL_MATRIX.md",
+                                   providers=[], include_baseline=False)
+    assert next(r for r in current if r["provider_key"] == "deepseek")["status"] == "PASSED"
 
 
 def test_local_workbench_ui_api_and_batch_via_non_overlap() -> None:

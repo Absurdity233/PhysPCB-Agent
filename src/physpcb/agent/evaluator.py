@@ -9,6 +9,7 @@ deterministic baseline, saving auditable JSON traces and generating
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from dataclasses import asdict, dataclass
@@ -18,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from physpcb import __version__
 from physpcb.agent.providers import BUILTIN_PROVIDERS, UnifiedLLMClient
-from physpcb.agent.runtime import HealingRunResult, run_healing_loop
+from physpcb.agent.runtime import HealingRunResult, _new_findings, run_healing_loop
 from physpcb.certificate import run_solver_diagnostics, summarize_delivery_verification
 from physpcb.models import ConstraintLock, PowerSpec
 from physpcb.report import generate_html_report
@@ -73,8 +74,13 @@ def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str
                     and all(d.get(key, float("inf")) <= d["limits"][key]
                             for key in ("kcl_relative", "electrical_energy_relative", "thermal_energy_relative"))):
                 reasons.append(f"{stage} rail requires a converged, conservative multilayer solve")
-        if physical_status != "PARTIAL" or not res.after.dfm.total_violations:
-            reasons.append("Expected PARTIAL for remaining DFM violations on the four-layer board")
+        residual = res.after.dfm.total_violations
+        if physical_status != ("PARTIAL" if residual else "HEALED"):
+            reasons.append("Physical verdict inconsistent with residual DFM violations")
+        if residual > res.before.dfm.total_violations or _new_findings(
+            res.before.dfm.findings, res.after.dfm.findings
+        ):
+            reasons.append("New DFM violations on the multilayer board")
         if (res.after.ir_drop.max_drop_mv > res.effective_limits["max_drop_mv"]
                 or res.after.ir_drop.max_temp_rise_c > res.effective_limits["max_temp_rise_c"]):
             reasons.append("Multilayer rail exceeds configured limits")
@@ -123,16 +129,16 @@ def _check_partial_pour_repair(
     reasons = []
     before = res.before.pour_fdm
     after = res.after.pour_fdm
-    if physical_status != "PARTIAL":
-        reasons.append(f"Expected PARTIAL with documented residual copper pour violations, got {physical_status}")
     if not before or not after or not before.verified or not after.verified:
         reasons.append("Copper pour baseline and repaired board must both have verified FDM solutions")
         return reasons
 
     expected = set(contract["expect_residual_pour_findings"])
     actual = {finding.code for finding in after.findings}
-    if actual != expected:
+    if not actual <= expected:
         reasons.append(f"Expected residual copper pour findings {sorted(expected)}, got {sorted(actual)}")
+    if physical_status != ("PARTIAL" if actual else "HEALED"):
+        reasons.append("Physical verdict inconsistent with residual copper pour violations")
 
     before_j = before.peak_current_density_a_mm2
     after_j = after.peak_current_density_a_mm2
@@ -166,6 +172,16 @@ def load_benchmark_cases(cases_dir: str | Path) -> List[Dict[str, Any]]:
     return cases
 
 
+def _fingerprint(cases_dir, verify_cli):
+    digest = hashlib.sha256(f"v{__version__}/official={verify_cli}".encode())
+    for root in (Path(__file__).resolve().parents[1], Path(cases_dir)):
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and (path.suffix in {".py", ".epcb2", ".eprj3", ".esch2"} or path.name == "case_spec.json"):
+                digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+                digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def evaluate_provider_on_bench(
     cases_dir: str | Path,
     runs_dir: str | Path,
@@ -176,6 +192,7 @@ def evaluate_provider_on_bench(
 ) -> Dict[str, Any]:
     """Run all PhysPCB-Bench cases against a single provider (or deterministic baseline when provider_key is None)."""
     cases = load_benchmark_cases(cases_dir)
+    fingerprint = _fingerprint(cases_dir, verify_cli)
     client = UnifiedLLMClient(provider_key, model=model) if provider_key else None
     if client is not None and not client.configured:
         return {
@@ -207,6 +224,8 @@ def evaluate_provider_on_bench(
             source_pin=ps.get("source_pin"),
             source_pad_id=ps.get("source_pad_id"),
             source_layer_id=ps.get("source_layer_id"),
+            source_return=ps.get("source_return"),
+            element_limits=ps.get("element_limits", {}),
             loads=ps.get("loads", []),
             max_drop_mv=float(ps.get("max_drop_mv", 50.0)),
             max_temp_rise_c=float(ps.get("max_temp_rise_c", 25.0)),
@@ -278,6 +297,7 @@ def evaluate_provider_on_bench(
         # Save sanitized trace JSON (never contains API keys)
         trace_payload = {
             "case_id": cid,
+            "benchmark_fingerprint": fingerprint,
             "solver_diagnostics": run_solver_diagnostics(res),
             "version": __version__,
             "decision_source": res.decision_source,
@@ -302,6 +322,8 @@ def evaluate_provider_on_bench(
 
     passed_cnt = sum(1 for o in outcomes if o.passed)
     summary = {
+        "version": __version__,
+        "benchmark_fingerprint": fingerprint,
         "provider_key": provider_key or "baseline",
         "vendor": client.spec.vendor if client else "Deterministic Physics Baseline",
         "model": client.spec.model if client else f"physpcb-engine-v{__version__}",
@@ -374,7 +396,7 @@ def write_model_matrix_md(results: List[Dict[str, Any]], output_md: str | Path) 
                 lines.append(f"- `{o['case_id']}` · {reason}")
         lines.append("")
 
-    lines.append("¹ 按案例验收约定判定，也包含预期保留指定覆铜告警、拒绝修改或无法验证电源路径的案例。")
+    lines.append("¹ 已知残留违规可继续减少。违规未消除时必须拒绝放行，完全清零可通过。")
 
     out = Path(output_md)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -399,11 +421,15 @@ def run_benchmark_matrix(
 
     # Load previously verified vendor results so running a single new vendor never wipes prior records
     merged_by_key: Dict[str, Dict[str, Any]] = {}
+    archived = []
+    fingerprint = _fingerprint(cases_dir, verify_cli)
     if merge_history and registry_path.exists():
         try:
             for item in json.loads(registry_path.read_text(encoding="utf-8")):
                 pk = str(item.get("provider_key") or "")
-                if pk and item.get("status") != "SKIPPED_NO_KEY":
+                if item.get("benchmark_fingerprint") != fingerprint:
+                    archived.append(item)
+                elif pk and item.get("status") != "SKIPPED_NO_KEY":
                     merged_by_key[pk] = item
         except Exception:
             pass
@@ -456,7 +482,7 @@ def run_benchmark_matrix(
 
     registry_path.parent.mkdir(parents=True, exist_ok=True)
     verified_only = [r for r in final_results if r.get("status") != "SKIPPED_NO_KEY"]
-    registry_path.write_text(json.dumps(verified_only, ensure_ascii=False, indent=2), encoding="utf-8")
+    registry_path.write_text(json.dumps(archived + verified_only, ensure_ascii=False, indent=2), encoding="utf-8")
 
     write_model_matrix_md(final_results, matrix_path)
     return final_results

@@ -77,6 +77,7 @@ TOOLS: List[Dict[str, Any]] = [
                 "load_a": {"type": "number"},
                 "profile": {"type": "string"},
                 "verify_cli": {"type": "boolean"},
+                "optimize": {"type": "boolean", "description": "Use config-driven parallel Pareto search in a fresh output directory. Offline comparison only."},
             },
             "required": ["project_path", "output_dir"],
         },
@@ -263,6 +264,12 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if name == "heal_pcb":
         project_path = arguments["project_path"]
         config = load_project_config(project_path, arguments.get("config_path"))
+        if arguments.get("optimize") is True:
+            if not config or arguments.get("verify_cli") or arguments.get("profile"):
+                raise ValueError("Optimization uses project configuration and does not support profile or official DRC overrides")
+            from physpcb.agent.optimizer import optimize_project
+            result = optimize_project(project_path, arguments["output_dir"], config)
+            return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]}
         if config is None and not arguments.get("net_name"):
             raise ValueError("heal_pcb requires a project configuration or net_name")
         profile_name = str(arguments.get("profile", "jlcpcb_standard"))
@@ -357,6 +364,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         payload = {
             "net_name": rep.net_name,
             "target_z_ohm": rep.target_z_ohm,
+            "frequency_convergence": rep.frequency_convergence,
             "plane_cap_pf": rep.plane_cap_pf,
             "decap_count": len(rep.decap_branches),
             "max_z_in_band_ohm": rep.max_z_in_band_ohm,

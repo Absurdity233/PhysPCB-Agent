@@ -160,6 +160,8 @@ def _cached_mesh(geom: BaseGeometry, contacts: tuple[BaseGeometry, ...],
     nx, ny = len(xs) - 1, len(ys) - 1
     bounds = np.column_stack((np.tile(xs[:-1], ny), np.repeat(ys[:-1], nx),
                               np.tile(xs[1:], ny), np.repeat(ys[1:], nx)))
+    # GEOS preparation is mutable. Never share a prepared sheet across workers.
+    geom = shp.from_wkb(geom.wkb)
     shp.prepare(geom)
     internal = geom.boundary.difference(geom.envelope.boundary)
     shp.prepare(internal)

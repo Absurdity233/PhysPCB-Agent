@@ -4,16 +4,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from typing import Any
-import warnings
 
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import MatrixRankWarning, factorized, spsolve
+from scipy.sparse.linalg import factorized, spsolve
 from shapely.geometry import Polygon
 
 from physpcb.copper import CopperModel
 from physpcb.models import PcbProjectModel, PowerSpec
+from physpcb.physics.adjoint import drop_sensitivity
 from physpcb.physics.fvm_mesh import build_mesh
 from physpcb.physics.ir_drop import (
     ALPHA_CU, MIL_TO_M, OZ_TO_M, RHO_CU_20C, track_resistance_ohm, via_resistance_ohm,
@@ -61,15 +61,24 @@ def _assemble(project, sheets, branches, node_count, oz, step, max_cells):
     resistances = []
     paths = []
     exposed = np.zeros(node_count)
+    depth = 0.5e-3 * project.board_thickness_mm
+    if not math.isfinite(depth) or depth <= 0:
+        raise ValueError("Invalid board thickness")
     for br in branches:
         if br["kind"] == "TRACK":
             resistance = track_resistance_ohm(br["length_mil"], br["width_mil"], oz, 20)
-            area = br["length_mil"] * br["width_mil"] * MIL_TO_M**2
+            # Integrate dz/(k L (width+2z)) through the half-board, assuming
+            # 45-degree lateral spreading. Store the equivalent area at depth.
+            width = br["width_mil"] * MIL_TO_M
+            area = br["length_mil"] * MIL_TO_M * 2 * depth / math.log1p(2 * depth / width)
             exposed[br["u"]] += 0.5 * area
             exposed[br["v"]] += 0.5 * area
         elif br["kind"] == "VIA":
             resistance = via_resistance_ohm(br["width_mil"], br["length_mil"] * 0.0254, 20)
-            area = math.pi * (br["width_mil"] * MIL_TO_M)**2
+            # Cylindrical FR4 spreading from the barrel to one half-thickness
+            # away. Splitting the barrel conserves total sidewall conductance.
+            diameter = br["width_mil"] * MIL_TO_M
+            area = 2 * math.pi * br["length_mil"] * MIL_TO_M * depth / math.log1p(2 * depth / diameter)
             exposed[br["u"]] += area / 2
             exposed[br["v"]] += area / 2
         else:
@@ -132,8 +141,6 @@ def _level(project, sheets, branches, node_count, oz, step, source, loads, heat,
     board_area = 0 if estimate else board.area * MIL_TO_M**2
     h_board = 2 * H_FACE * board_area
     if isothermal_c is None:
-        if project.board_thickness_mm <= 0:
-            raise ValueError("Invalid board thickness")
         to_board = np.zeros(n) if estimate else area * K_FR4 / (0.5e-3 * project.board_thickness_mm)
         # Solve temperatures relative to the single board node. Absolute
         # board rise follows from the sum of all applied and dissipated heat.
@@ -186,7 +193,8 @@ def _level(project, sheets, branches, node_count, oz, step, source, loads, heat,
                  drop_mv=float(-min(v[i] for i in loads) * 1000), temperature_rise_c=float(temp.max()),
                  thermal_boundary="isothermal" if isothermal_c is not None else (
                      "fixed_source" if estimate else "lumped_substrate"),
-                 board_area_estimated=estimate, board_area_mm2=None if estimate else board_area*1e6)
+                 board_area_estimated=estimate, board_area_mm2=None if estimate else board_area*1e6,
+                 spreading_model=None if estimate or isothermal_c is not None else "45deg_trace_radial_via")
     if isothermal_c is None:
         stats["heat_rejected_w"] = rejection
     for key in ("kcl_relative", "electrical_energy_relative", "thermal_energy_relative"):
@@ -195,7 +203,7 @@ def _level(project, sheets, branches, node_count, oz, step, source, loads, heat,
     for i, br in enumerate(branches):
         br.update(current_a=float(abs(currents[i])), dv_mv=float(abs(currents[i]*r[i])*1000),
                   dt_c=float(max(temp[a[i]], temp[b[i]])), r_ohm=float(r[i]))
-    return v[:node_count], stats
+    return v, stats, G
 
 
 def _series_reduction(branches, protected, n):
@@ -260,30 +268,31 @@ def solve_network(project, sheets, branches, node_count, oz, source, loads, heat
                        convection_w_m2k=H_FACE, substrate_k_w_mk=K_FR4, limits=LIMITS.copy(),
                        levels=[], verified=False)
     previous = None
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", MatrixRankWarning)
-        for level in range(max_levels):
-            v, stats = _level(project, sheets, reduced, len(nodes), oz, step_mil / 2**level,
-                              source, loads, heat, isothermal_c, max_iterations, max_cells)
-            diagnostics["levels"].append(stats)
-            if previous is not None:
-                for key, field, floor in (("mesh_drop_relative", "drop_mv", 1e-8),
-                                          ("mesh_temperature_relative", "temperature_rise_c", 0.01)):
-                    stats[key] = abs(stats[field] - previous[field]) / max(abs(stats[field]), floor)
-            if not sheets or (previous and stats["cells"] > previous["cells"] and
-                              stats["mesh_drop_relative"] <= LIMITS["mesh_drop_relative"] and
-                              stats["mesh_temperature_relative"] <= LIMITS["mesh_temperature_relative"]):
-                diagnostics.update(stats, verified=True, mesh_converged=True if sheets else None)
-                restored = np.zeros(node_count)
-                restored[nodes] = v
-                for run, parts in runs:
-                    frac = 0.0
-                    for part, end in parts:
-                        scale = part["length_mil"] / run["length_mil"] if len(parts) > 1 else 1.0
-                        frac += scale
-                        part.update(current_a=run["current_a"], dt_c=run["dt_c"],
-                                    dv_mv=run["dv_mv"]*scale, r_ohm=run["r_ohm"]*scale)
-                        restored[end] = (1-frac)*v[run["u"]] + frac*v[run["v"]]
-                return restored
-            previous = stats
+    for level in range(max_levels):
+        v, stats, G = _level(project, sheets, reduced, len(nodes), oz, step_mil / 2**level,
+                             source, loads, heat, isothermal_c, max_iterations, max_cells)
+        diagnostics["levels"].append(stats)
+        if previous is not None:
+            for key, field, floor in (("mesh_drop_relative", "drop_mv", 1e-8),
+                                      ("mesh_temperature_relative", "temperature_rise_c", 0.01)):
+                stats[key] = abs(stats[field] - previous[field]) / max(abs(stats[field]), floor)
+        if not sheets or (previous and stats["cells"] > previous["cells"] and
+                          stats["mesh_drop_relative"] <= LIMITS["mesh_drop_relative"] and
+                          stats["mesh_temperature_relative"] <= LIMITS["mesh_temperature_relative"]):
+            diagnostics.update(stats, verified=True, mesh_converged=True if sheets else None)
+            restored = np.zeros(node_count)
+            restored[nodes] = v[:len(nodes)]
+            for run, parts in runs:
+                frac = 0.0
+                for part, end in parts:
+                    scale = part["length_mil"] / run["length_mil"] if len(parts) > 1 else 1.0
+                    frac += scale
+                    part.update(current_a=run["current_a"], dt_c=run["dt_c"],
+                                dv_mv=run["dv_mv"]*scale, r_ohm=run["r_ohm"]*scale)
+                    restored[end] = (1-frac)*v[run["u"]] + frac*v[run["v"]]
+            diagnostics["adjoint"] = drop_sensitivity(
+                G, v, source, loads, ((run, [part for part, _ in parts]) for run, parts in runs),
+            )
+            return restored
+        previous = stats
     raise ValueError("Mesh convergence not established within refinement budget")

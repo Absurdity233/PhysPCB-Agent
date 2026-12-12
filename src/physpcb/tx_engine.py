@@ -15,6 +15,9 @@ import json
 import math
 import secrets
 import shutil
+from contextlib import contextmanager
+from contextvars import ContextVar
+from itertools import count
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -36,9 +39,30 @@ def sha256_file(path: str | Path) -> str:
     return h.hexdigest()
 
 
+_search_ids = ContextVar("search_ids", default=None)
+
+
+@contextmanager
+def candidate_ids(seed: str, occupied):
+    """Reproducible IDs local to a worker, with the normal random default elsewhere."""
+    token = _search_ids.set((seed, count(), set(occupied)))
+    try:
+        yield
+    finally:
+        _search_ids.reset(token)
+
+
 def new_element_id() -> str:
     """Generate a 16-hex-char EasyEDA Pro V3 element ID."""
-    return secrets.token_hex(8)
+    context = _search_ids.get()
+    if context is None:
+        return secrets.token_hex(8)
+    seed, cursor, occupied = context
+    while True:
+        value = hashlib.sha256(f"{seed}/{next(cursor)}".encode()).hexdigest()[:16]
+        if value not in occupied:
+            occupied.add(value)
+            return value
 
 
 def serialize_v3_record(rec_type: str, rec_id: str, ticket: int, inner: Optional[Dict[str, Any]]) -> str:

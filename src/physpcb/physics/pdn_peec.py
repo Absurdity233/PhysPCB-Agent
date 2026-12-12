@@ -17,12 +17,14 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
+from html import escape
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
 from physpcb.models import MIL_TO_MM, PcbProjectModel, PhysicsFinding
 from physpcb.physics.loop_return import _is_gnd_net
+from physpcb.physics.pdn_sweep import adaptive_sweep
 
 MU0 = 4.0 * math.pi * 1e-7  # H/m
 EPS0 = 8.854187817e-12  # F/m
@@ -135,6 +137,7 @@ class PdnImpedanceReport:
     remediated_max_z_ohm: Optional[float] = None
     peak_reduction_db: float = 0.0
     remediation_note: str = ""
+    frequency_convergence: dict = field(default_factory=dict)
 
 
 def solve_pdn_rlc_sweep(
@@ -147,8 +150,12 @@ def solve_pdn_rlc_sweep(
     f_stop_hz: float = 5e8,
     n_points: int = 220,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Solve exact complex parallel PDN impedance |Z(j*omega)| across log-spaced frequencies."""
+    """Sample the RLC model at requested points. Report peaks use adaptive refinement."""
     freqs = np.geomspace(f_start_hz, f_stop_hz, n_points)
+    return freqs, _rlc_values(freqs, branches, plane_cap_f, vrm_r_ohm, vrm_l_h)
+
+
+def _rlc_values(freqs, branches, plane_cap_f, vrm_r_ohm=0.015, vrm_l_h=250e-9):
     omega = 2.0 * np.pi * freqs
     jw = 1j * omega
 
@@ -164,8 +171,7 @@ def solve_pdn_rlc_sweep(
         z_branch = esr + jw * max(l_h, 1e-12) + 1.0 / (jw * c_f)
         y_total = y_total + 1.0 / z_branch
 
-    z_mag = np.abs(1.0 / y_total)
-    return freqs, z_mag
+    return np.abs(1.0 / y_total)
 
 
 def _render_pdn_bode_svg(
@@ -201,12 +207,12 @@ def _render_pdn_bode_svg(
     def sy(lz: float) -> float:
         return pt + (z_max - lz) / max(z_max - z_min, 1e-6) * ph
 
-    title_suffix = f" | 优化后峰值压低 -{peak_reduction_db:.1f} dB" if (z_remediated is not None and peak_reduction_db > 0.5) else ""
+    title_suffix = f" | 假设方案预计降低 {peak_reduction_db:.1f} dB" if (z_remediated is not None and peak_reduction_db > 0.5) else ""
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
         'style="width:100%;height:auto;background:#0f172a;border-radius:10px;font-family:system-ui,sans-serif;">',
         f'<text x="18" y="23" fill="#f8fafc" font-size="13" font-weight="600">'
-        f'PDN PEEC 频域阻抗谱 Z(f) ({net_name}) | Target = {target_z*1000:.0f} mΩ{title_suffix}</text>',
+        f'PDN PEEC 频域阻抗谱 Z(f) ({escape(net_name)}) | Target = {target_z*1000:.0f} mΩ{title_suffix}</text>',
     ]
 
     # Grid lines
@@ -231,9 +237,9 @@ def _render_pdn_bode_svg(
         pts_rem = " ".join(f"{sx(float(lf)):.1f},{sy(float(lz)):.1f}" for lf, lz in zip(log_f, log_z_rem))
         parts.append(f'<polyline points="{pts_rem}" fill="none" stroke="#34d399" stroke-width="2.0" stroke-dasharray="5,3"/>')
         parts.append(f'<line x1="{pl+6}" y1="{pt+12}" x2="{pl+24}" y2="{pt+12}" stroke="#38bdf8" stroke-width="2.2"/>')
-        parts.append(f'<text x="{pl+28}" y="{pt+15}" fill="#7dd3fc" font-size="10">当前实板 Z(f)</text>')
+        parts.append(f'<text x="{pl+28}" y="{pt+15}" fill="#7dd3fc" font-size="10">当前估算 Z(f)</text>')
         parts.append(f'<line x1="{pl+108}" y1="{pt+12}" x2="{pl+126}" y2="{pt+12}" stroke="#34d399" stroke-width="2.0" stroke-dasharray="4,2"/>')
-        parts.append(f'<text x="{pl+130}" y="{pt+15}" fill="#6ee7b7" font-size="10">追加低ESL 0402 去耦阵后</text>')
+        parts.append(f'<text x="{pl+130}" y="{pt+15}" fill="#6ee7b7" font-size="10">假设追加低ESL 0402 去耦阵列</text>')
 
     # Current PDN curve
     pts = " ".join(f"{sx(float(lf)):.1f},{sy(float(lz)):.1f}" for lf, lz in zip(log_f, log_z))
@@ -329,10 +335,32 @@ def analyze_pdn_peec(
         )
         rlc_branches.append((cap_f, esr, total_l_h))
 
-    freqs, z_mag = solve_pdn_rlc_sweep(rlc_branches, plane_cap_f=plane_cap_f)
+    rem_branches = [(c, esr, min(lh, 2.2e-9)) for (c, esr, lh) in rlc_branches]
+    rem_branches.extend([
+        (10e-6, 0.015, 1.8e-9), (100e-9, 0.030, 1.1e-9), (100e-9, 0.030, 1.1e-9),
+        (10e-9, 0.055, 0.95e-9), (1e-9, 0.090, 0.85e-9),
+    ])
 
     # Detect local anti-resonance maxima inside [eval_band_mhz]
     f_lo, f_hi = eval_band_mhz[0] * 1e6, eval_band_mhz[1] * 1e6
+    if not (0 < f_lo < f_hi and math.isfinite(f_hi)):
+        raise ValueError("Invalid PDN evaluation band")
+
+    def response(hz):
+        return np.array([_rlc_values(hz, branches, plane_cap_f) for branches in (rlc_branches, rem_branches)])
+
+    diagnostics = {}
+    grid, (z,) = adaptive_sweep([(response, diagnostics)], np.geomspace(f_lo, f_hi, 301))
+    # Preserve the 220-point display API. Overlay both band edges and the actual
+    # extrema of both models, leaving the acceptance decision on the full grid.
+    important = np.unique(np.r_[f_lo, f_hi, grid[z.argmax(axis=0)]])
+    base = np.geomspace(min(1e4, f_lo), max(5e8, f_hi), 220-len(important)+2)[1:-1]
+    if f_lo > 1e4:
+        base[0] = 1e4
+    if f_hi < 5e8:
+        base[-1] = 5e8
+    display = np.sort(np.r_[base, important])
+    freqs, z_mag = grid, z[:, 0]
     peaks: List[AntiResonancePeak] = []
     for i in range(1, len(z_mag) - 1):
         if f_lo <= freqs[i] <= f_hi and z_mag[i] > z_mag[i - 1] and z_mag[i] > z_mag[i + 1]:
@@ -346,25 +374,19 @@ def analyze_pdn_peec(
                 )
     peaks.sort(key=lambda pk: pk.z_ohm, reverse=True)
 
-    band_mask = (freqs >= f_lo) & (freqs <= f_hi)
-    if np.any(band_mask):
-        idx_max = int(np.argmax(z_mag[band_mask]))
-        band_freqs = freqs[band_mask]
-        band_z = z_mag[band_mask]
-        max_z = round(float(band_z[idx_max]), 4)
-        max_z_mhz = round(float(band_freqs[idx_max]) * 1e-6, 2)
-    else:
-        max_z, max_z_mhz = 0.0, 0.0
+    idx_max = int(np.argmax(z_mag))
+    max_z = float(z_mag[idx_max])
+    max_z_mhz = float(freqs[idx_max]) * 1e-6
 
     findings: List[PhysicsFinding] = []
     if max_z > target_z:
-        worst_pk = peaks[0] if peaks else AntiResonancePeak(max_z_mhz, max_z, True)
+        worst_pk = AntiResonancePeak(max_z_mhz, max_z, True)
         findings.append(
             PhysicsFinding(
                 finding_id=f"PDN_{net_name}_ZMAX",
                 engine="PDN_PEEC",
                 severity="HIGH" if max_z > target_z * 2.0 else "MEDIUM",
-                code="PDN_ANTIRESONANCE_EXCEEDED" if peaks else "PDN_TARGET_Z_EXCEEDED",
+                code="PDN_ANTIRESONANCE_EXCEEDED" if 0 < idx_max < len(grid)-1 else "PDN_TARGET_Z_EXCEEDED",
                 title=(
                     f"电源网 {net_name} 频域 PDN 阻抗超标：在 {worst_pk.freq_mhz:.1f}MHz 达 {worst_pk.z_ohm*1000:.0f}mΩ "
                     f"> 目标 {target_z*1000:.0f}mΩ（{len(decap_specs)} 颗去耦电容）"
@@ -383,25 +405,16 @@ def analyze_pdn_peec(
             )
         )
 
-    # Quantified what-if decoupling remediation overlay (shorten mounting loop + add 0402 100nF/10nF/1nF low-ESL array)
-    rem_branches = [(c, esr, min(lh, 2.2e-9)) for (c, esr, lh) in rlc_branches]
-    rem_branches.extend(
-        [
-            (10e-6, 0.015, 1.8e-9),
-            (100e-9, 0.030, 1.1e-9),
-            (100e-9, 0.030, 1.1e-9),
-            (10e-9, 0.055, 0.95e-9),
-            (1e-9, 0.090, 0.85e-9),
-        ]
-    )
-    _, z_rem = solve_pdn_rlc_sweep(rem_branches, plane_cap_f=plane_cap_f)
-    rem_max_z = round(float(np.max(z_rem[band_mask])), 4) if np.any(band_mask) else 0.0
+    rem_max_z = float(z[:, 1].max())
     red_db = round(20.0 * math.log10(max(max_z, 1e-5) / max(rem_max_z, 1e-5)), 2) if (max_z > 0 and rem_max_z > 0) else 0.0
     rem_note = (
-        f"紧贴 IC 电源/地焊盘压缩安装电感至 ≤2.2nH 并并联 0402 (10μF + 2×100nF + 10nF + 1nF)："
+        f"假设方案（未改板复验）紧贴 IC 电源/地焊盘压缩安装电感至 ≤2.2nH 并并联 0402 (10μF + 2×100nF + 10nF + 1nF)，"
         f"带内峰值阻抗 {max_z*1000:.1f} → {rem_max_z*1000:.1f} mΩ（压低 -{max(red_db, 0.0):.1f} dB）"
     )
 
+    freqs = display
+    z_mag = _rlc_values(display, rlc_branches, plane_cap_f)
+    z_rem = _rlc_values(display, rem_branches, plane_cap_f)
     svg = _render_pdn_bode_svg(
         net_name, freqs, z_mag, target_z, peaks, z_remediated=z_rem, peak_reduction_db=max(red_db, 0.0)
     )
@@ -420,4 +433,7 @@ def analyze_pdn_peec(
         remediated_max_z_ohm=rem_max_z,
         peak_reduction_db=max(red_db, 0.0),
         remediation_note=rem_note,
+        frequency_convergence=dict(diagnostics["convergence"], points=len(grid),
+                                   peak_frequencies_hz=diagnostics["port_peak_frequencies_hz"],
+                                   scope="Lumped RLC prediction only, no PCB revision verification"),
     )

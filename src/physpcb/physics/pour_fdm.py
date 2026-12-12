@@ -39,6 +39,7 @@ from physpcb.physics.ir_drop import (
     track_resistance_ohm,
     via_resistance_ohm,
 )
+from physpcb.physics.normalization import normalize_tracks, redundant_contacts
 from physpcb.physics.stackup import copper_depths
 
 K_CU_W_MK = 385.0  # Thermal conductivity of copper [W/(m*K)]
@@ -298,6 +299,9 @@ def _solve_pour_fields(
             resolved_layer = next(iter(pour_layers))
         elif len(pour_layers) > 1:
             return fail("目标网具有多层覆铜，请指定用于电热验证的目标层")
+    normalized = normalize_tracks(project, net_name)
+    if normalized is not project:
+        project, copper = normalized, None
     model = copper if copper is not None else CopperModel(project)
     copper_islands = _sheet_islands(model, net_name, resolved_layer)
     if not copper_islands:
@@ -446,6 +450,7 @@ def _solve_pour_fields(
 
     # Every plated landing has one node per layer. Segmenting a bridge or
     # connecting more traces to its annulus cannot replicate its barrel.
+    redundant = redundant_contacts(model, net_name)
     for idx, item in enumerate(model.items):
         if item.net_name != net_name or item.kind not in {"TRACK", "PAD", "VIA"}:
             continue
@@ -458,7 +463,7 @@ def _solve_pour_fields(
                 links.append((node, ci, 1e4 / len(cells)))
         for j in sorted(model.neighbors[idx]):
             other = model.items[j]
-            if j <= idx or other.kind not in {"TRACK", "PAD", "VIA"}:
+            if j <= idx or (idx, j) in redundant or other.kind not in {"TRACK", "PAD", "VIA"}:
                 continue
             if item.layer_id != other.layer_id:
                 span = depths.span_mm(item.layer_id, other.layer_id)

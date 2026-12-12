@@ -1,0 +1,242 @@
+"""Static, offline comparison of the original PCB and search candidates."""
+from __future__ import annotations
+
+import html
+import math
+
+
+_STYLE = """
+:root{font:100%/1.55 system-ui,"Microsoft YaHei",sans-serif;color:#172735;background:#fff}
+body{max-width:76rem;margin:auto;padding:1.6rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+header{border-top:4px solid #11776c;padding-top:.8rem}
+h1{font-size:1.55rem;margin:0}h2{font-size:1.12rem;margin:1.8rem 0 .3rem}
+p{margin:.35rem 0 .7rem;color:#455969;font-size:.93rem}
+.result{font-size:1.1rem;font-weight:700}
+.table{overflow:auto;margin:.6rem 0}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+thead{background:#edf2f5;color:#294054}
+th,td{padding:.52rem .7rem;border-bottom:1px solid #d7e0e5;text-align:right;white-space:nowrap}
+th:first-child,td:first-child,.label{text-align:left}
+.label{min-width:6rem;max-width:22rem;white-space:normal}
+.chosen{background:#ecfaf4;box-shadow:inset 3px 0 #11776c}
+.good{color:#066551}.warn{color:#a63c17}.front{color:#135994}
+.muted{color:#5d6c79}b{font-weight:650}
+dt{margin-top:.5rem;color:#455969}dd{margin:0;font: .87rem/1.6 monospace}
+@media(max-width:40rem){body{padding:.8rem}h1{font-size:1.28rem}th,td{padding:.42rem .5rem}}
+@media print{body{padding:0}table{font-size:8pt}.table{overflow:visible}
+th,td{padding:.2rem;white-space:normal;overflow-wrap:anywhere}tr,dl{break-inside:avoid}h2{break-after:avoid}}
+"""
+
+
+_STRATEGY = {
+    "original": "原始工程",
+    "widen_and_shunt": "单层加宽并异层分流",
+    "widen_trace_in_corridor": "走廊内加宽",
+    "add_parallel_layer_shunt": "异层并联分流",
+    "push_shove_corridor": "局部推挤",
+    "add_via_array": "增加过孔阵列",
+    "bridge_pour_neck": "覆铜缩颈跨桥",
+    "relocate_decoupling_cap": "去耦电容移位",
+}
+
+
+def _strategy(item):
+    key = item.get("strategy")
+    params = item.get("parameters") or {}
+    output = [_text(_STRATEGY.get(key, key))]
+    for k, label in (("target_width_mil", "目标线宽"), ("required_width_mil", "所需线宽"),
+                     ("shunt_width_mil", "分流线宽")):
+        if k in params:
+            output.append(f"{label} {_number(params[k], 'g')} mil")
+    for k, label in (("via_count", "孔数"), ("vias_per_end", "每端孔数"), ("count", "孔数"),
+                     ("cap_id", "电容"), ("target_track_id", "走线"), ("pour_layer_id", "铜层")):
+        if k in params:
+            output.append(f"{label} {_text(params[k])}")
+    return "<br>".join(output)
+
+
+def _text(value) -> str:
+    return html.escape(str(value)) if value is not None and value != "" else "未提供"
+
+
+def _number(value, spec=".3f") -> str:
+    if type(value) not in (float, int) or not math.isfinite(value):
+        return "—"
+    formatted = format(value, spec)
+    return format(value, ".3g") if value and float(formatted) == 0 else formatted
+
+
+def _table(headers, rows) -> str:
+    head = "".join(f'<th scope="col">{label}</th>' for label in headers)
+    body = "".join(rows) or f'<tr><td colspan="{len(headers)}">暂无可验证数据</td></tr>'
+    return (f'<div class="table"><table><thead><tr>{head}</tr></thead>'
+            f'<tbody>{body}</tbody></table></div>')
+
+
+def _comparison(data) -> str:
+    selected = data.get("selected")
+    front = data.get("pareto") or []
+    rows, corners, pours = [], [], []
+    settings = (data.get("settings") or {}).get("corners") or []
+    conditions = {c["name"]: c for c in settings}
+    for item in data.get("candidates") or []:
+        key = item.get("id")
+        name = "原板" if key == "original" else _text(key)
+        chosen = bool(key and key == selected)
+        style = ' class="chosen"' if chosen else ""
+        marks = []
+        if chosen and data.get("status") != "UNVERIFIED":
+            marks.append('<b class="good">选中</b>')
+        if key in front:
+            marks.append('<b class="front">Pareto 前沿</b>')
+        if not item.get("eligible"):
+            marks.append('<b class="warn">未入选</b>')
+        if not marks:
+            marks.append("可比较")
+        reasons = "<br>".join(_text(reason) for reason in (item.get("reasons") or []))
+        strategy = "原始工程" if key == "original" else _strategy(item)
+        obj = item.get("objectives") or {}
+        lock = item.get("lock_displacement_mm")
+        displacement = _number(lock, ".4f")
+        if displacement == "—":
+            displacement = "未验证"
+        elif lock != 0:
+            displacement = f'<b class="warn">{displacement}</b>'
+        rows.append(
+            f'<tr{style}><th scope="row">{name}</th><td class="label">{"<br>".join(marks)}</td>'
+            f'<td class="label">{strategy}<br><span class="muted">{reasons}</span></td>'
+            f'<td>{_number(obj.get("drop_mv"))}</td><td>{_number(obj.get("temp_c"))}</td>'
+            f'<td>{_number(obj.get("dfm"), "g")}</td><td>{_number(obj.get("edits"), "g")}</td>'
+            f'<td>{_number(obj.get("pdn_mohm"))}</td><td>{displacement}</td></tr>'
+        )
+        for corner in item.get("corners") or []:
+            verified = corner.get("verified") is True
+            if not verified or corner.get("within_limits") is None:
+                check = '<b class="warn">未验证</b>'
+            elif corner["within_limits"]:
+                check = '<b class="good">达标</b>'
+            else:
+                check = '<b class="warn">超限</b>'
+            drop = _number(corner.get("drop_mv")) if verified else "—"
+            rise = _number(corner.get("temp_c")) if verified else "—"
+            condition = _text(corner.get("name"))
+            c = conditions.get(corner.get("name"))
+            if c:
+                condition += (
+                    f'<br><span class="muted">电流 ×{_number(c.get("current_scale"), "g")}，'
+                    f'发热 ×{_number(c.get("heat_scale"), "g")}，铜厚 ×{_number(c.get("copper_scale"), "g")}，'
+                    f'线宽偏差 {_number(c.get("width_delta_mil"), "g")} mil</span>'
+                )
+            corners.append(
+                f'<tr{style}><th scope="row">{name}</th><td class="label">{condition}</td>'
+                f'<td>{drop}</td><td>{rise}</td><td>{_number(corner.get("dfm"), "g")}</td><td>{check}</td></tr>'
+            )
+            if "pour_drop_mv" in corner:
+                metrics = ("pour_drop_mv", "pour_temp_c", "peak_j_a_mm2")
+                values = "".join(f'<td>{_number(corner.get(k)) if verified else "—"}</td>' for k in metrics)
+                codes = "<br>".join(_text(code) for code in corner.get("pour_findings") or [])
+                pours.append(f'<tr{style}><th scope="row">{name}</th><td class="label">{_text(corner.get("name"))}</td>'
+                             f'{values}<td class="label">{codes or "—"}</td></tr>')
+    limits = data.get("limits") or {}
+    return (
+        "<h2>候选对比</h2><p>压降、温升和 DFM 取各工况最差值。Pareto 前沿包含未被其他可行方案全面超越的候选。锁区位移要求为 0.0000 mm。</p>"
+        + _table(["方案", "筛选", "策略与原因", "压降 mV", "温升 °C", "DFM 项", "改动数", "PDN mΩ", "锁区位移 mm"], rows)
+        + "<h2>工况与制造公差</h2>"
+        + f'<p>压降上限 {_number(limits.get("max_drop_mv"), "g")} mV，'
+        + f'温升上限 {_number(limits.get("max_temp_rise_c"), "g")} °C。</p>'
+        + _table(["方案", "工况", "压降 mV", "温升 °C", "DFM 项", "电热限值"], corners)
+        + ("<h2>覆铜工况复验</h2>" + _table(
+            ["方案", "工况", "压降 mV", "温升 °C", "峰值电流密度 A/mm²", "违规项"], pours,
+        ) if pours else "")
+    )
+
+
+def _pdn(pdn) -> str:
+    if not pdn.get("verified"):
+        verdict = "未验证"
+    elif not pdn.get("changed"):
+        verdict = "未检测到改版差异"
+    else:
+        verdict = "峰值降低" if pdn.get("improved") else "未确认改善"
+    return (
+        "<h2>PDN 改版复验</h2>"
+        + f'<p>目标 {_number(pdn.get("target_mohm"))} mΩ · '
+        + ('未验证' if not pdn.get('verified') else '阻抗达标' if pdn.get('meets_target') else '阻抗超标')
+        + f' · {_text(pdn.get("frequency_points"))} 个频点 · '
+        + ('频扫收敛' if pdn.get('frequency_converged') else '频扫未验证') + '</p>'
+        + _table(["原板峰值 mΩ", "选中方案峰值 mΩ", "复验结果", "说明"], [
+            f'<tr><td>{_number(pdn.get("before_peak_mohm"))}</td>'
+            f'<td>{_number(pdn.get("after_peak_mohm"))}</td><td>{verdict}</td>'
+            f'<td class="label">{_text(pdn.get("reason"))}</td></tr>'
+        ])
+        + "<p>阻抗来自模型计算。模型未包含互感、频变导体损耗及厂家实测器件参数。</p>"
+    )
+
+
+def _delivery_section(data):
+    delivery = data.get("delivery")
+    if not delivery:
+        return ""
+    labels = dict(analysis="求解", electrical="电热", elements="元件载流与温升",
+                  dfm="DFM", impedance="受控阻抗", topology="拓扑", pdn="PDN")
+    passed = delivery["offline_passed"]
+    details = " · ".join(labels[key] + ("通过" if value else "未通过" if value is False else "未要求")
+                         for key, value in delivery["checks"].items())
+    rows = []
+    for corner in data["verified_corners"]:
+        for item in corner["element_violations"]:
+            rows.append(f'<tr><td>{_text(corner["name"])}</td><td>{_text(item["element_id"])}</td>'
+                        f'<td>{_text(item["layer_id"])}</td><td>{_text(item["field"])}</td>'
+                        f'<td>{_number(item["value"])}</td><td>{_number(item["limit"])}</td></tr>')
+    rounds = data["search_rounds"]
+    return (
+        f'<h2 class="{"good" if passed else "warn"}">离线交付检查{"通过" if passed else "未通过"}</h2>'
+        f'<p>{details}</p><p>{len(rounds)} 轮搜索，试修 {sum(r["attempted"] for r in rounds)} 个方案，'
+        f'求解 {sum(r["solved"] for r in rounds)} 个独立候选。</p>'
+        + ("<p>IPC 载流筛查使用经验等效温升，稳态温升由电热网络求解。</p>"
+           + _table(["工况", "元件", "铜层", "指标", "计算值", "上限"], rows) if rows else "")
+    )
+
+
+def _sensitivity(adjoint) -> str:
+    heading = "<h2>原板伴随灵敏度</h2>"
+    if not adjoint.get("verified"):
+        return heading + f'<p class="warn">未验证。{_text(adjoint.get("reason"))}</p>'
+    rows = [
+        f'<tr><th scope="row">{_text(t.get("element_id"))}</th><td>{_text(t.get("layer_id"))}</td>'
+        f'<td>{_number(t.get("width_mil"))}</td><td>{_number(t.get("d_drop_mv_per_mil"), ".6g")}</td></tr>'
+        for t in adjoint.get("tracks") or []
+    ]
+    vias = [
+        f'<tr><th scope="row">{_text(v.get("element_id"))}</th>'
+        f'<td>{_text(v.get("layer_id"))} → {_text(v.get("to_layer_id"))}</td>'
+        f'<td>{_number(v.get("r_ohm"), ".6g")}</td><td>{_number(v.get("d_drop_mv_per_ohm"), ".6g")}</td></tr>'
+        for v in adjoint.get("via_segments") or []
+    ]
+    return (
+        heading
+        + "<p>固定温度、拓扑、接触和网格，估计最坏负载压降的一阶变化。线宽导数越负，局部加宽预计收益越大。改版后需重新求解。</p>"
+        + f'<p>伴随残差 {_number(adjoint.get("adjoint_residual"), ".2e")}，'
+        + f'互易性相对误差 {_number(adjoint.get("reciprocity_relative"), ".2e")}。</p>'
+        + _table(["走线 ID", "铜层", "线宽 mil", "压降对线宽的导数 mV/mil"], rows)
+        + (_table(["孔壁 ID", "起止层", "分段电阻 Ω", "压降对电阻的导数 mV/Ω"], vias) if vias else "")
+    )
+
+
+def render_optimization(data: dict) -> str:
+    """Render a complete HTML file without scripts or external dependencies."""
+    status = data.get("status")
+    label = {"IMPROVED": "找到更优方案", "UNCHANGED": "保留原板"}.get(status, "优化结果未验证")
+    selected = "原板" if data.get("selected") == "original" else _text(data.get("selected"))
+    tone = "good" if status == "IMPROVED" else "warn" if status != "UNCHANGED" else "muted"
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>铜场智修 · 自主物理优化报告</title><style>{_STYLE}</style></head>
+<body><header><h1>铜场智修 · 自主物理优化报告</h1>
+<p class="result {tone}">{label} · {selected}</p>
+<p>本次仅比较改版方案，未请求官方 DRC。工程放行仍需核对工况限值、拓扑、锁区和官方 DRC。</p></header>
+<main>{_delivery_section(data)}{_comparison(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
+<h2>工程快照</h2><dl><dt>PCB UUID</dt><dd>{_text(data.get("pcb_uuid"))}</dd>
+<dt>原板 .epcb2 SHA-256</dt><dd>{_text(data.get("original_sha256"))}</dd>
+<dt>选中方案 .epcb2 SHA-256</dt><dd>{_text(data.get("best_sha256"))}</dd></dl></main></body></html>"""

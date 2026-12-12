@@ -105,6 +105,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ana.add_argument("--max-drop-mv", type=float, default=50.0)
     p_ana.add_argument("--max-temp-c", type=float, default=25.0)
 
+    search = sub.add_parser("optimize", help="Search sandbox PCB variants across operating and manufacturing corners")
+    search.add_argument("path")
+    search.add_argument("--config", help="Shared project configuration with explicit power terminals")
+    search.add_argument("--out", required=True, help="New directory for candidates, protected snapshots and reports")
+    search.add_argument("--strict", action="store_true", help="Fail unless every required offline delivery check passes")
+    search.set_defaults(net=None)
+
     p_heal = sub.add_parser("heal", help="Run closed-loop transactional PCB physical healing")
     p_heal.add_argument("path")
     p_heal.add_argument("--out", required=True, help="Output directory for sandbox .eprj3 and HTML report")
@@ -227,6 +234,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         )
         return 0
+
+    if args.cmd == "optimize":
+        from physpcb.agent.optimizer import optimize_project
+        config = _read_project_config(parser, args)
+        try:
+            result = optimize_project(args.path, args.out, config)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        return int(result["status"] == "UNVERIFIED" or (args.strict and not result["delivery"]["offline_passed"]))
 
     if args.cmd == "heal":
         config = _read_project_config(parser, args)

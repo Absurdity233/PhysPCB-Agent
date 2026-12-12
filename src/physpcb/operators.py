@@ -277,6 +277,7 @@ def _find_safe_via_positions(
     via_diam_mil: float = 24.0,
     min_clearance_mil: float = 6.5,
     extra_vias: Optional[List[Tuple[float, float]]] = None,
+    hole_diam_mil: Optional[float] = None,
 ) -> List[Tuple[float, float]]:
     """Search spiral grid around anchor_xy for collision-free via coordinates across all layers."""
     ax, ay = anchor_xy
@@ -317,7 +318,7 @@ def _find_safe_via_positions(
                     offsets.append((dx, dy))
     offsets.sort(key=lambda o: o[0] * o[0] + o[1] * o[1])
 
-    via_hole_r = max(via_diam_mil * 0.25, 6.0)
+    via_hole_r = hole_diam_mil / 2 if hole_diam_mil else max(via_diam_mil * 0.25, 6.0)
     for dx, dy in offsets:
         if len(placed) >= count:
             break
@@ -697,9 +698,16 @@ def op_add_parallel_layer_shunt(
         if max_opp_w < 10.0:
             continue
 
-        seg_vias = min(vias_per_end, 2 if tr.length_mil < 140.0 else 3)
-        start_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.start_x, tr.start_y), count=seg_vias, extra_vias=batch_vias)
-        end_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.end_x, tr.end_y), count=seg_vias, extra_vias=batch_vias + start_vias)
+        seg_vias = min(vias_per_end, 2 if tr.length_mil < 140.0 else 4)
+        # Larger landing arrays can accommodate an 18 mil drill with a 6 mil
+        # annular ring. Check the same pad and drill sizes that will be written.
+        drill, land = (18.0, 30.0) if seg_vias >= 4 and max_opp_w >= 30 else (12.0078, 24.0158)
+        array = dict(count=seg_vias, pitch_mil=land + 8, via_diam_mil=land,
+                     hole_diam_mil=drill, min_clearance_mil=min_clearance_mil)
+        start_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.start_x, tr.start_y),
+                                              extra_vias=batch_vias, **array)
+        end_vias = _find_safe_via_positions(tx.project, tr.net_name, (tr.end_x, tr.end_y),
+                                            extra_vias=batch_vias + start_vias, **array)
         if not start_vias or not end_vias:
             continue
         batch_vias.extend(start_vias)
@@ -726,7 +734,8 @@ def op_add_parallel_layer_shunt(
         obs_src_tree = STRtree(obs_src) if obs_src else None
         emitted_shunt_ties: Dict[int, set[Tuple[Tuple[float, float], Tuple[float, float]]]] = {opp_layer: set(), tr.layer_id: set()}
         for vx, vy in start_vias + end_vias:
-            records.append(("VIA", new_element_id(), make_via_payload(net_name=tr.net_name, center_x=vx, center_y=vy)))
+            records.append(("VIA", new_element_id(), make_via_payload(net_name=tr.net_name, center_x=vx, center_y=vy,
+                                                                      hole_diameter=drill, via_diameter=land)))
             # Pure 90° orthogonal Manhattan L-elbow tie stubs on opposite AND source layers (prevents <45° acid traps)
             ref_pt = (tr.start_x, tr.start_y) if (vx, vy) in start_vias else (tr.end_x, tr.end_y)
             if math.hypot(vx - ref_pt[0], vy - ref_pt[1]) < 2.0:

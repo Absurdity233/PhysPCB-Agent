@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 
 from physpcb import __version__
 from physpcb.agent.evaluator import load_benchmark_cases
+from physpcb.agent.optimizer import optimize_project
 from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
 from physpcb.agent.runtime import run_healing_loop
 from physpcb.certificate import (
@@ -63,12 +64,15 @@ def _default_workspace_root() -> Path:
 
 
 def build_delivery_zip_bytes(run_dir: Path) -> bytes:
-    """Bundle healed .eprj3 sandbox, HTML report and signoff certificate into an in-memory ZIP archive."""
+    """Bundle a healing run or only the selected optimization snapshot and evidence."""
     buf = io.BytesIO()
+    optimized = run_dir.name.startswith("opt_")
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(run_dir.rglob("*")):
             if p.is_file():
                 rel = p.relative_to(run_dir).as_posix()
+                if optimized and not (rel.startswith("best/") or rel in {"optimization.html", "optimization.json"}):
+                    continue
                 zf.write(p, arcname=rel)
     return buf.getvalue()
 
@@ -250,6 +254,34 @@ def dispatch_api(
                     for p in xt.pairs[:6]
                 ],
             },
+        }
+
+    if method == "POST" and path == "/api/optimize":
+        project_path = str(payload.get("project_path", "")).strip()
+        project = Path(project_path).resolve()
+        if not project_path or not project.is_dir():
+            return HTTPStatus.BAD_REQUEST, {"error": "请选择 .eprj3 工程目录"}
+        if payload.get("verify_cli"):
+            return HTTPStatus.BAD_REQUEST, {"error": "自主优化仅支持离线计算，请取消勾选官方 DRC"}
+        config_path = payload.get("config_path")
+        if config_path is None and project == (root / "cases/case3_narrow_corridor_rollback/project").resolve():
+            if not (project / "physpcb.json").exists():
+                config_path = root / "docs/physpcb.case3.json"
+        run_id = f"opt_{time.time_ns()}"
+        out_dir = root / "tmp_out" / "ui_runs" / run_id
+        try:
+            config = load_project_config(project, config_path)
+            if config is None:
+                return HTTPStatus.BAD_REQUEST, {"error": "自主优化需要工程配置文件，请指定路径或选择内置 Case 3"}
+            result = optimize_project(project, out_dir, config)
+        except FileExistsError:
+            return HTTPStatus.CONFLICT, {"error": "输出目录已存在，已保留上次优化结果"}
+        except (OSError, ValueError, RuntimeError) as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
+        return HTTPStatus.OK, {
+            **result, "run_id": run_id,
+            "report_url": f"/reports/{run_id}/optimization.html",
+            "zip_url": f"/api/download-zip/{run_id}",
         }
 
     if method == "POST" and path == "/api/heal":
@@ -440,10 +472,11 @@ WORKBENCH_HTML = """<!DOCTYPE html>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btnHeal" onclick="runHeal()">开始多物理场自愈并生成签核证书</button>
+        <button class="btn sec" id="btnOptimize" onclick="runOptimize()">自主优化（离线 Pareto 搜索）</button>
         <button class="btn sec" id="btnEm" onclick="runEmAudit()">⚡ 频域 PDN &amp; 串扰深度体检</button>
         <button class="btn sec" id="btnSelf" onclick="runSelftest()">运行 20/20 解析解 + 2D场解 + 变异自证</button>
       </div>
-      <div id="healOut"></div>
+      <div id="healOut" aria-live="polite"></div>
       <div id="emOut" style="margin-top:14px;"></div>
     </div>
 
@@ -469,7 +502,7 @@ WORKBENCH_HTML = """<!DOCTYPE html>
   </div>
 
   <div id="reportWrap" style="display:none;" class="card" style="margin-top:18px;">
-    <h2>四、 自愈交互多视图卷帘报告预览（<a id="reportLink" href="#" target="_blank" style="color:#38bdf8;">新窗口全屏打开 ↗</a>）</h2>
+    <h2>四、 报告预览（<a id="reportLink" href="#" target="_blank" style="color:#38bdf8;">新窗口全屏打开 ↗</a>）</h2>
     <iframe id="reportFrame"></iframe>
   </div>
 </div>
@@ -496,6 +529,8 @@ function onSelectCase() {
   const c = CASES[Number(document.getElementById('caseSelect').value)];
   if (!c) return;
   document.getElementById('projPath').value = c.project_path;
+  document.getElementById('projectConfig').placeholder = c.case_id === 'case3_narrow_corridor_rollback'
+    ? '优化默认配置 docs/physpcb.case3.json' : '留空时读取工程目录中的 physpcb.json';
   document.getElementById('netName').value = c.net_name;
   document.getElementById('loadA').value = c.load_a;
   document.getElementById('stackupSel').value = c.stackup_code;
@@ -563,10 +598,69 @@ async function runSelftest() {
 async function openInEda(healedPath) {
   const r = await fetch('/api/open-eda', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({project_path: healedPath}) });
   const d = await r.json();
-  alert(d.ok ? '已在嘉立创 EDA 专业版中打开自愈工程！' : ('打开失败：' + (d.error || JSON.stringify(d.data))));
+  alert(d.ok ? '已在嘉立创 EDA 专业版中打开工程！' : ('打开失败：' + (d.error || JSON.stringify(d.data))));
+}
+function previewReport(url) {
+  document.getElementById('reportWrap').style.display = 'block';
+  document.getElementById('reportLink').href = url;
+  document.getElementById('reportFrame').src = url;
+}
+async function runOptimize() {
+  const out = document.getElementById('healOut');
+  const btn = document.getElementById('btnOptimize');
+  const heal = document.getElementById('btnHeal');
+  btn.disabled = heal.disabled = true;
+  document.getElementById('reportWrap').style.display = 'none';
+  out.textContent = '正在按工程配置并行评估候选和制造公差…';
+  try {
+    const body = {
+      project_path: document.getElementById('projPath').value,
+      config_path: document.getElementById('projectConfig').value.trim() || undefined,
+      verify_cli: document.getElementById('chkCli').checked,
+    };
+    const r = await fetch('/api/optimize', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || '优化请求失败');
+    const label = {IMPROVED:'已改进', UNCHANGED:'保留原板', UNVERIFIED:'未验证'}[d.status];
+    const verified = d.verified_corners.filter(c => c.verified);
+    const within = d.verified_corners.filter(c => c.within_limits);
+    const worst = key => verified.length === d.verified_corners.length && verified.length
+      ? Math.max(...verified.map(c => c[key])).toFixed(2) : '未验证';
+    out.innerHTML = `
+      <div class="kpi-row">
+        <div class="kpi"><div class="k">优化结果</div><div class="v">${label}</div></div>
+        <div class="kpi"><div class="k">Pareto 前沿 / 全部方案（含原板）</div><div class="v">${d.pareto.length} / ${d.candidates.length}</div></div>
+        <div class="kpi"><div class="k">电热达标工况</div><div class="v">${within.length} / ${d.verified_corners.length}</div></div>
+        <div class="kpi"><div class="k">最大压降 (mV)</div><div class="v">${worst('drop_mv')}</div></div>
+        <div class="kpi"><div class="k">峰值温升 (°C)</div><div class="v">${worst('temp_c')}</div></div>
+        <div class="kpi"><div class="k">官方 DRC</div><div class="v">未请求</div></div>
+      </div>
+      <div class="sub" id="optSelection"></div>
+      <a class="btn" style="display:inline-block;text-decoration:none" id="optZip" download>下载优化 ZIP（工程、报告和数据）</a>
+      <button class="btn sec" id="copyBest">复制工程路径</button>
+      <button class="btn sec" id="openBest">在嘉立创 EDA 中打开</button>`;
+    document.getElementById('optSelection').textContent = '选中方案 ' + d.selected + ' · ' +
+      (d.pdn.verified ? 'PDN ' + d.pdn.after_peak_mohm.toFixed(2) + ' mΩ，目标 ' +
+        d.pdn.target_mohm.toFixed(2) + ' mΩ' : 'PDN 未验证') + ' · ' +
+      (d.delivery.offline_passed ? '离线检查通过' : '离线检查未通过 ' + d.delivery.failed.join('、')) + ' · 离线结果，未签核';
+    document.getElementById('optZip').href = d.zip_url;
+    document.getElementById('copyBest').onclick = async event => {
+      const button = event.currentTarget;
+      await navigator.clipboard.writeText(d.best_project);
+      button.textContent = '已复制工程路径';
+    };
+    document.getElementById('openBest').onclick = () => openInEda(d.best_project);
+    previewReport(d.report_url);
+  } catch (error) {
+    out.textContent = error.message;
+  } finally {
+    btn.disabled = heal.disabled = false;
+  }
 }
 async function runHeal() {
   const btn = document.getElementById('btnHeal');
+  document.getElementById('btnOptimize').disabled = true;
+  document.getElementById('reportWrap').style.display = 'none';
   btn.disabled = true; btn.textContent = '正在求解物理场并执行事务自愈...';
   document.getElementById('healOut').innerHTML = '<div style="margin-top:10px;color:#7dd3fc;">⏳ 正在沙盒中运行多物理场求解器与安全事务门禁...</div>';
   const body = {
@@ -579,9 +673,16 @@ async function runHeal() {
     verify_cli: document.getElementById('chkCli').checked,
     probe_rollback: document.getElementById('chkProbe').checked,
   };
-  const r = await fetch('/api/heal', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-  const d = await r.json();
-  btn.disabled = false; btn.textContent = '开始多物理场自愈并生成签核证书';
+  let d;
+  try {
+    const r = await fetch('/api/heal', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    d = await r.json();
+  } catch (error) {
+    d = {error: error.message};
+  } finally {
+    document.getElementById('btnOptimize').disabled = false;
+    btn.disabled = false; btn.textContent = '开始多物理场自愈并生成签核证书';
+  }
   if (d.error) {
     const out = document.getElementById('healOut');
     out.replaceChildren();
@@ -632,9 +733,7 @@ async function runHeal() {
     copyButton.textContent = '已复制沙盒路径 ✓';
   };
   document.getElementById('openHealedPath').onclick = () => openInEda(d.healed_dir);
-  document.getElementById('reportWrap').style.display = 'block';
-  document.getElementById('reportLink').href = d.report_url;
-  document.getElementById('reportFrame').src = d.report_url;
+  previewReport(d.report_url);
 }
 init();
 </script>

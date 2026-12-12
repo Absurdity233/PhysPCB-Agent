@@ -1,0 +1,1305 @@
+{
+  "version": "1.2.0",
+  "pcb_uuid": "31fcc6617aca97ff",
+  "status": "IMPROVED",
+  "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+  "best_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+  "original_files": {
+    "@manifest.eprj3": "ffa09628574487bf78e8df9b7921747dac331d4d0c183cd1f919b68767d5d3cf",
+    "panel/Panel1.epan2": "11e2927b0db1549ff1932fd4190945c54d0037ef8eaf79d4f3f4b636bf10d120",
+    "pcb/PCB1.epcb2": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+    "sch/Schematic1/P1.esch2": "dd90ff6c46cad93f7edcccb9d7818d568a7eefed48a5c01832510964e513ef7b",
+    "sch/Schematic1/P2.esch2": "c2e40ca68392bc482f2563d717a16cf9949cce413b0b3ce72b1f32747fd6aa1d",
+    "sch/Schematic1/P3.esch2": "a3cb1dd4b2bcbc68853468bef316cbbc1b353fce10c9d5b9fa1d15f71df6db22",
+    "sch/Schematic1/Schematic1.ecfg": "89c83587bb67761dd9a093f04f083d9a757e5b941dce5907411fd06df4441422",
+    "sch/Schematic1/Schematic1.evar": "3ff0c1d813f7ba5d2d09b8360ff8c6f9320b2d3ef549f0ddd4f08141d35da799",
+    "sch/Simulation1/Simulation1.ecfg": "cee0e89f555f6310bc7329b3eac5f1749ca0eb1ebebef6fea8864e661806b1d5",
+    "sch/Simulation1/Simulide1.esch2": "b3c269867199a9ddc860437709db61b5656491c68a82ad670adcbccf99d90970",
+    "sch/Simulation2/NGspice1.esch2": "628f7a9cc00188b622eb8e6e90ed38e2d18839e9d5fdd32b424ca8e457536456",
+    "sch/Simulation2/Simulation2.ecfg": "c6b7e1fb573ca658249b39d98848d9415afcb21c8726d5cb7639611fcc041230"
+  },
+  "best_files": {
+    "@manifest.eprj3": "ffa09628574487bf78e8df9b7921747dac331d4d0c183cd1f919b68767d5d3cf",
+    "panel/Panel1.epan2": "11e2927b0db1549ff1932fd4190945c54d0037ef8eaf79d4f3f4b636bf10d120",
+    "pcb/PCB1.epcb2": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+    "sch/Schematic1/P1.esch2": "dd90ff6c46cad93f7edcccb9d7818d568a7eefed48a5c01832510964e513ef7b",
+    "sch/Schematic1/P2.esch2": "c2e40ca68392bc482f2563d717a16cf9949cce413b0b3ce72b1f32747fd6aa1d",
+    "sch/Schematic1/P3.esch2": "a3cb1dd4b2bcbc68853468bef316cbbc1b353fce10c9d5b9fa1d15f71df6db22",
+    "sch/Schematic1/Schematic1.ecfg": "89c83587bb67761dd9a093f04f083d9a757e5b941dce5907411fd06df4441422",
+    "sch/Schematic1/Schematic1.evar": "3ff0c1d813f7ba5d2d09b8360ff8c6f9320b2d3ef549f0ddd4f08141d35da799",
+    "sch/Simulation1/Simulation1.ecfg": "cee0e89f555f6310bc7329b3eac5f1749ca0eb1ebebef6fea8864e661806b1d5",
+    "sch/Simulation1/Simulide1.esch2": "b3c269867199a9ddc860437709db61b5656491c68a82ad670adcbccf99d90970",
+    "sch/Simulation2/NGspice1.esch2": "628f7a9cc00188b622eb8e6e90ed38e2d18839e9d5fdd32b424ca8e457536456",
+    "sch/Simulation2/Simulation2.ecfg": "c6b7e1fb573ca658249b39d98848d9415afcb21c8726d5cb7639611fcc041230"
+  },
+  "settings": {
+    "workers": 3,
+    "max_candidates": 8,
+    "max_rounds": 3,
+    "require_pdn": false,
+    "corners": [
+      {
+        "name": "nominal",
+        "current_scale": 1.0,
+        "heat_scale": 1.0,
+        "copper_scale": 1.0,
+        "width_delta_mil": 0.0
+      },
+      {
+        "name": "peak_thin",
+        "current_scale": 1.1,
+        "heat_scale": 1.1,
+        "copper_scale": 0.9,
+        "width_delta_mil": -0.5
+      },
+      {
+        "name": "wide",
+        "current_scale": 1.0,
+        "heat_scale": 1.0,
+        "copper_scale": 1.0,
+        "width_delta_mil": 0.5
+      }
+    ]
+  },
+  "selected": "c05",
+  "candidates": [
+    {
+      "id": "original",
+      "strategy": "original",
+      "reasons": [],
+      "edits": 0,
+      "lock_displacement_mm": 0,
+      "sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": false,
+          "dfm": 10,
+          "drop_mv": 261.2199631549075,
+          "temp_c": 169.0019495446315,
+          "element_violations": [
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "temp_rise_c",
+              "value": 169.0019495446315,
+              "limit": 30.0
+            },
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 227.27478099730942,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 227.27478099730942,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": false,
+          "dfm": 10,
+          "drop_mv": 471.1378099219363,
+          "temp_c": 341.16847000016185,
+          "element_violations": [
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "temp_rise_c",
+              "value": 341.16847000016185,
+              "limit": 30.0
+            },
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 350.0,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 350.0,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": false,
+          "dfm": 10,
+          "drop_mv": 238.90012358213752,
+          "temp_c": 152.00347934737414,
+          "element_violations": [
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "temp_rise_c",
+              "value": 152.00347934737414,
+              "limit": 30.0
+            },
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 209.71865413840518,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 209.71865413840518,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 0,
+          "items_rebuilt": 31,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 0,
+          "items_rebuilt": 31,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 0,
+          "items_rebuilt": 31,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        }
+      ],
+      "eligible": true,
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      },
+      "objectives": {
+        "drop_mv": 471.1378099219363,
+        "temp_c": 341.16847000016185,
+        "dfm": 10,
+        "edits": 0,
+        "overloads": 2
+      },
+      "pdn_verified": false,
+      "geometry_sha256": "4c37abc70bdc0e279357567c260af05ed6430d7fbbca397402773c40fc6372d4"
+    },
+    {
+      "id": "c01",
+      "strategy": "widen_trace_in_corridor",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 46.0
+      },
+      "reasons": [],
+      "eligible": true,
+      "sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
+      "edits": 11,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
+      "round": 1,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": false,
+          "dfm": 0,
+          "drop_mv": 115.11778894515778,
+          "temp_c": 61.580669327063745,
+          "element_violations": [
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "temp_rise_c",
+              "value": 61.580669327063745,
+              "limit": 30.0
+            },
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 94.80566202224908,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 94.80566202224908,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": false,
+          "dfm": 0,
+          "drop_mv": 160.23017822807972,
+          "temp_c": 95.34485891836462,
+          "element_violations": [
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "temp_rise_c",
+              "value": 95.34485891836462,
+              "limit": 30.0
+            },
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 147.11846037309434,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 147.11846037309434,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": false,
+          "dfm": 0,
+          "drop_mv": 110.80515192267626,
+          "temp_c": 58.63025036381241,
+          "element_violations": [
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "temp_rise_c",
+              "value": 58.63025036381241,
+              "limit": 30.0
+            },
+            {
+              "element_id": "c301000000000001",
+              "kind": "TRACK",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 90.38384795547533,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 90.38384795547533,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 30,
+          "items_rebuilt": 1,
+          "contacts_reused": 4,
+          "layers_reused": 1
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 1,
+          "contacts_reused": 4,
+          "layers_reused": 1
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 1,
+          "contacts_reused": 4,
+          "layers_reused": 1
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      },
+      "objectives": {
+        "drop_mv": 160.23017822807972,
+        "temp_c": 95.34485891836462,
+        "dfm": 0,
+        "edits": 11,
+        "overloads": 2
+      }
+    },
+    {
+      "id": "c02",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 46.0,
+        "vias_per_end": 2
+      },
+      "reasons": [
+        "nominal: overload 89d1adcdfd01d15d L1 ipc_temp_rise_c",
+        "nominal: overload 957a2230d7eafbb2 L1 ipc_temp_rise_c",
+        "peak_thin: overload 89d1adcdfd01d15d L1 ipc_temp_rise_c",
+        "peak_thin: overload 957a2230d7eafbb2 L1 ipc_temp_rise_c",
+        "wide: overload 89d1adcdfd01d15d L1 ipc_temp_rise_c",
+        "wide: overload 957a2230d7eafbb2 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "8d863e96b582b9864caf519bcfbb402d23a408726d25ecdbd8c335dd7f4cc4b4",
+      "edits": 19,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "8aad73f04e780bdd9cecfe5ad3d047c45ff5f271e6cecc7c4586d488a453ee09",
+      "round": 1,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 34.54931155873808,
+          "temp_c": 9.020248262444948,
+          "element_violations": [
+            {
+              "element_id": "89d1adcdfd01d15d",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 98.52442508897647,
+              "limit": 30.0
+            },
+            {
+              "element_id": "957a2230d7eafbb2",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 85.85764549247291,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 98.52442508897647,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 42.99409284819511,
+          "temp_c": 12.44866124486519,
+          "element_violations": [
+            {
+              "element_id": "89d1adcdfd01d15d",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 132.09027342220242,
+              "limit": 30.0
+            },
+            {
+              "element_id": "957a2230d7eafbb2",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 115.43518391952868,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 132.09027342220242,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 33.889977241408076,
+          "temp_c": 8.800764299631409,
+          "element_violations": [
+            {
+              "element_id": "89d1adcdfd01d15d",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 95.40177375803783,
+              "limit": 30.0
+            },
+            {
+              "element_id": "957a2230d7eafbb2",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 82.92382751198241,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 95.40177375803783,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 31,
+          "items_rebuilt": 13,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 31,
+          "items_rebuilt": 13,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 31,
+          "items_rebuilt": 13,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      }
+    },
+    {
+      "id": "c03",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 43.81,
+        "shunt_width_mil": 43.81,
+        "vias_per_end": 4,
+        "tie_width_mil": 24
+      },
+      "reasons": [],
+      "eligible": true,
+      "sha256": "747531fe0131e705b6f95f740edd3af298a3660bdc86b9398b02f13e73fef563",
+      "edits": 44,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "5e4b0a34ce9c58b9c1497309bf8319c28274baec204171793a8d8f154a1ea179",
+      "round": 1,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 28.58059760940712,
+          "temp_c": 6.41718826808448,
+          "element_violations": [],
+          "ipc_peak_c": 15.541902792873314,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 35.64823523872818,
+          "temp_c": 8.858074406928164,
+          "element_violations": [],
+          "ipc_peak_c": 21.169631301865273,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 28.109178153862047,
+          "temp_c": 6.289636143432345,
+          "element_violations": [],
+          "ipc_peak_c": 15.176291228623095,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      },
+      "objectives": {
+        "drop_mv": 35.64823523872818,
+        "temp_c": 8.858074406928164,
+        "dfm": 0,
+        "edits": 44,
+        "overloads": 0
+      }
+    },
+    {
+      "id": "c04",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 43.81,
+        "shunt_width_mil": 48.19,
+        "vias_per_end": 4,
+        "tie_width_mil": 24
+      },
+      "reasons": [],
+      "eligible": true,
+      "sha256": "8ec1aba79d7b4faebc3fcc3a9d1c84bf56d81228a2373871ca3a1ea9d64aceb1",
+      "edits": 44,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "c48caa1c5ca16fc212f4b47b6ea3091ca6a2120708b830da86b58444959f448e",
+      "round": 2,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 26.617056468964506,
+          "temp_c": 5.842744383595321,
+          "element_violations": [],
+          "ipc_peak_c": 12.626871200797222,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 33.12616879306951,
+          "temp_c": 8.03008588520965,
+          "element_violations": [],
+          "ipc_peak_c": 17.018610279294663,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 26.20825449932873,
+          "temp_c": 5.736367231906419,
+          "element_violations": [],
+          "ipc_peak_c": 12.355980730007888,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      },
+      "objectives": {
+        "drop_mv": 33.12616879306951,
+        "temp_c": 8.03008588520965,
+        "dfm": 0,
+        "edits": 44,
+        "overloads": 0
+      }
+    },
+    {
+      "id": "c05",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 43.81,
+        "shunt_width_mil": 61.33,
+        "vias_per_end": 4,
+        "tie_width_mil": 24
+      },
+      "reasons": [],
+      "eligible": true,
+      "sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+      "edits": 44,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "7bdf894765aac45e263b4bfc05553450d677d5a434443f7d12e9871545e596f7",
+      "round": 2,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 22.560773917007282,
+          "temp_c": 4.843948901069726,
+          "element_violations": [],
+          "ipc_peak_c": 14.189561913233552,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 27.925074103825054,
+          "temp_c": 6.619503344348663,
+          "element_violations": [],
+          "ipc_peak_c": 19.129154167196134,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 22.26970771150505,
+          "temp_c": 4.769128594968681,
+          "element_violations": [],
+          "ipc_peak_c": 13.891665131096145,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      },
+      "objectives": {
+        "drop_mv": 27.925074103825054,
+        "temp_c": 6.619503344348663,
+        "dfm": 0,
+        "edits": 44,
+        "overloads": 0
+      }
+    },
+    {
+      "id": "c06",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 61.33,
+        "vias_per_end": 3
+      },
+      "reasons": [
+        "nominal: overload 135109eae606bfea L1 ipc_temp_rise_c",
+        "nominal: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c",
+        "peak_thin: overload 135109eae606bfea L1 ipc_temp_rise_c",
+        "peak_thin: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c",
+        "wide: overload 135109eae606bfea L1 ipc_temp_rise_c",
+        "wide: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "43ba55ba52242e7f973f799d4c305b0138a8f33be6d296e258215befb6508699",
+      "edits": 25,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "f74b2c5beaecc7bfd42d9ef7e2a45acf1930f293f9c7d8a39dc7db286cb9db81",
+      "round": 2,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 27.07072422266421,
+          "temp_c": 6.373679037617343,
+          "element_violations": [
+            {
+              "element_id": "135109eae606bfea",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 58.84606067094104,
+              "limit": 30.0
+            },
+            {
+              "element_id": "2769bf1f1e2d931c",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 52.96835628100384,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 58.84606067094104,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 33.476504206179314,
+          "temp_c": 8.718806030803671,
+          "element_violations": [
+            {
+              "element_id": "135109eae606bfea",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 80.82843183510062,
+              "limit": 30.0
+            },
+            {
+              "element_id": "2769bf1f1e2d931c",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 72.75070839945809,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 80.82843183510062,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 26.64849092621502,
+          "temp_c": 6.251035378144637,
+          "element_violations": [
+            {
+              "element_id": "135109eae606bfea",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 56.64063256459806,
+              "limit": 30.0
+            },
+            {
+              "element_id": "2769bf1f1e2d931c",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 50.927878574889284,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 56.64063256459806,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 31,
+          "items_rebuilt": 21,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 31,
+          "items_rebuilt": 21,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 31,
+          "items_rebuilt": 21,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      }
+    },
+    {
+      "id": "c07",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 43.81,
+        "shunt_width_mil": 53.01,
+        "vias_per_end": 4,
+        "tie_width_mil": 24
+      },
+      "reasons": [],
+      "eligible": true,
+      "sha256": "4545d49cd4438f22d2dbd4bd3441a715f21be651bfd757069cd1edf97957f93b",
+      "edits": 44,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "e43ab3b75c841550b4f6b3e51e9793f711ea12ef8ce8c902905366f64aa938a4",
+      "round": 3,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 24.947203660342865,
+          "temp_c": 5.431298552565585,
+          "element_violations": [],
+          "ipc_peak_c": 13.256291560138784,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 30.980007640858176,
+          "temp_c": 7.447607323802359,
+          "element_violations": [],
+          "ipc_peak_c": 17.869860631378554,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 24.58936656240418,
+          "temp_c": 5.338549743434468,
+          "element_violations": [],
+          "ipc_peak_c": 12.973551907348812,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 30,
+          "items_rebuilt": 30,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      },
+      "objectives": {
+        "drop_mv": 30.980007640858176,
+        "temp_c": 7.447607323802359,
+        "dfm": 0,
+        "edits": 44,
+        "overloads": 0
+      }
+    },
+    {
+      "id": "c08",
+      "strategy": "widen_trace_in_corridor",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 87.62
+      },
+      "reasons": [
+        "Equivalent geometry to c01"
+      ],
+      "eligible": false,
+      "sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
+      "edits": 11,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
+      "round": 3,
+      "duplicate_of": "c01"
+    },
+    {
+      "id": "c09",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 87.62,
+        "vias_per_end": 3
+      },
+      "reasons": [
+        "nominal: overload a4edbfe0bdbab6e0 L1 ipc_temp_rise_c",
+        "nominal: overload eee46f7306e63fb2 L1 ipc_temp_rise_c",
+        "peak_thin: overload a4edbfe0bdbab6e0 L1 ipc_temp_rise_c",
+        "peak_thin: overload eee46f7306e63fb2 L1 ipc_temp_rise_c",
+        "wide: overload a4edbfe0bdbab6e0 L1 ipc_temp_rise_c",
+        "wide: overload eee46f7306e63fb2 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "f44a5a19e9eccdc4423bf0d5b10eefbeb68ccde8f040b3eae5ce482abf80dacf",
+      "edits": 25,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "8bf95062380d35eecfe0e5dc2bd500469f3cf060d0d226509b68a92b3f839694",
+      "round": 3,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 21.170891198211805,
+          "temp_c": 4.72038484905639,
+          "element_violations": [
+            {
+              "element_id": "a4edbfe0bdbab6e0",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 56.26216253175283,
+              "limit": 30.0
+            },
+            {
+              "element_id": "eee46f7306e63fb2",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 56.2621625317553,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 56.2621625317553,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 25.92342406821757,
+          "temp_c": 6.380579963829071,
+          "element_violations": [
+            {
+              "element_id": "a4edbfe0bdbab6e0",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 77.15855741988773,
+              "limit": 30.0
+            },
+            {
+              "element_id": "eee46f7306e63fb2",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 77.15855741989076,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 77.15855741989076,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "drop_mv": 20.903597783979322,
+          "temp_c": 4.648496261824421,
+          "element_violations": [
+            {
+              "element_id": "a4edbfe0bdbab6e0",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 54.222853060732135,
+              "limit": 30.0
+            },
+            {
+              "element_id": "eee46f7306e63fb2",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 54.22285306073049,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 54.222853060732135,
+          "failure_code": null,
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 31,
+          "items_rebuilt": 21,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 31,
+          "items_rebuilt": 21,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 31,
+          "items_rebuilt": 21,
+          "contacts_reused": 4,
+          "layers_reused": 0
+        }
+      ],
+      "rail_cache": {
+        "hits": 0,
+        "misses": 3
+      }
+    }
+  ],
+  "limits": {
+    "max_drop_mv": 60.0,
+    "max_temp_rise_c": 30.0,
+    "element_limits": {}
+  },
+  "pareto": [
+    "original",
+    "c01",
+    "c05"
+  ],
+  "pdn": {
+    "verified": false,
+    "changed": false,
+    "improved": false,
+    "regressed": false,
+    "file_bound": false,
+    "reason": "No identifiable rail-to-ground decoupling capacitors",
+    "before_peak_mohm": null,
+    "after_peak_mohm": null,
+    "peak_reduction_db": null,
+    "before_sha256": null,
+    "after_sha256": null,
+    "net_name": "VBUS_PWR",
+    "band_mhz": [
+      0.1,
+      100.0
+    ],
+    "frequency_points": 0,
+    "target_mohm": null,
+    "meets_target": null,
+    "initial_frequency_points": 301,
+    "frequency_converged": false,
+    "model": "RL traces and barrels, equipotential planes, estimated package ESR/ESL, no mutual inductance",
+    "vrm_r_ohm": 0.015,
+    "vrm_l_h": 2.5e-07,
+    "relative_permittivity": 4.5
+  },
+  "adjoint": {
+    "verified": true,
+    "objective": "maximum_load_drop_mv",
+    "assumptions": "Fixed temperature, topology, contacts and mesh. Equal subgradient at tied loads.",
+    "active_load_indices": [
+      0
+    ],
+    "adjoint_residual": 0.0,
+    "reciprocity_relative": 0.0,
+    "tracks": [
+      {
+        "element_id": "c301000000000001",
+        "layer_id": 1,
+        "width_mil": 10.0,
+        "d_drop_mv_per_mil": -26.12199631549073
+      }
+    ],
+    "via_segments": []
+  },
+  "topology": {
+    "nets_checked": 5,
+    "components_before": 27,
+    "components_after": 27,
+    "anchors_checked": 36,
+    "lost": [],
+    "joined": [],
+    "changes": [],
+    "new_shorts": [],
+    "resolved_shorts": [],
+    "unverified_before": [
+      "GND L1 POUR ac977897d05771d3",
+      "GND L2 POUR ea36d583e9eb076a"
+    ],
+    "unverified_after": [
+      "GND L1 POUR ac977897d05771d3",
+      "GND L2 POUR ea36d583e9eb076a"
+    ],
+    "preserved": true
+  },
+  "delivery": {
+    "offline_passed": true,
+    "checks": {
+      "analysis": true,
+      "electrical": true,
+      "elements": true,
+      "dfm": true,
+      "impedance": true,
+      "topology": true,
+      "pdn": null
+    },
+    "failed": [],
+    "official_drc": "not_requested"
+  },
+  "search_rounds": [
+    {
+      "round": 1,
+      "attempted": 3,
+      "solved": 3,
+      "rejected": 1
+    },
+    {
+      "round": 2,
+      "attempted": 3,
+      "solved": 3,
+      "rejected": 1
+    },
+    {
+      "round": 3,
+      "attempted": 3,
+      "solved": 2,
+      "rejected": 2
+    }
+  ],
+  "verified_corners": [
+    {
+      "name": "nominal",
+      "verified": true,
+      "within_limits": true,
+      "dfm": 0,
+      "drop_mv": 22.560773917007282,
+      "temp_c": 4.843948901069726,
+      "element_violations": [],
+      "ipc_peak_c": 14.189561913233552,
+      "failure_code": null,
+      "pour_findings": [],
+      "impedance": 0
+    },
+    {
+      "name": "peak_thin",
+      "verified": true,
+      "within_limits": true,
+      "dfm": 0,
+      "drop_mv": 27.925074103825054,
+      "temp_c": 6.619503344348663,
+      "element_violations": [],
+      "ipc_peak_c": 19.129154167196134,
+      "failure_code": null,
+      "pour_findings": [],
+      "impedance": 0
+    },
+    {
+      "name": "wide",
+      "verified": true,
+      "within_limits": true,
+      "dfm": 0,
+      "drop_mv": 22.26970771150505,
+      "temp_c": 4.769128594968681,
+      "element_violations": [],
+      "ipc_peak_c": 13.891665131096145,
+      "failure_code": null,
+      "pour_findings": [],
+      "impedance": 0
+    }
+  ],
+  "official_drc": "not_requested",
+  "all_corners_within_limits": true
+}

@@ -1,4 +1,4 @@
-"""Engine 1: 2D Nodal Admittance Matrix DC IR-Drop & IPC-2152 Thermal Solver.
+"""Engine 1: electrothermal DC network and independent IPC ampacity screening.
 
 Zero commercial EDA software dependencies (pure NumPy + SciPy).
 Physical constants transparently exposed for engineering auditability:
@@ -16,9 +16,7 @@ from dataclasses import dataclass, field
 from html import escape
 from typing import Any, Dict, List, Optional, Tuple
 
-import numpy as np
-from scipy.sparse import lil_matrix
-from scipy.sparse.linalg import MatrixRankWarning, spsolve
+from scipy.sparse.linalg import MatrixRankWarning
 from shapely.ops import unary_union
 from shapely.geometry import LineString, Point
 from shapely.ops import nearest_points
@@ -38,6 +36,8 @@ from physpcb.models import (
     PowerEndpoint,
     PowerSpec,
 )
+from physpcb.physics.adjoint import unavailable
+from physpcb.physics.normalization import normalize_tracks, redundant_contacts, source_track_id
 from physpcb.physics.stackup import copper_depths
 
 RHO_CU_20C = 1.724e-8  # Ohm * m
@@ -114,9 +114,11 @@ def ipc_temp_rise_c(current_a: float, width_mil: float, copper_oz: float, extern
 
 
 def track_resistance_ohm(length_mil: float, width_mil: float, copper_oz: float, temp_c: float = 25.0) -> float:
-    length_m = max(length_mil, 0.1) * MIL_TO_M
-    width_m = max(width_mil, 0.5) * MIL_TO_M
-    thick_m = max(copper_oz, 0.5) * OZ_TO_M
+    if not all(math.isfinite(x) and x > 0 for x in (length_mil, width_mil, copper_oz)):
+        raise ValueError("Invalid trace dimensions")
+    length_m = length_mil * MIL_TO_M
+    width_m = width_mil * MIL_TO_M
+    thick_m = copper_oz * OZ_TO_M
     rho = RHO_CU_20C * (1.0 + ALPHA_CU * (temp_c - 20.0))
     return rho * length_m / (width_m * thick_m)
 
@@ -124,8 +126,10 @@ def track_resistance_ohm(length_mil: float, width_mil: float, copper_oz: float, 
 def via_resistance_ohm(hole_diam_mil: float, board_thick_mm: float = 1.6, temp_c: float = 25.0) -> float:
     # A barrel may span a single thin dielectric, well below 0.4 mm.
     h_m = board_thick_mm * 1e-3
-    d_m = max(hole_diam_mil, 6.0) * MIL_TO_M
-    cross_area = math.pi * max(d_m - VIA_PLATING_M, VIA_PLATING_M) * VIA_PLATING_M
+    d_m = hole_diam_mil * MIL_TO_M
+    if not d_m > 2 * VIA_PLATING_M or not h_m > 0:
+        raise ValueError("Invalid barrel dimensions")
+    cross_area = math.pi * (d_m - VIA_PLATING_M) * VIA_PLATING_M
     rho = RHO_CU_20C * (1.0 + ALPHA_CU * (temp_c - 20.0))
     return rho * h_m / cross_area
 
@@ -303,7 +307,11 @@ def solve_ir_drop(
     copper: CopperModel | None = None,
     solver_options: dict | None = None,
 ) -> IrDropReport:
-    """Solve the rail using finite-volume sheets or the trace-only IPC correlation."""
+    """Solve traces, barrels and finite-volume sheets with one electrothermal model."""
+    normalized = normalize_tracks(project, spec.net_name)
+    if normalized is not project:
+        project = normalized
+        copper = None
     copper_oz = spec.copper_oz or project.copper_oz or 1.0
     net_tracks = sorted((t for t in project.tracks.values() if t.net_name == spec.net_name),
                         key=lambda t: t.line_id)
@@ -354,7 +362,7 @@ def solve_ir_drop(
             )
 
     def unverified_report(code: str, message: str) -> IrDropReport:
-        diagnostics.update(verified=False, reason=message, code=code)
+        diagnostics.update(verified=False, reason=message, code=code, adjoint=unavailable(message))
         return IrDropReport(
             net_name=spec.net_name,
             copper_oz=copper_oz,
@@ -416,9 +424,10 @@ def solve_ir_drop(
         start_xy = node_list[u][1:]
         end_xy = node_list[v][1:]
         raw_branches.append({
-            "element_id": element.element_id,
+            "element_id": source_track_id(tracks[element.element_id]) if kind == "TRACK" else element.element_id,
             "kind": kind,
             "layer_id": element.layer_id,
+            "to_layer_id": node_list[v][0],
             "u": u,
             "v": v,
             "start_xy": start_xy,
@@ -426,7 +435,6 @@ def solve_ir_drop(
             "length_mil": math.dist(start_xy, end_xy) if length_mil is None else length_mil,
             "width_mil": width_mil,
             "r_override": resistance,
-            "temp_c": 25.0,
         })
 
     raw_branches: List[Dict[str, Any]] = []
@@ -478,6 +486,7 @@ def solve_ir_drop(
         element_nodes[idx].add(node)
         return node
 
+    redundant = redundant_contacts(model, spec.net_name)
     for idx in indices:
         element = elements[idx]
         if element.kind == "TRACK" and idx not in planar:
@@ -486,7 +495,7 @@ def solve_ir_drop(
         elif element.kind == "PAD":
             pad_elements.setdefault(element.element_id, []).append(idx)
         for other_idx in sorted(model.neighbors[idx]):
-            if other_idx <= idx:
+            if other_idx <= idx or (idx, other_idx) in redundant:
                 continue
             other = elements[other_idx]
             if idx in sheet_ids or other_idx in sheet_ids:
@@ -517,6 +526,10 @@ def solve_ir_drop(
                 first_contact, second_contact = nearest_points(
                     LineString(model.track_ends[element.element_id]), LineString(model.track_ends[other.element_id])
                 )
+            elif element.kind == "TRACK" or other.kind == "TRACK":
+                # Both orientations project the same land center onto the trace.
+                land = other if element.kind == "TRACK" else element
+                first_contact = second_contact = Point(land.xy)
             else:
                 first_contact = second_contact = element.shape.intersection(other.shape).representative_point()
             add_branch("BOND", element, attach(idx, first_contact), attach(other_idx, second_contact))
@@ -536,7 +549,14 @@ def solve_ir_drop(
                 continue
             # The drill center identifies a plated terminal even though it
             # is outside the annular copper itself.
-            for idx in sorted(model.query(layer, pt)):
+            def preference(idx):
+                item = elements[idx]
+                if item.kind == "TRACK":
+                    axis = sorted(model.track_ends[item.element_id])
+                    return (1, LineString(axis).distance(pt), -tracks[item.element_id].width, axis, idx)
+                return (0 if item.kind in {"PAD", "VIA"} else 2, Point(item.xy).distance(pt), idx)
+
+            for idx in sorted((i for i in model.query(layer, pt) if i in element_nodes), key=preference):
                 item = elements[idx]
                 if idx in element_nodes and (item.shape.intersects(pt) or
                         (item.kind in {"PAD", "VIA"} and item.xy == (x, y))):
@@ -616,7 +636,9 @@ def solve_ir_drop(
     load_targets: list[tuple[str, float, list[int]]] = []
     heat_nodes: dict[int, float] = {}
     for ld, current, heat in zip(spec.loads, load_currents, load_heat):
-        if current == heat == 0:
+        # A distinct heat-only port remains part of the thermal mesh when its
+        # power tends to zero. Dropping it would move the discretization.
+        if current == heat == 0 and "heat_w" not in ld:
             continue
         targets, error = resolve_terminal(
             "load", current, xy=ld.get("xy"), layer_id=ld.get("layer_id"), designator=ld.get("designator"),
@@ -624,7 +646,7 @@ def solve_ir_drop(
         )
         if error is not None:
             return unverified_report(*error)
-        if heat:
+        if heat or current == 0:
             heat_nodes[targets[0]] = heat_nodes.get(targets[0], 0.0) + heat
         if current > 0:
             load_targets.append((endpoints[-1].label, current, targets))
@@ -701,104 +723,36 @@ def solve_ir_drop(
         branch["u"] = index_map[branch["u"]]
         branch["v"] = index_map[branch["v"]]
 
-    n_nodes = len(node_list)
-    voltages = np.full(n_nodes, spec.nominal_voltage_v, dtype=float)
+    from physpcb.physics.multiphysics import solve_network
+    try:
+        relative = solve_network(project, sheets, raw_branches, len(node_list), copper_oz, src_node,
+                                 load_injections, heat_nodes, diagnostics, **(solver_options or {}))
+    except (ArithmeticError, ValueError, RuntimeError, MatrixRankWarning) as exc:
+        return unverified_report("POWER_SOLVE_INCOMPLETE", str(exc))
+    voltages = spec.nominal_voltage_v + relative
 
-    coupled = bool(sheets or heat_nodes or solver_options is not None)
-    if coupled:
-        from physpcb.physics.multiphysics import solve_network
-        try:
-            relative = solve_network(project, sheets, raw_branches, n_nodes, copper_oz, src_node,
-                                     load_injections, heat_nodes, diagnostics, **(solver_options or {}))
-        except (ArithmeticError, ValueError, RuntimeError, MatrixRankWarning) as exc:
-            return unverified_report("POWER_SOLVE_INCOMPLETE", str(exc))
-        voltages += relative
-
-    # Pure trace networks retain the IPC ampacity correlation.
-    for iteration in range(0 if coupled else 40):
-        G = lil_matrix((n_nodes, n_nodes), dtype=float)
-        I_vec = np.zeros(n_nodes, dtype=float)
-
-        for br in raw_branches:
-            if br["kind"] == "TRACK":
-                r = track_resistance_ohm(br["length_mil"], br["width_mil"], copper_oz, br["temp_c"])
-            elif br["kind"] == "VIA":
-                r = via_resistance_ohm(br["width_mil"], br["length_mil"] * MIL_TO_MM, br["temp_c"])
-            else:
-                r = 1e-4  # ideal pad/via bond
-            br["r_ohm"] = max(r, 1e-6)
-            g = 1.0 / br["r_ohm"]
-            u, v = br["u"], br["v"]
-            G[u, u] += g
-            G[v, v] += g
-            G[u, v] -= g
-            G[v, u] -= g
-
-        for lnode, curr in load_injections.items():
-            I_vec[lnode] -= curr
-
-        # Solve relative to the source to avoid cancellation on small drops.
-        G[src_node, :] = 0.0
-        G[src_node, src_node] = 1.0
-        I_vec[src_node] = 0.0
-
-        voltages = spsolve(G.tocsr(), I_vec)
-        if not np.isfinite(voltages).all():
-            return unverified_report("POWER_SOLVE_INCOMPLETE", f"电源网 {spec.net_name} 的压降矩阵没有得到有限解")
-
-        delta = 0.0
-        balance = -I_vec.copy()
-        balance[src_node] = -total_load_a
-        joule_w = 0.0
-        for br in raw_branches:
-            signed = float(voltages[br["u"]] - voltages[br["v"]])
-            current = signed / br["r_ohm"]
-            balance[br["u"]] += current
-            balance[br["v"]] -= current
-            joule_w += signed * current
-            dv, curr = abs(signed), abs(current)
-            if br["kind"] == "TRACK":
-                ext = br["layer_id"] in (LAYER_TOP, LAYER_BOTTOM)
-                dt = ipc_temp_rise_c(curr, br["width_mil"], copper_oz, external=ext)
-            elif br["kind"] == "VIA":
-                # Approximate equivalent trace width for plated barrel circumference
-                eq_w = math.pi * br["width_mil"] * (VIA_PLATING_M / (copper_oz * OZ_TO_M))
-                dt = ipc_temp_rise_c(curr, eq_w, copper_oz, external=False)
-            else:
-                dt = 0.0
-            delta = max(delta, abs(25.0 + dt - br["temp_c"]))
-            br["temp_c"] = 25.0 + dt
-            br["current_a"] = curr
-            br["dv_mv"] = dv * 1000.0
-            br["dt_c"] = dt
-        if delta < 0.1:
-            from physpcb.physics.multiphysics import LIMITS
-            kcl = float(np.max(np.abs(balance))) / total_load_a
-            energy = abs(float(voltages @ I_vec) - joule_w) / max(joule_w, 1e-15)
-            diagnostics.update(model="1D IPC", iterations=iteration+1, iteration_delta_c=delta,
-                               kcl_relative=kcl, electrical_energy_relative=energy, joule_w=joule_w,
-                               limits={k: LIMITS[k] for k in (
-                                   "kcl_relative", "electrical_energy_relative", "iteration_delta_c")})
-            if not (kcl <= LIMITS["kcl_relative"] and energy <= LIMITS["electrical_energy_relative"]):
-                return unverified_report("POWER_SOLVE_INCOMPLETE", "走线网络电流或功率不守恒")
-            diagnostics["verified"] = True
-            voltages += spec.nominal_voltage_v
-            break
-    if not diagnostics["verified"]:
-        return unverified_report("POWER_SOLVE_INCOMPLETE", "走线温升反馈迭代未收敛")
-
-    # Aggregate branch metrics (combine split sub-segments back per track ID for reporting)
+    # Preserve unrounded values for per-branch comparisons. The empirical
+    # ampacity screen is independent of the steady-state temperature solution.
     branch_metrics: List[BranchMetrics] = []
+    element_readings = []
     max_temp_c = diagnostics.get("temperature_rise_c", 0.0)
     for br in raw_branches:
         if br["kind"] in ("BOND", "PLANE"):
             continue
-        area_mm2 = (
-            (br["width_mil"] * MIL_TO_MM) * (copper_oz * 0.035)
-            if br["kind"] == "TRACK"
-            else math.pi * (br["width_mil"] * MIL_TO_MM) * 0.020
-        )
-        j_val = br["current_a"] / max(area_mm2, 1e-5)
+        width = br["width_mil"] * MIL_TO_MM
+        plating = VIA_PLATING_M * 1000
+        thickness = copper_oz * OZ_TO_M * 1000
+        area_mm2 = (width * thickness if br["kind"] == "TRACK"
+                    else math.pi * (width - plating) * plating)
+        if area_mm2 <= 0:
+            return unverified_report("POWER_SOLVE_INCOMPLETE", "Invalid conductor cross section")
+        j_val = br["current_a"] / area_mm2
+        external = br["kind"] == "TRACK" and br["layer_id"] in (LAYER_TOP, LAYER_BOTTOM)
+        ipc_rise = ipc_temp_rise_c(br["current_a"], area_mm2 / (thickness * MIL_TO_MM), copper_oz, external)
+        element_readings.append(dict(element_id=br["element_id"], kind=br["kind"], layer_id=br["layer_id"],
+                             start_xy=list(br["start_xy"]), end_xy=list(br["end_xy"]), width_mil=br["width_mil"],
+                                     current_a=br["current_a"], current_density_a_mm2=j_val,
+                                     temp_rise_c=br["dt_c"], ipc_temp_rise_c=ipc_rise))
         max_temp_c = max(max_temp_c, br["dt_c"])
         branch_metrics.append(
             BranchMetrics(
@@ -892,7 +846,8 @@ def solve_ir_drop(
             measured_value=max_temp_c, limit_value=spec.max_temp_rise_c, unit="°C",
             evidence=f"{diagnostics['model']} peak temperature rise",
         ))
-    diagnostics.update(drop_mv=max_drop_mv, temperature_rise_c=max_temp_c)
+    diagnostics.update(drop_mv=max_drop_mv, temperature_rise_c=max_temp_c, elements=element_readings,
+                       ipc_peak_rise_c=max((el["ipc_temp_rise_c"] for el in element_readings), default=0.0))
     svg = render_ir_heatmap_svg(
         project=project,
         branches=branch_metrics,
@@ -912,7 +867,7 @@ def solve_ir_drop(
         max_temp_rise_c=round(max_temp_c, 2),
         min_node_voltage_v=round(min_v, 4),
         branch_metrics=branch_metrics,
-        node_voltages={node_list[i]: round(float(voltages[i]), 5) for i in range(n_nodes)},
+        node_voltages={node: round(float(v), 5) for node, v in zip(node_list, voltages)},
         findings=findings,
         feasible=feasible,
         feasibility_notes=feas_notes,

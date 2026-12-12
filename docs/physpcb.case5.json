@@ -1,0 +1,29 @@
+{
+  "pcb_uuid": "66ca923537ac7ac5",
+  "stackup_code": "JLC04161H-7628",
+  "power_spec": {
+    "net_name": "5V",
+    "source_designator": "F1",
+    "source_pin": "2",
+    "source_return": {"designator": "J1", "pin": "B1A12"},
+    "loads": [
+      {"designator": "U2", "pin": "28", "return_pad": {"designator": "U2", "pin": "1"}, "current_a": 1.0},
+      {"designator": "U3", "pin": "28", "return_pad": {"designator": "U3", "pin": "1"}, "current_a": 1.0},
+      {"designator": "U4", "pin": "1", "return_pad": {"designator": "U4", "pin": "2"}, "current_a": 0.5}
+    ],
+    "max_drop_mv": 50,
+    "max_temp_rise_c": 25,
+    "nominal_voltage_v": 5
+  },
+  "lock": {"locked_designators": ["J1", "U1", "U2", "U3", "U4"]},
+  "optimization": {
+    "workers": 2,
+    "max_candidates": 3,
+    "max_rounds": 2,
+    "require_pdn": true,
+    "corners": [
+      {"name": "peak_thin", "current_scale": 1.1, "copper_scale": 0.9, "width_delta_mil": -0.5},
+      {"name": "wide", "width_delta_mil": 0.5}
+    ]
+  }
+}

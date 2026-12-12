@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from physpcb.models import ConstraintLock, PowerSpec
+from physpcb.physics.corners import SearchOptions
 
 CONFIG_FILENAME = "physpcb.json"
 DEFAULT_STACKUP = "JLC04161H-7628"
@@ -56,6 +57,15 @@ def _layer(value: Any, label: str) -> int:
     return value
 
 
+def _return_pad(value: Any, label: str) -> dict[str, Any]:
+    pad = _object(value, label)
+    if pad.keys() - {"layer_id"} not in ({"pad_id"}, {"designator", "pin"}):
+        raise ValueError(f"{label} requires a pad_id or designator and pin, with optional layer_id")
+    for k in pad:
+        pad[k] = _layer(pad[k], f"{label}.{k}") if k == "layer_id" else _text(pad[k], f"{label}.{k}")
+    return pad
+
+
 def _load_terms(value: Any, label: str, *, pour: bool = False) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         raise ValueError(f"{label} must be an array")
@@ -63,7 +73,12 @@ def _load_terms(value: Any, label: str, *, pour: bool = False) -> list[dict[str,
     for index, item in enumerate(value, 1):
         key = f"{label}[{index}]"
         load = _object(item, key)
-        if unknown := load.keys() - {"current_a", "heat_w", "xy", "layer_id", "designator", "pin", "pad_id"}:
+        if "return_pad" in load and not pour:
+            load["return_pad"] = _return_pad(load["return_pad"], f"{key}.return_pad")
+        allowed = {"current_a", "heat_w", "xy", "layer_id", "designator", "pin", "pad_id"}
+        if not pour:
+            allowed.add("return_pad")
+        if unknown := load.keys() - allowed:
             raise ValueError(f"Unknown {key} fields: {', '.join(sorted(unknown))}")
         load["current_a"] = _number(load.get("current_a", 0.0), f"{key}.current_a")
         if "heat_w" in load:
@@ -93,6 +108,16 @@ def _power_spec(value: Any) -> PowerSpec:
             obj[name] = _text(obj[name], f"power_spec.{name}")
     if "source_layer_id" in obj:
         obj["source_layer_id"] = _layer(obj["source_layer_id"], "power_spec.source_layer_id")
+    if "source_return" in obj:
+        obj["source_return"] = _return_pad(obj["source_return"], "power_spec.source_return")
+    limits = _object(obj.get("element_limits", {}), "element_limits")
+    for key, rule in limits.items():
+        _text(key, "element_limits selector")
+        rule = _object(rule, key)
+        if not rule or rule.keys() - {"max_current_a", "max_temp_rise_c", "max_current_density_a_mm2"}:
+            raise ValueError(f"Invalid element limits for {key}")
+        limits[key] = {name: _number(value, name, strict=True) for name, value in rule.items()}
+    obj["element_limits"] = limits
     if "source_xy" in obj:
         obj["source_xy"] = _pair(obj["source_xy"], "power_spec.source_xy")
     if unknown := obj.keys() - {f.name for f in fields(PowerSpec)}:
@@ -130,6 +155,7 @@ class ProjectConfig:
     pour_net: str | None = None
     pour_source_xy: tuple[float, float] | None = None
     pour_loads: list[dict[str, Any]] | None = None
+    optimization: SearchOptions = field(default_factory=SearchOptions)
 
     @property
     def runtime_options(self) -> dict[str, Any]:
@@ -157,7 +183,7 @@ def load_project_config(
         return None
     try:
         raw = _object(json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_object), "project config")
-        if unknown := raw.keys() - {"pcb_uuid", "power_spec", "lock", "stackup_code", "thresholds", "pour_net", "pour_source_xy", "pour_loads"}:
+        if unknown := raw.keys() - {"pcb_uuid", "power_spec", "lock", "stackup_code", "thresholds", "pour_net", "pour_source_xy", "pour_loads", "optimization"}:
             raise ValueError(f"Unknown project config fields: {', '.join(sorted(unknown))}")
         thresholds = _object(raw.get("thresholds", {}), "thresholds")
         if unknown := thresholds.keys() - _THRESHOLDS:
@@ -169,6 +195,7 @@ def load_project_config(
             raise ValueError(f"Unknown stackup_code: {stackup}")
         return ProjectConfig(
             path=path,
+            optimization=SearchOptions.parse(raw.get("optimization", {})),
             pcb_uuid=_text(raw.get("pcb_uuid"), "pcb_uuid"),
             power_spec=_power_spec(raw.get("power_spec")),
             lock=_constraint_lock(raw.get("lock", {})),

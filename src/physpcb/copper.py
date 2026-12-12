@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Iterable, List, Tuple
 
@@ -79,11 +79,15 @@ def via_shape(via: ViaModel) -> BaseGeometry:
     return center.buffer(via.via_diameter / 2).difference(center.buffer(via.hole_diameter / 2))
 
 
-def region_shape(region: PourModel | FillRegionModel) -> BaseGeometry:
+def _region_rings(region: PourModel | FillRegionModel):
     rings = region.connectivity_polygons
     if rings is None:
         rings = region.filled_polygons if isinstance(region, PourModel) else region.polygons
-    return poured_copper(rings)
+    return rings
+
+
+def region_shape(region: PourModel | FillRegionModel) -> BaseGeometry:
+    return poured_copper(_region_rings(region))
 
 
 @dataclass(frozen=True)
@@ -96,86 +100,151 @@ class CopperItem:
     xy: tuple[float, float]
 
 
+def _sources(project: PcbProjectModel):
+    """Freeze geometric inputs, including the contents of mutable native rings."""
+    pads = project.all_pads()
+    active = {x.layer_id for group in (project.tracks.values(), project.pours.values(),
+                                       project.fill_regions.values(), pads)
+              for x in group if x.layer_id != LAYER_MULTI}
+    active.update(lid for lid in project.layers if 15 <= lid <= 46)
+    layers = tuple(ordered_active_copper_layers(project, active))
+    records = []
+    for tr in sorted(project.tracks.values(), key=lambda t: t.line_id):
+        key = ("TRACK", tr.line_id, tr.net_name, tr.layer_id,
+               tr.start_x, tr.start_y, tr.end_x, tr.end_y, tr.width)
+        records.append((key, tr))
+    for kind, group in (("POUR", project.pours), ("FILL", project.fill_regions)):
+        for key, region in sorted(group.items()):
+            rings = tuple(tuple(tuple(xy) for xy in ring) for ring in _region_rings(region))
+            records.append(((kind, key, region.net_name, region.layer_id, rings), region))
+    for pad in sorted(pads, key=lambda p: p.pad_id):
+        key = ("PAD", pad.pad_id, pad.net_name, pad.layer_id, pad.x, pad.y, pad.width, pad.height,
+               pad.angle, pad.hole_diameter, pad.pad_type, layers if pad.layer_id == LAYER_MULTI else ())
+        records.append((key, pad))
+    for via in sorted(project.vias.values(), key=lambda v: v.via_id):
+        unused = {str(lid) for lid in via.raw.get("unusedInnerLayers") or []}
+        key = ("VIA", via.via_id, via.net_name, via.x, via.y, via.hole_diameter, via.via_diameter,
+               via.via_type, tuple(lid for lid in layers if str(lid) not in unused))
+        records.append((key, via))
+    return layers, records
+
+
+def _build_items(key, record) -> Iterable[CopperItem]:
+    kind, identifier, net = key[:3]
+    if kind == "TRACK":
+        yield CopperItem(kind, identifier, net, record.layer_id, track_shape(record), (record.start_x, record.start_y))
+    elif kind in {"POUR", "FILL"}:
+        for poly in solid_components(ring_area(key[-1])):
+            point = poly.representative_point()
+            yield CopperItem(kind, identifier, net, record.layer_id, poly, (point.x, point.y))
+    else:
+        if kind == "PAD":
+            multi = record.layer_id == LAYER_MULTI
+            if multi and record.hole_diameter <= 0:
+                return
+            shape = pad_shape(record)
+            lids = key[-1] if multi else (record.layer_id,)
+        else:
+            if record.via_type.upper() != "NORMAL":
+                return
+            shape = via_shape(record)
+            lids = key[-1]
+        if not shape.is_empty:
+            for lid in lids:
+                yield CopperItem(kind, identifier, net, lid, shape, (record.x, record.y))
+
+
 class CopperModel:
     """Immutable geometry snapshot. Different islands of one POUR stay distinct."""
 
-    def __init__(self, project: PcbProjectModel):
-        pads = project.all_pads()
-        layers = {x.layer_id for group in (project.tracks.values(), project.pours.values(),
-                                            project.fill_regions.values(), pads)
-                  for x in group if x.layer_id != LAYER_MULTI}
-        layers.update(lid for lid in project.layers if 15 <= lid <= 46)
-        self.layers = tuple(ordered_active_copper_layers(project, layers))
+    def updated(self, project: PcbProjectModel) -> CopperModel:
+        """Return a new snapshot reusing unmodified objects and their mutual contacts."""
+        return CopperModel(project, _previous=self)
+
+    def matches(self, project: PcbProjectModel) -> bool:
+        """A caller may hold an earlier snapshot of an in-place-edited project."""
+        layers, records = _sources(project)
+        return layers == self.layers and tuple(key for key, _ in records) == self._keys
+
+    def rail_key(self, net_name: str) -> tuple:
+        return self.layers, tuple(key for key in self._keys if key[2] == net_name)
+
+    def __init__(self, project: PcbProjectModel, *, _previous: CopperModel | None = None):
+        self.layers, records = _sources(project)
+        self._keys = tuple(key for key, _ in records)
+        self._ranges: list[range] = []
+        old_ranges = defaultdict(deque)
+        if _previous is not None:
+            for key, span in zip(_previous._keys, _previous._ranges):
+                old_ranges[key].append(span)
+        remap: dict[int, int] = {}
         items: list[CopperItem] = []
         plated: dict[tuple[str, str], list[int]] = defaultdict(list)
         uncertain: list[str] = []
         self.track_ends = {}
-        for tr in sorted(project.tracks.values(), key=lambda t: t.line_id):
-            xy = tr.start_x, tr.start_y
-            self.track_ends[tr.line_id] = (xy, (tr.end_x, tr.end_y))
-            items.append(CopperItem("TRACK", tr.line_id, tr.net_name, tr.layer_id, track_shape(tr), xy))
-
-        for kind, group in (("POUR", project.pours), ("FILL", project.fill_regions)):
-            for key, region in sorted(group.items()):
-                parts = solid_components(region_shape(region))
-                if not parts:
-                    uncertain.append(f"{region.net_name} L{region.layer_id} {kind} {key}")
-                for poly in parts:
-                    point = poly.representative_point()
-                    items.append(CopperItem(kind, key, region.net_name, region.layer_id, poly, (point.x, point.y)))
-
-        for pad in sorted(pads, key=lambda p: p.pad_id):
-            shape = pad_shape(pad)
-            multi = pad.layer_id == LAYER_MULTI
-            if shape.is_empty or (multi and pad.hole_diameter <= 0):
-                uncertain.append(f"{pad.net_name} PAD {pad.pad_id}")
-                continue
-            for lid in self.layers if multi else (pad.layer_id,):
-                if multi:
-                    plated["PAD", pad.pad_id].append(len(items))
-                items.append(CopperItem("PAD", pad.pad_id, pad.net_name, lid, shape, (pad.x, pad.y)))
-
-        for via in sorted(project.vias.values(), key=lambda v: v.via_id):
-            shape = via_shape(via)
-            if via.via_type.upper() != "NORMAL" or shape.is_empty:
-                uncertain.append(f"{via.net_name} VIA {via.via_id}")
-                continue
-            unused = {str(lid) for lid in via.raw.get("unusedInnerLayers") or []}
-            for lid in self.layers:
-                if str(lid) not in unused:
-                    plated["VIA", via.via_id].append(len(items))
-                    items.append(CopperItem("VIA", via.via_id, via.net_name, lid, shape, (via.x, via.y)))
+        for key, record in records:
+            kind, identifier, net = key[:3]
+            start = len(items)
+            if _previous is not None and old_ranges.get(key):
+                for index in old_ranges[key].popleft():
+                    remap[index] = len(items)
+                    items.append(_previous.items[index])
+            else:
+                items.extend(_build_items(key, record))
+            self._ranges.append(range(start, len(items)))
+            if kind == "TRACK":
+                self.track_ends[identifier] = ((record.start_x, record.start_y), (record.end_x, record.end_y))
+            if start == len(items):
+                prefix = f"{net} L{record.layer_id}" if kind in {"POUR", "FILL"} else net
+                uncertain.append(f"{prefix} {kind} {identifier}")
+            elif kind == "VIA" or (kind == "PAD" and record.layer_id == LAYER_MULTI):
+                plated[kind, identifier].extend(self._ranges[-1])
 
         self.items = tuple(items)
         self.unverified = tuple(sorted(uncertain))
         neighbors: tuple[set[int], ...] = tuple(set() for _ in items)
         shorts: set[tuple[int, str, str]] = set()
         self._trees: dict[int, tuple[STRtree, list[int]]] = {}
+        retained = set(remap.values())
+        # Preserve contacts by item index, not by element ID. One pour can
+        # contain multiple disconnected islands touching different neighbours.
+        pairs = [] if _previous is None else [
+            (remap[i], remap[j]) for i, j in _previous._pairs if i in remap and j in remap
+        ]
+        self.cache_stats = dict(items_reused=len(retained), items_rebuilt=len(items) - len(retained),
+                                contacts_reused=len(pairs), layers_reused=0)
         for lid in self.layers:
             indices = [i for i, item in enumerate(items) if item.layer_id == lid]
-            geometries = [items[i].shape for i in indices]
-            tree = STRtree(geometries)
-            self._trees[lid] = tree, indices
-            if not indices:
-                continue
-            for a, b in tree.query(geometries, predicate="intersects").T:
-                if a >= b:
+            if _previous is not None and lid in _previous._trees:
+                old_tree, old_indices = _previous._trees[lid]
+                if [remap.get(i) for i in old_indices] == indices:
+                    self._trees[lid] = old_tree, indices
+                    self.cache_stats["layers_reused"] += 1
                     continue
-                i, j = indices[a], indices[b]
+            tree = STRtree([items[i].shape for i in indices])
+            self._trees[lid] = tree, indices
+            dirty = [i for i in indices if i not in retained]
+            if not dirty:
+                continue
+            for a, b in tree.query([items[i].shape for i in dirty], predicate="intersects").T:
+                i, j = dirty[a], indices[b]
+                if j not in retained and i >= j:
+                    continue
                 first, second = items[i], items[j]
                 if not first.net_name or not second.net_name:
                     continue
-                if first.net_name != second.net_name:
-                    # tree.query already proved intersection. Keep shorts separate
-                    # from intended connectivity even for a pre-existing DFM pair.
-                    ids = sorted(f"{x.net_name} {x.kind} {x.element_id}" for x in (first, second))
-                    shorts.add((lid, ids[0], ids[1]))
-                    continue
-                # Touching only at a boundary gives no positive contact area.
-                if not first.shape.relate_pattern(second.shape, "2********"):
-                    continue
+                # Boundary contact counts as a clearance problem but cannot prove conduction.
+                if first.net_name != second.net_name or first.shape.relate_pattern(second.shape, "2********"):
+                    pairs.append((i, j))
+        self._pairs = tuple(pairs)
+        for i, j in pairs:
+            first, second = items[i], items[j]
+            if first.net_name == second.net_name:
                 neighbors[i].add(j)
                 neighbors[j].add(i)
+            else:
+                ids = sorted(f"{x.net_name} {x.kind} {x.element_id}" for x in (first, second))
+                shorts.add((first.layer_id, ids[0], ids[1]))
 
         for column in plated.values():
             for i, j in zip(column, column[1:]):

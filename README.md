@@ -1,4 +1,4 @@
-<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v1.0.0</code></h1>
+<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v1.2.0</code></h1>
 
 <p align="center"><strong>AI 时代 PCB 物理场微创手术台：面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的多物理场原地自愈与官方 DRC 复验 Agent</strong></p>
 
@@ -49,7 +49,7 @@
 | :---: | :---: |
 | ![洋葱皮微创差异图](docs/assets/onion_diff_robot.svg) | ![2D 不规则覆铜跨桥自愈后云图](docs/assets/pour_fdm_healed.svg) |
 
-> 👆 打开 **[🌐 在线六视图物理展台（GitHub Pages）](https://absurdity233.github.io/PhysPCB-Agent/)** 可直接拖动 **开源四口 USB Hub / 开源机器人 4A 电源板 / 2.5D 覆铜跨桥** 卷帘对比，检视 **洋葱皮微创局部显微放大、PEEC PDN 双曲线优化（-27.95 dB）与 2D 截面静电场奇偶模差分 90Ω 场解**！
+> [在线六视图物理展台](https://absurdity233.github.io/PhysPCB-Agent/)展示真实开源板改版、覆铜跨桥、差异放大与假设追加电容的 PDN 预测。实际 PCB 改版后的阻抗频扫和未通过项见[四层板复验报告](docs/optimization-case5.html)。
 
 ---
 
@@ -78,6 +78,41 @@ flowchart LR
 
 ---
 
+## v1.2.0 可信求解与鲁棒优化
+
+- 采用同网同层铜宽包络消除共线走线的重复电导。重复、反向、部分重合以及完全被宽线包住的窄线按实际覆盖处理。部分相交的非共线走线仍采用接触图近似。
+- 每条走线和各段孔壁独立检查稳态温升及 IPC 载流风险。可在 `power_spec.element_limits` 下按 `TRACK`、`VIA` 或 ID 指定上限，例如 `{"VIA":{"max_current_a":1.2,"max_current_density_a_mm2":80},"TRACK":{"max_temp_rise_c":25}}`。这些示例值需要按实际制造条件选择。同名上限按具体 ID 优先，工程温升总限值始终生效。
+- `power_spec.source_return` 和 `loads[].return_pad` 明确回流焊盘。缺省只接受可唯一确定且连通的同器件回流，地脚断开时拒绝替代。自适应扫频同时检查峰值、峰频、峰值附近网格间距（均为相对变化或间距 ≤ 0.01%）、全带最大相对间距（≤ 0.6%）和中点误差（≤ 0.1%）。
+- `optimization.max_rounds` 默认 3 轮。优先利用上一轮实测过载位置、压降和温升细化参数。等价几何跳过重复求解，标称可解的蚀刻断路可进入试修。每个获选候选都须通过独立重算。
+- `physpcb optimize ... --strict` 在离线交付检查未通过时退出 1。查看 `delivery.checks` 与 `delivery.failed` 可区分电热、元件、DFM、阻抗、拓扑和必需的 PDN 证据。未要求且缺少基线的 PDN 检查为 `null`，官方 DRC 独立标记为未请求。
+- 基准对已知残留违规设置上限，允许修复到零。旧的模型记录保留在注册表，只有源码、案例、规则及官方复验模式指纹匹配的记录进入同一结果矩阵。
+
+## 自主物理优化
+
+直接查看[窄走廊候选对比](docs/optimization-case3.html)和[真实四层板复验报告](docs/optimization-case5.html)。在已安装本项目的环境内运行以下命令，每次使用新的输出目录。
+
+```bash
+physpcb optimize cases/case3_narrow_corridor_rollback/project --config docs/physpcb.case3.json --out tmp_out/search_case3
+physpcb optimize cases/case5_official_4layer_ai_board/project --config docs/physpcb.case5.json --out tmp_out/search_case5
+```
+
+工作台可直接启动离线优化，MCP 使用 `heal_pcb` 的 `optimize=true`、`project_path`、`output_dir`、`config_path`。优化器创建 `original/`、`candidates/`、`best/` 三组独立沙盒，保留原工程和选中工程的文件哈希。打开 `optimization.html` 对比方案，`optimization.json` 提供原始数据。已有输出目录会受到保护。
+
+1. 对最大负载压降求解伴随方程，按线宽对压降的导数排序。导数固定温度、网格和拓扑。已并入二维覆铜的走线不单独计算线宽梯度。候选必须独立求解电热反馈。
+2. 并行试算单段或多段加宽、过孔阵列、异层分流、局部推挤、去耦移位等可执行方案。增量模型复用未变铜几何及接触关系，按电源网缓存求解结果。原板和最终快照均保留，选中工程重新解析并独立完整求解。
+3. 拦截锁区变动、拓扑损坏、新增违规和不可验证解。按最差工况压降、温升、DFM 数量、改动记录数和有证据的 PDN 峰值形成 Pareto 前沿。优先选择全部工况电热达标、DFM 更少、归一化电热峰值更低的方案。搜索只覆盖预算内生成的候选。
+4. 重新解析原板与保存后的 PCB，在 0.1 至 100 MHz 从 301 点开始自适应扫频。估算走线与孔壁 RL、去耦 ESR/ESL 和相邻平面电容，连通铜面按等势处理，未包含互感和频变损耗。四层板示例显式指定 F1.2 的参考地 J1.B1A12。目标阻抗按 5% 电压纹波、半负载电流阶跃计算。
+
+在工程 JSON 中可选配 `optimization`。默认最多 8 个候选、3 个工作线程。默认工况覆盖标称、负载电流和外加热功率增加 10% 且铜厚减小 10% 和线宽减小 0.5 mil、线宽增加 0.5 mil。这些是假设值，具体工程应采用实际制造公差和负载。指定 `corners` 会替换默认附加工况，标称工况总是保留。详见[四层板配置](docs/physpcb.case5.json)。
+
+| 结果 | 含义 |
+| --- | --- |
+| `IMPROVED` | 选中了优于原板的方案，仍需检查剩余 DFM、阻抗和 PDN 目标 |
+| `UNCHANGED` | 保留原板，未找到更优且符合约束的候选 |
+| `UNVERIFIED` | 必需的工况或 PDN 证据不足，CLI 退出码为 1 |
+
+优化流程未请求官方 DRC。原板具有可验证的 PDN 时，峰值变差或丢失依据会淘汰候选。`require_pdn=true` 还要求原板具备 PDN 证据。查看 `pdn.meets_target` 确认是否达到阻抗目标，`all_corners_within_limits` 仅描述电源压降、温升和已配置的覆铜检查。
+
 ## v1.0.0 可信多物理场求解
 
 含覆铜、静态铜区或指定热源的电源网络自动进入电热耦合求解。走线按一维支路建模，覆铜按层划分二维有限体积。与覆铜重叠的同层直线段并入铜面，避免同一块铜重复导电。孔壁按相邻铜层中心距逐段加入同一矩阵。孔环和焊盘按实际相交面积分配电流，铜颈、挖空边界和小焊盘局部加密。原生覆铜支持带符号圆弧、热焊盘连接和多重挖空。
@@ -88,7 +123,7 @@ flowchart LR
 | 电热反馈 | 按温度更新铜电阻，再由焦耳热和负载耗散更新温度。最大温度变化 < 0.1 °C，最多 40 次 |
 | 守恒 | 最大节点电流残差与总供电电流之比 ≤ 10⁻⁶，输入电功与焦耳热相对偏差 ≤ 0.5%，热平衡相对偏差 ≤ 1% |
 
-端点缺铜、铜岛断开、超出预算或守恒失败时，结果标为未验证并阻止放行。CLI、MCP、工作台、评测 Trace 和证书使用 `solver_diagnostics`，HTML 的「电热求解与守恒检查」分列原板和交付板。纯走线网络默认保留 IPC 经验温升和电气守恒检查。Python 接口 `physpcb.physics.multiphysics.solve_multiphysics(project, spec)` 可为纯走线显式启用耦合模型。
+端点缺铜、铜岛断开、超出预算或守恒失败时，结果标为未验证并阻止放行。CLI、MCP、工作台、评测 Trace 和证书使用 `solver_diagnostics`。纯走线与覆铜共用同一电热迭代，走线按 45° 扩散、孔壁按柱面扩散近似。外加热为零时同样求解稳态温升。IPC 等效温升独立用于载流筛查。
 
 **模型范围**　默认环境 25 °C，铜热导率 385 W/(m·K)，基材按 0.30 W/(m·K) 接入集总板温节点，双面各按 14 W/(m²·K) 对流。缺少有效板框时固定供电端温度。稳态温升是给定边界下的估计，未包含完整三维封装、机箱气流或实测校准。独立 2.5D FDM 继续用于覆铜电流拥挤和瞬态分析。
 
@@ -104,14 +139,14 @@ HTML 报告的「原板与交付板的拓扑差异」展示接点数、连通分
 
 运行 `pytest -q tests/test_topology_protection.py tests/test_copper_dfm_return.py tests/test_multilayer_conduction.py tests/test_tx_model_parity.py` 可复现拓扑、物理层与事务一致性回归。
 
-## 核心技术体系（v1.0）
+## 核心技术体系（v1.2）
 
 1. **官方 V3 Append-Only 增量内存折叠事务引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠，支持静态铜填充区 `FILL` 解析避障、全钻孔 `Hole vs Hole` 与铺铜 SMD 焊盘呼吸走廊防封堵门禁；支持原地增量折叠与 $O(1)$ 内存+磁盘同步回滚，机械锁位移严格 `= 0.0000 mm`。
 2. **九大纯 Python 确定性物理、电磁、热与微创工艺内核（零商业软件依赖）**：
    - `ir_drop.py`、`multiphysics.py` 和 `fvm_mesh.py` 共同求解走线、分段孔壁和多层铜面的电流分布与稳态温升。
    - `pour_fdm.py` 提供 2.5D Hybrid Nodal-FDM 覆铜跨桥及 Crank-Nicolson 2D 瞬态热求解。只有确认端点联通后才报告数值，任一覆铜电热指标超限都会阻止放行。
    - `field_2d_em.py` + `impedance.py`：第一性原理 2D 截面变介电常数拉普拉斯静电场 FVM 求解器（交叉验证微带 `+0.59%`、带状线 `+1.80%`、CPWG `-1.60%`、奇偶模差分 `+1.95%`）+ 16 套嘉立创标准叠层 + 椭圆积分 CPWG + `±0.02mm` 蚀刻公差灵敏度；
-   - `pdn_peec.py` + `crosstalk_si.py`：FastHenry2 风格 PEEC 频域 PDN 反谐振扫频与双曲线优化对比（官方 4 层板峰值压低 `-27.95 dB`）+ openEMS/Wadell 奇偶模平行串扰与趋肤损耗；
+   - `pdn_peec.py` 和 `crosstalk_si.py` 提供频域 PDN 预测、奇偶模平行串扰及趋肤损耗估算，`pdn_revision.py` 用于保存后的 PCB 复验。
    - `loop_return.py` + `diff_visual.py`：**3D 过孔缝合地平面悬空孤岛识别（`GND_FLOATING_ISLAND`）+ 8 邻域 C 形割槽测地回流绕行路径与电感估算** + **改版前后洋葱皮微创差异图 & 热点高倍局部显微放大（定量证明原铜未动占比）**；
    - `operators.py` (`op_push_shove_corridor`) + `astar_router.py` + `mech_3d.py` + `dfm_geom.py`：KiCad PNS 风格 45° 局部推挤避让、45° A* 微布线、3D 机械限高干涉体积（`mm³`）与 IPC-2221B 高压域间距。
 3. **可独立验真的可信工程体系、13 工具 MCP 与一键宿主接入**：
