@@ -27,19 +27,19 @@ from shapely import contains_xy as shapely_contains_xy
 from shapely import covers, linestrings
 from shapely.geometry import LineString, Point
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import unary_union
+from shapely.ops import nearest_points, unary_union
 
+from physpcb.copper import CopperModel, pad_shape, region_shape, solid_components
 from physpcb.models import LAYER_MULTI, PcbProjectModel, PhysicsFinding, PowerEndpoint
 from physpcb.physics.ir_drop import (
+    ALPHA_CU,
     OZ_TO_M,
     RHO_CU_20C,
     _color_for_ratio,
-    _pad_shape,
-    _poured_copper,
-    _solid_components,
     track_resistance_ohm,
     via_resistance_ohm,
 )
+from physpcb.physics.stackup import copper_depths
 
 K_CU_W_MK = 385.0  # Thermal conductivity of copper [W/(m*K)]
 H_CONV_W_M2K = 14.0  # Natural convection + radiation heat transfer coeff per face [W/(m^2*K)]
@@ -78,14 +78,28 @@ def _build_pour_geometry(
     project: PcbProjectModel, net_name: str, layer_id: Optional[int] = None,
 ) -> Tuple[Optional[BaseGeometry], int]:
     """Build the field domain from the same actual copper contours as DC IR."""
-    layers = sorted({p.layer_id for p in project.pours.values() if p.net_name == net_name})
+    layers = sorted({p.layer_id for group in (project.pours, project.fill_regions)
+                     for p in group.values() if p.net_name == net_name})
     resolved_layer = layer_id if layer_id is not None else (layers[0] if layers else 1)
-    copper = unary_union([
-        _poured_copper(p.filled_polygons if p.connectivity_polygons is None else p.connectivity_polygons)
-        for p in project.pours.values()
-        if p.net_name == net_name and p.layer_id == resolved_layer
-    ])
-    return (None if copper.is_empty else copper), resolved_layer
+    regions = [region_shape(p) for group in (project.pours, project.fill_regions)
+               for p in group.values() if p.net_name == net_name and p.layer_id == resolved_layer]
+    geometry = unary_union(regions)
+    return (None if geometry.is_empty else geometry), resolved_layer
+
+
+def _sheet_islands(copper: CopperModel, net: str, layer: int) -> list[BaseGeometry]:
+    """Merge only contacting regions on this sheet, before adding bridges."""
+    remaining = {i for i, item in enumerate(copper.items) if item.net_name == net
+                 and item.layer_id == layer and item.kind in {"POUR", "FILL"}}
+    islands = []
+    while remaining:
+        group = [remaining.pop()]
+        for i in group:
+            adjacent = remaining.intersection(copper.neighbors[i])
+            remaining.difference_update(adjacent)
+            group.extend(adjacent)
+        islands.extend(solid_components(unary_union([copper.items[i].shape for i in group])))
+    return islands
 
 
 def unverified_pour_fdm(
@@ -215,6 +229,7 @@ def solve_pour_fdm_2d(
     max_j_a_mm2: float = 35.0,
     max_drop_mv: float = 40.0,
     max_temp_rise_c: float = 30.0,
+    copper: CopperModel | None = None,
 ) -> PourFdmResult:
     """Solve 2D coupled electrical potential & thermal conduction PDE on irregular copper pours."""
     result, _ = _solve_pour_fields(
@@ -230,6 +245,7 @@ def solve_pour_fdm_2d(
         max_drop_mv=max_drop_mv,
         max_temp_rise_c=max_temp_rise_c,
         render_field=True,
+        copper=copper,
     )
     return result
 
@@ -241,6 +257,7 @@ class _ThermalField:
     cell_area_m2: float
     copper_thickness_m: float
     heat_loss_w_k: float
+    sheet_cells: int
 
 
 def _solve_pour_fields(
@@ -257,6 +274,7 @@ def _solve_pour_fields(
     max_drop_mv: float = 40.0,
     max_temp_rise_c: float = 30.0,
     render_field: bool = False,
+    copper: CopperModel | None = None,
 ) -> Tuple[PourFdmResult, Optional[_ThermalField]]:
     oz = project.copper_oz if copper_oz is None else copper_oz
     terminal_list = list(endpoints or ())
@@ -269,7 +287,8 @@ def _solve_pour_fields(
 
     if layer_id is None:
         pour_layers = {
-            pour.layer_id for pour in project.pours.values() if pour.net_name == net_name
+            p.layer_id for group in (project.pours, project.fill_regions)
+            for p in group.values() if p.net_name == net_name
         }
         source_layers = {terminal.layer_id for terminal in terminal_list if terminal.role == "source"}
         source_pour_layers = pour_layers & source_layers
@@ -279,9 +298,11 @@ def _solve_pour_fields(
             resolved_layer = next(iter(pour_layers))
         elif len(pour_layers) > 1:
             return fail("目标网具有多层覆铜，请指定用于电热验证的目标层")
-    copper_geom, _ = _build_pour_geometry(project, net_name, layer_id=resolved_layer)
-    if copper_geom is None:
+    model = copper if copper is not None else CopperModel(project)
+    copper_islands = _sheet_islands(model, net_name, resolved_layer)
+    if not copper_islands:
         return fail("缺少可验证的已铺铜几何")
+    copper_geom = unary_union(copper_islands)
     if not math.isfinite(oz) or oz <= 0:
         return fail("铜厚必须为有限正数")
     if not all(math.isfinite(limit) and limit > 0 for limit in (max_drop_mv, max_j_a_mm2, max_temp_rise_c)):
@@ -304,7 +325,10 @@ def _solve_pour_fields(
         return fail("覆铜尺寸不足，无法建立有效网格")
 
     xx, yy = np.meshgrid(xs, ys)
-    cell_mask = np.asarray(shapely_contains_xy(copper_geom, xx, yy), dtype=bool)
+    labels = np.full((ny, nx), -1, dtype=int)
+    for island_index, island in enumerate(copper_islands):
+        labels[shapely_contains_xy(island, xx, yy)] = island_index
+    cell_mask = labels >= 0
     cell_id = np.full((ny, nx), -1, dtype=int)
     active_coords: List[Tuple[int, int, float, float]] = []
 
@@ -319,10 +343,7 @@ def _solve_pour_fields(
         return fail("覆铜有效单元不足")
 
     coords = np.asarray([(x, y) for _, _, x, y in active_coords])
-    copper_islands = _solid_components(copper_geom)
-    island_labels = np.full(n_active, -1, dtype=int)
-    for island_index, island in enumerate(copper_islands):
-        island_labels[shapely_contains_xy(island, coords[:, 0], coords[:, 1])] = island_index
+    island_labels = labels[cell_mask]
 
     def contact_cells(contact: BaseGeometry) -> List[int]:
         if contact.is_empty:
@@ -353,7 +374,7 @@ def _solve_pour_fields(
         pad = pads_by_id.get(terminal.pad_id)
         if pad is None or (pad.layer_id != resolved_layer and (pad.layer_id != LAYER_MULTI or pad.hole_diameter <= 0)):
             return []
-        return contact_cells(_pad_shape(pad))
+        return contact_cells(pad_shape(pad))
 
     if endpoints is None:
         try:
@@ -399,58 +420,73 @@ def _solve_pour_fields(
         )
         sheet_edges = [edge for edge, same_copper in zip(sheet_edges, connected) if same_copper]
 
-    # 1. Assemble 2.5D Hybrid Nodal-FDM electrical matrix G * V = I
-    #    - 2D sheet cells (0..n_active-1) solve div(sigma*t*grad(V)) = -j_z
-    #    - Each opposite-layer parallel bridge strap adds 2 explicit bridge-end nodes coupled to
-    #      landing via-array footprints via distributed via conductance + connected by exact track R
-    net_vias = [
-        v for _, v in sorted(project.vias.items())
-        if v.net_name == net_name and v.via_type.upper() == "NORMAL" and v.via_diameter > v.hole_diameter > 0
-    ]
-    active_bridges: List[Tuple[Tuple[float, float], Tuple[float, float], float]] = []
-    bridge_specs: List[Tuple[List[int], List[int], float, float, float]] = []
-    for _, tr in sorted(project.tracks.items()):
-        if tr.net_name != net_name or tr.length_mil <= 0 or tr.width <= 0:
-            continue
-        p0 = (tr.start_x, tr.start_y)
-        p1 = (tr.end_x, tr.end_y)
-        trace = LineString([p0, p1]).buffer(tr.width / 2.0)
-        if tr.layer_id != resolved_layer:
-            landings: list[set[int]] = [set(), set()]
-            via_conductances = [0.0, 0.0]
-            for via in net_vias:
-                unused = {str(layer) for layer in via.raw.get("unusedInnerLayers") or []}
-                if str(tr.layer_id) in unused or str(resolved_layer) in unused:
-                    continue
-                center = Point(via.x, via.y)
-                annulus = center.buffer(via.via_diameter / 2).difference(center.buffer(via.hole_diameter / 2))
-                if not trace.intersection(annulus).area > 0:
-                    continue
-                distances = [math.dist((via.x, via.y), point) for point in (p0, p1)]
-                side = min(range(2), key=distances.__getitem__)
-                if distances[side] > 70.0:
-                    continue
-                cells = contact_cells(annulus)
-                if cells:
-                    landings[side].update(cells)
-                    via_conductances[side] += 1.0 / via_resistance_ohm(via.hole_diameter, project.board_thickness_mm, 45.0)
-            ca, cb = (sorted(cells) for cells in landings)
-            g_va_total, g_vb_total = via_conductances
-        else:
-            ca = contact_cells(Point(p0).buffer(tr.width / 2.0))
-            cb = contact_cells(Point(p1).buffer(tr.width / 2.0))
-            g_va_total = g_vb_total = 1e4
-        common_cells = set(ca).intersection(cb)
-        ca = [cell for cell in ca if cell not in common_cells]
-        cb = [cell for cell in cb if cell not in common_cells]
-        if not ca or not cb:
-            continue
-        r_tr = track_resistance_ohm(tr.length_mil, tr.width, oz, temp_c=45.0)
-        g_tr = 1.0 / max(r_tr, 1e-5)
-        bridge_specs.append((ca, cb, g_tr, g_va_total, g_vb_total))
-        active_bridges.append((p0, p1, tr.width))
+    # Keep the selected sheet on its field mesh. Add one nodal circuit for
+    # the routed copper, with contacts taken from the same graph as DC IR.
+    depths = copper_depths(project, model.layers)
+    drill_sizes = {("VIA", via.via_id): via.hole_diameter for via in project.vias.values()}
+    drill_sizes.update({("PAD", pad.pad_id): pad.hole_diameter for pad in pads_by_id.values()})
+    widths = {tr.line_id: tr.width for tr in project.tracks.values() if tr.net_name == net_name}
+    axes = {i: LineString(model.track_ends[item.element_id]) for i, item in enumerate(model.items)
+            if item.kind == "TRACK" and item.net_name == net_name}
+    contacts: dict[int, dict[float, int]] = {i: {} for i in axes}
+    keys: dict[tuple, int] = {}
+    links: List[Tuple[int, int, float]] = []
+    segments: list[tuple[int, int, tuple[float, float], tuple[float, float], float]] = []
 
-    n_total = n_active + 2 * len(bridge_specs)
+    def circuit_node(index: int, point: Point) -> int:
+        if index not in axes:
+            return keys.setdefault(("landing", index), n_active + len(keys))
+        axis = axes[index]
+        position = axis.project(point)
+        xy = axis.interpolate(position)
+        key = ("trace", model.components[index], model.items[index].layer_id, round(xy.x, 8), round(xy.y, 8))
+        node = keys.setdefault(key, n_active + len(keys))
+        contacts[index][position] = node
+        return node
+
+    # Every plated landing has one node per layer. Segmenting a bridge or
+    # connecting more traces to its annulus cannot replicate its barrel.
+    for idx, item in enumerate(model.items):
+        if item.net_name != net_name or item.kind not in {"TRACK", "PAD", "VIA"}:
+            continue
+        if item.layer_id == resolved_layer and any(
+            model.items[j].kind in {"POUR", "FILL"} for j in model.neighbors[idx]
+        ):
+            cells = contact_cells(item.shape)
+            for ci in cells:
+                node = circuit_node(idx, Point(coords[ci]))
+                links.append((node, ci, 1e4 / len(cells)))
+        for j in sorted(model.neighbors[idx]):
+            other = model.items[j]
+            if j <= idx or other.kind not in {"TRACK", "PAD", "VIA"}:
+                continue
+            if item.layer_id != other.layer_id:
+                span = depths.span_mm(item.layer_id, other.layer_id)
+                hole = drill_sizes[(item.kind, item.element_id)]
+                conductance = 1.0 / via_resistance_ohm(hole, span, 45.0)
+                point_a = point_b = Point(item.xy)
+            else:
+                if idx in axes and j in axes:
+                    point_a, point_b = nearest_points(axes[idx], axes[j])
+                else:
+                    point_a = point_b = Point(other.xy if idx in axes else item.xy)
+                conductance = 1e4
+            a, b = circuit_node(idx, point_a), circuit_node(j, point_b)
+            if a != b:
+                links.append((a, b, conductance))
+
+    for idx, axis in axes.items():
+        width = widths[model.items[idx].element_id]
+        ports = sorted(contacts[idx].items())
+        for (s0, a), (s1, b) in zip(ports, ports[1:]):
+            if a == b or not width > 0:
+                continue
+            resistance = track_resistance_ohm(s1 - s0, width, oz, temp_c=45.0)
+            links.append((a, b, 1.0 / resistance))
+            p0, p1 = axis.interpolate(s0), axis.interpolate(s1)
+            segments.append((a, b, (p0.x, p0.y), (p1.x, p1.y), width))
+
+    n_total = n_active + len(keys)
     G = lil_matrix((n_total, n_total), dtype=float)
     I_vec = np.zeros(n_total, dtype=float)
     for a, b, _ in sheet_edges:
@@ -458,34 +494,11 @@ def _solve_pour_fields(
         G[b, b] += g_sheet
         G[a, b] -= g_sheet
         G[b, a] -= g_sheet
-
-    bridge_thermal_links: List[Tuple[List[int], List[int], float]] = []
-    for b_idx, (ca, cb, g_tr, g_va_tot, g_vb_tot) in enumerate(bridge_specs):
-        na = n_active + 2 * b_idx
-        nb = na + 1
-        # Bridge copper strap conductance between node na and nb
-        G[na, na] += g_tr
-        G[nb, nb] += g_tr
-        G[na, nb] -= g_tr
-        G[nb, na] -= g_tr
-        # Distributed stitching-via conductance into landing pour cells
-        g_a_each = g_va_tot / len(ca)
-        for ci in ca:
-            G[na, na] += g_a_each
-            G[ci, ci] += g_a_each
-            G[na, ci] -= g_a_each
-            G[ci, na] -= g_a_each
-        g_b_each = g_vb_tot / len(cb)
-        for ci in cb:
-            G[nb, nb] += g_b_each
-            G[ci, ci] += g_b_each
-            G[nb, ci] -= g_b_each
-            G[ci, nb] -= g_b_each
-        p0, p1, bw_mil = active_bridges[b_idx]
-        tr_len_m = max(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * MIL_TO_M, 1e-4)
-        k_bridge = K_CU_W_MK * (bw_mil * MIL_TO_M * thick_m) / tr_len_m
-        n_pairs = min(len(ca), len(cb))
-        bridge_thermal_links.append((ca[:n_pairs], cb[:n_pairs], k_bridge / max(n_pairs, 1)))
+    for a, b, g in links:
+        G[a, a] += g
+        G[b, b] += g
+        G[a, b] -= g
+        G[b, a] -= g
 
     # Distribute source & load currents over realistic pad footprint areas (avoids 2D point-source singularity)
     _, component_labels = connected_components(G.tocsr(), directed=False)
@@ -553,7 +566,11 @@ def _solve_pour_fields(
     sigma = 1.0 / RHO_CU_20C
     j_grid = np.zeros((ny, nx), dtype=float)
 
-    q_joule = np.zeros(n_active, dtype=float)
+    q_joule = np.zeros(n_total, dtype=float)
+    for a, b, g in links:
+        power = 0.5 * g * (V[a] - V[b]) ** 2
+        q_joule[a] += power
+        q_joule[b] += power
     gradient_sums = np.zeros((n_active, 2), dtype=float)
     gradient_counts = np.zeros((n_active, 2), dtype=int)
     for a, b, axis in sheet_edges:
@@ -582,8 +599,9 @@ def _solve_pour_fields(
     k_cond = K_CU_W_MK * thick_m  # thermal conductance between adjacent square cells [W/K]
     h_loss = 2.0 * H_CONV_W_M2K * cell_area_m2  # convective loss per cell [W/K]
 
-    K_mat = lil_matrix((n_active, n_active), dtype=float)
-    Q_vec = q_joule + comp_heat_w
+    K_mat = lil_matrix((n_total, n_total), dtype=float)
+    Q_vec = q_joule
+    Q_vec[:n_active] += comp_heat_w
     for i in range(n_active):
         K_mat[i, i] += h_loss
     for a, b, _ in sheet_edges:
@@ -592,14 +610,18 @@ def _solve_pour_fields(
         K_mat[a, b] -= k_cond
         K_mat[b, a] -= k_cond
 
-    for ca_sub, cb_sub, k_pair in bridge_thermal_links:
-        for idx_a, idx_b in zip(ca_sub, cb_sub):
-            K_mat[idx_a, idx_a] += k_pair
-            K_mat[idx_b, idx_b] += k_pair
-            K_mat[idx_a, idx_b] -= k_pair
-            K_mat[idx_b, idx_a] -= k_pair
+    # Use the same cross sections for heat flow and current. Only sheet
+    # cells expose surface area. Bridge nodes carry no artificial heat sink.
+    for a, b, g in links:
+        k = K_CU_W_MK * RHO_CU_20C * (1 + ALPHA_CU * (45.0 - 20.0)) * g
+        K_mat[a, a] += k
+        K_mat[b, b] += k
+        K_mat[a, b] -= k
+        K_mat[b, a] -= k
 
-    K_connected = K_mat.tocsc()
+    connected_cells = connected_nodes[connected_nodes < n_active]
+    K_connected = K_mat.tocsc()[connected_nodes, :][:, connected_nodes]
+    Q_vec = Q_vec[connected_nodes]
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", MatrixRankWarning)
@@ -610,10 +632,12 @@ def _solve_pour_fields(
         return fail("稳态热方程无有限解")
     if not np.allclose(K_connected @ dT, Q_vec, rtol=1e-7, atol=1e-9):
         return fail("稳态热方程解未满足热量平衡")
+    temperatures = np.zeros(n_total, dtype=float)
+    temperatures[connected_nodes] = dT
     t_grid = np.zeros((ny, nx), dtype=float)
     peak_dt = 0.0
     for i, (iy, ix, _, _) in enumerate(active_coords):
-        val = max(0.0, float(dT[i]))
+        val = max(0.0, float(temperatures[i]))
         t_grid[iy, ix] = val
         if val > peak_dt:
             peak_dt = val
@@ -621,8 +645,9 @@ def _solve_pour_fields(
     measured_drop_mv = max((abs(float(V[i])) * 1000.0 for i in load_indices), default=0.0)
 
     findings: List[PhysicsFinding] = []
-    target_ids = sorted(p.pour_id for p in project.pours.values() if p.net_name == net_name and p.layer_id == resolved_layer)
-    hottest_cell = int(np.argmax(dT))
+    target_ids = sorted({item.element_id for item in model.items if item.kind in {"POUR", "FILL"}
+                         and item.net_name == net_name and item.layer_id == resolved_layer})
+    hottest_cell = int(np.argmax(temperatures[:n_active]))
     worst_load_cell = max(load_indices, key=lambda i: abs(V[i]))
     limits = [
         ("POUR_CURRENT_CROWDING", "峰值电流密度", peak_j, max_j_a_mm2, "A/mm²", hotspot_xy),
@@ -655,7 +680,7 @@ def _solve_pour_fields(
             )
         )
 
-    connected_cells = np.asarray([node for node in connected_nodes if node < n_active], dtype=int)
+    active_bridges = [(p0, p1, width) for a, b, p0, p1, width in segments if a in source_component]
     display_mask = np.zeros_like(cell_mask)
     for cell in connected_cells:
         iy, ix, _, _ = active_coords[cell]
@@ -677,7 +702,7 @@ def _solve_pour_fields(
         bridges=active_bridges,
     ) if render_field else ""
 
-    return PourFdmResult(
+    result = PourFdmResult(
         net_name=net_name,
         layer_id=resolved_layer,
         copper_oz=oz,
@@ -690,7 +715,10 @@ def _solve_pour_fields(
         findings=findings,
         field_svg=svg,
         endpoints=terminal_list,
-    ), _ThermalField(K_connected, Q_vec, cell_area_m2, thick_m, h_loss)
+    )
+    result.pde_constants["copper_z_mm"] = depths.z_mm
+    result.pde_constants["layer_depths_estimated"] = depths.estimated
+    return result, _ThermalField(K_connected, Q_vec, cell_area_m2, thick_m, h_loss, len(connected_cells))
 
 
 @dataclass
@@ -741,7 +769,9 @@ def solve_pour_transient_thermal(
     )
     dt_s = pulse_duration_ms * 1e-3 / n_steps
     n_active = len(thermal.heat_w)
-    capacity = diags([c_cell_j_k / dt_s] * n_active, format="csc")
+    capacity_values = np.zeros(n_active)
+    capacity_values[:thermal.sheet_cells] = c_cell_j_k / dt_s
+    capacity = diags(capacity_values, format="csc")
     lhs = (capacity + 0.5 * thermal.conductance).tocsc()
     rhs_mat = capacity - 0.5 * thermal.conductance
 
@@ -755,7 +785,7 @@ def solve_pour_transient_thermal(
             if not np.isfinite(temp).all():
                 return None
             times_ms.append(round(step_index * dt_s * 1e3, 2))
-            curve_c.append(round(max(0.0, float(np.max(temp))), 3))
+            curve_c.append(round(max(0.0, float(np.max(temp[:thermal.sheet_cells]))), 3))
     except (RuntimeError, ValueError):
         return None
 

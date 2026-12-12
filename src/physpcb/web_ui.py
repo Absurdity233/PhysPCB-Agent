@@ -327,6 +327,7 @@ def dispatch_api(
             "elapsed_s": res.elapsed_s,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "topology": getattr(res, "topology", {}),
             "power_connectivity_before": res.before.ir_drop.connectivity_verified,
             "power_connectivity_after": res.after.ir_drop.connectivity_verified,
             "power_endpoints": [asdict(endpoint) for endpoint in res.after.ir_drop.endpoints],

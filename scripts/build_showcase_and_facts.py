@@ -153,6 +153,12 @@ def _benchmark_drop(outcome: Dict[str, Any]) -> str:
     return f"{before} → {after}"
 
 
+def _benchmark_topology(outcome: Dict[str, Any]) -> str:
+    diff = outcome["topology"]
+    status = "保留" if diff["preserved"] else "未通过"
+    return f"{status} · {diff['anchors_checked']} 接点 · {len(diff['unverified_after'])} 项几何未验证"
+
+
 def _benchmark_delivery(outcome: Dict[str, Any]) -> tuple[str, str, str]:
     repair = "通过" if outcome["repair_contract_passed"] else "失败"
     drc = {"not_requested": "未请求", "passed": "通过", "failed": "失败", "unverified": "未验证"}
@@ -219,15 +225,15 @@ def write_facts_md(
             "",
             "修复达标按案例约定判定。案例可以要求验证拒绝放行，例如覆铜超限或锁区约束无解。",
             "",
-            "| 案例 ID | 基准结果 | 状态 | 修复达标 | 官方 DRC | 文件完整性 | 压降变化 | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |",
-            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+            "| 案例 ID | 基准结果 | 状态 | 修复达标 | 官方 DRC | 文件完整性 | 原有拓扑 | 压降变化 | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |",
+            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
         ]
     )
     for o in bench["outcomes"]:
         mark = "✅ PASS" if o["passed"] else "❌ FAIL"
         repair, drc, integrity = _benchmark_delivery(o)
         lines.append(
-            f"| `{o['case_id']}` | {mark} | `{o['status']}` | {repair} | {drc} | {integrity} | {_benchmark_drop(o)} | "
+            f"| `{o['case_id']}` | {mark} | `{o['status']}` | {repair} | {drc} | {integrity} | {_benchmark_topology(o)} | {_benchmark_drop(o)} | "
             f"{o['rounds']} / {o['rollbacks']} | {o['dfm_after']} / {o['imp_viols_after']} | {o['lock_disp_mm']:.4f} mm |"
         )
 
@@ -332,7 +338,7 @@ def write_showcase_index_html(
         f"<tr><td><code>{html.escape(o['case_id'])}</code></td><td class='ok'>{'✅ PASS' if o['passed'] else '❌ FAIL'}</td>"
         f"<td><code>{html.escape(o['status'])}</code></td>"
         + "".join(f"<td>{column}</td>" for column in _benchmark_delivery(o))
-        + f"<td>{_benchmark_drop(o)}</td>"
+        + f"<td>{_benchmark_topology(o)}</td><td>{_benchmark_drop(o)}</td>"
         f"<td>{o['rounds']} / {o['rollbacks']}</td><td>{o['dfm_after']} / {o['imp_viols_after']}</td><td>{o['lock_disp_mm']:.4f} mm</td></tr>"
         for o in bench["outcomes"]
     )
@@ -621,7 +627,7 @@ def write_showcase_index_html(
   <h2 id="bench">五、 <code>PhysPCB-Bench</code> {bench['total_cases']} 块独立基准工程实时跑分（含嘉立创官方 5MB 四层 295 器件实板）</h2>
   <p>修复达标按案例约定判定。案例可以要求验证拒绝放行，例如覆铜超限或锁区约束无解。</p>
   <table>
-    <thead><tr><th>案例 ID</th><th>基准结果</th><th>状态</th><th>修复达标</th><th>官方 DRC</th><th>文件完整性</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
+    <thead><tr><th>案例 ID</th><th>基准结果</th><th>状态</th><th>修复达标</th><th>官方 DRC</th><th>文件完整性</th><th>原有拓扑</th><th>压降变化</th><th>轮次/回滚</th><th>DFM/阻抗剩余</th><th>锁区位移</th></tr></thead>
     <tbody>{bench_rows}</tbody>
   </table>
 

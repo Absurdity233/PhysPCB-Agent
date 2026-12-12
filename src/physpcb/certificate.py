@@ -203,6 +203,7 @@ def build_signoff_certificate(
         },
         "metrics_before": result.before.summary_metrics(),
         "metrics_after": result.after.summary_metrics(),
+        "topology": getattr(result, "topology", {}),
         "power_connectivity_verified": {
             "before": result.before.ir_drop.connectivity_verified,
             "after": result.after.ir_drop.connectivity_verified,

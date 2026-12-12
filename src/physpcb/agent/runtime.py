@@ -1,4 +1,4 @@
-"""Multi-Agent Closed-Loop PCB Physics Healing Runtime (v0.8).
+"""Multi-Agent Closed-Loop PCB Physics Healing Runtime (v0.9).
 
 Orchestrates:
 1. Full 9-engine physics & EM analysis:
@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from physpcb.agent.providers import UnifiedLLMClient
+from physpcb.copper import CopperModel
+from physpcb.topology import compare_topology
 from physpcb.lceda_bridge import LcedaBridge
 from physpcb.models import (
     ConstraintLock,
@@ -148,6 +150,7 @@ class HealingRunResult:
     epcb2_path: str = ""
     physical_status: str = ""
     effective_limits: Dict[str, float] = field(default_factory=dict)
+    topology: Dict[str, Any] = field(default_factory=dict)
 
 
 def _official_drc_passed(result: Dict[str, Any], expected_uuid: str) -> bool:
@@ -177,6 +180,8 @@ def _verify_saved_project(
     initial_lock_checkpoint: TxCheckpoint,
     analyze_saved: Callable[[PcbProjectModel], FullAnalysisSnapshot],
     render_path: Path,
+    expected_copper: CopperModel,
+    initial_copper: CopperModel,
 ) -> Tuple[Dict[str, Any], Optional[FullAnalysisSnapshot]]:
     result: Dict[str, Any] = {
         "requested": True, "expected_pcb_uuid": expected_uuid, "post_save_verified": False,
@@ -210,6 +215,12 @@ def _verify_saved_project(
             if not bridge.validate_file(stage.epcb2_path, lenient=True).ok:
                 raise ValueError("Saved PCB failed official format validation")
             saved_hashes = _project_file_hashes(stage.project_dir)
+            saved_copper = CopperModel(saved)
+            for reference in (expected_copper, initial_copper):
+                diff = compare_topology(reference, saved_copper)
+                if not diff.preserved:
+                    result["rejected_topology"] = diff.summary()
+                    raise ValueError("Saved PCB failed topology verification")
             saved_snapshot = analyze_saved(saved)
             staged_render = Path(temp_dir) / "after.png"
             reopened = bridge.verify_and_render_with_cli(
@@ -290,11 +301,13 @@ def analyze_project(
     include_schematic: bool = False,
     include_crosstalk: bool = False,
     include_pdn: bool = False,
+    copper: Optional[CopperModel] = None,
 ) -> FullAnalysisSnapshot:
-    ir = solve_ir_drop(project, power_spec, lock=lock)
-    lr = analyze_loop_and_return(project)
+    copper = copper or CopperModel(project)
+    ir = solve_ir_drop(project, power_spec, lock=lock, copper=copper)
+    lr = analyze_loop_and_return(project, copper=copper)
     dfm = analyze_dfm_geometry(
-        project, min_clearance_mil=min_clearance_mil, min_edge_clearance_mil=min_edge_clearance_mil,
+        project, min_clearance_mil=min_clearance_mil, min_edge_clearance_mil=min_edge_clearance_mil, copper=copper,
     )
     imp = analyze_controlled_impedance(project, stackup_code=stackup_code, tolerance_pct=impedance_tolerance_pct)
 
@@ -315,7 +328,7 @@ def analyze_project(
                 )
         if p_fdm is None:
             p_fdm = solve_pour_fdm_2d(
-                project, net_name=target_pour_net, endpoints=endpoints,
+                project, net_name=target_pour_net, endpoints=endpoints, copper=copper,
                 source_xy=pour_source_xy, loads=pour_loads, copper_oz=copper_oz,
                 max_j_a_mm2=pour_max_j_a_mm2, max_drop_mv=power_spec.max_drop_mv,
                 max_temp_rise_c=power_spec.max_temp_rise_c,
@@ -767,16 +780,18 @@ def run_healing_loop(
         "pour_max_j_a_mm2": pour_max_j_a_mm2,
     }
 
-    def analyze_board(project: PcbProjectModel, *, include_schematic: bool = False) -> FullAnalysisSnapshot:
+    def analyze_board(project: PcbProjectModel, *, include_schematic: bool = False,
+                      copper: Optional[CopperModel] = None) -> FullAnalysisSnapshot:
         return analyze_project(
             project, power_spec, lock=active_lock, stackup_code=stackup_code, pour_net=pour_net,
             pour_source_xy=pour_source_xy, pour_loads=pour_loads, include_schematic=include_schematic,
-            **effective_limits,
+            copper=copper, **effective_limits,
         )
 
     effective_power_limits = {**effective_limits, "max_drop_mv": power_spec.max_drop_mv,
                               "max_temp_rise_c": power_spec.max_temp_rise_c}
-    before_snap = analyze_board(tx.project, include_schematic=True)
+    initial_copper = current_copper = CopperModel(tx.project)
+    before_snap = analyze_board(tx.project, include_schematic=True, copper=initial_copper)
 
     cli_before_info: Optional[Dict[str, Any]] = None
     cli_after_info: Optional[Dict[str, Any]] = None
@@ -844,6 +859,7 @@ def run_healing_loop(
             pcb_uuid=pcb_uuid,
             epcb2_path=str(tx.epcb2_path),
             physical_status="REJECTED_INFEASIBLE",
+            topology=compare_topology(initial_copper, initial_copper).summary(),
             effective_limits=effective_power_limits,
         )
 
@@ -1032,7 +1048,10 @@ def run_healing_loop(
         lock_ok, disp_mm, lock_viols = tx.verify_lock_integrity(cp)
         max_lock_disp_mm = max(max_lock_disp_mm, disp_mm)
 
-        after_snap = analyze_board(tx.project)
+        candidate_copper = CopperModel(tx.project)
+        diff = compare_topology(current_copper, candidate_copper)
+        reasoning_trace["topology"] = diff.summary()
+        after_snap = analyze_board(tx.project, copper=candidate_copper)
         new_findings = _new_findings(current_snap.dfm.findings, after_snap.dfm.findings)
         new_pour_findings = _new_findings(
             current_snap.pour_fdm.findings if current_snap.pour_fdm else [],
@@ -1048,10 +1067,17 @@ def run_healing_loop(
             drc_detail = f"New DFM violation (+{len(new_findings)}): " + new_findings[0].evidence
         pour_detail = " | ".join(f"新增覆铜检查问题 {f.code} · {f.title}" for f in new_pour_findings)
 
-        if not (fmt_ok and lock_ok and drc_ok and connectivity_ok):
+        if not (fmt_ok and lock_ok and drc_ok and connectivity_ok and diff.preserved):
             tx.rollback(cp)
             connectivity_detail = "" if connectivity_ok else "修复后电源路径无法验证"
-            fail_reason = " | ".join(x for x in [fmt_msg, "; ".join(lock_viols), drc_detail, pour_detail, connectivity_detail] if x)
+            topology_detail = ""
+            if not diff.preserved:
+                topology_detail = "拓扑保护拦截 " + ", ".join(
+                    [issue["net"] for issue in diff.lost]
+                    + [f"L{lid} {a} ↔ {b}" for lid, a, b in diff.new_shorts]
+                    + sorted(set(diff.unverified_after) - set(diff.unverified_before))
+                )
+            fail_reason = " | ".join(x for x in [fmt_msg, "; ".join(lock_viols), drc_detail, pour_detail, connectivity_detail, topology_detail] if x)
             rb = TxActionResult(
                 round_index=round_idx,
                 tx_id=cp.tx_id,
@@ -1073,6 +1099,7 @@ def run_healing_loop(
             continue
 
         current_snap = after_snap
+        current_copper = candidate_copper
         last_rollback = None
         timeline.append(
             TxActionResult(
@@ -1098,12 +1125,15 @@ def run_healing_loop(
             tx, eda_bridge, pcb_uuid, initial_lock_checkpoint,
             analyze_board,
             artifacts_dir / "cli_after_render.png",
+            current_copper, initial_copper,
         )
         cli_drc_errors = cli_after_info.get("total_drc_errors")
         if saved_snapshot is not None:
             current_snap = saved_snapshot
+            current_copper = CopperModel(tx.project)
             cli_drc_verified = True
 
+    topology = compare_topology(initial_copper, current_copper)
     actionable_imp_viols = [
         f for f in current_snap.impedance.findings
         if any(tid in tx.project.tracks and not tx.project.tracks[tid].locked for tid in f.target_ids)
@@ -1117,6 +1147,7 @@ def run_healing_loop(
         and current_snap.dfm.total_violations == 0
         and len(actionable_imp_viols) == 0
         and pour_ok
+        and topology.preserved
     ) else "PARTIAL"
     final_status = "PARTIAL" if verify_with_cli_drc and not cli_drc_verified else physical_status
 
@@ -1140,5 +1171,6 @@ def run_healing_loop(
         pcb_uuid=pcb_uuid,
         epcb2_path=str(tx.epcb2_path),
         physical_status=physical_status,
+        topology=topology.summary(),
         effective_limits=effective_power_limits,
     )

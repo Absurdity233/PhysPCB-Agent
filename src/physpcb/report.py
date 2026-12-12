@@ -190,8 +190,13 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
         )
         det_rows = "".join(
             f"<tr><td>{html.escape(d.net_name)}</td><td>L{d.sig_layer}→L{d.ref_layer}</td>"
-            f"<td>{d.direct_len_mm:.1f} mm</td><td>{d.geodesic_len_mm:.1f} mm ({d.detour_ratio:.2f}×)</td>"
-            f"<td class='warn-num'>+{d.extra_inductance_nh:.1f} nH</td></tr>"
+            f"<td>{d.direct_len_mm:.1f} mm</td>"
+            + (
+                "<td colspan='2' class='warn-num'>参考层路径未验证</td></tr>"
+                if d.disconnected_planes
+                else f"<td>{d.geodesic_len_mm:.1f} mm ({d.detour_ratio:.2f}×)</td>"
+                     f"<td class='warn-num'>+{d.extra_inductance_nh:.1f} nH</td></tr>"
+            )
             for d in lr.geodesic_detours[:6]
         )
         blocks.append(
@@ -271,6 +276,45 @@ def _build_schematic_loads_section(result: HealingRunResult) -> str:
     <tbody>{''.join(rows) or '<tr><td colspan="5">没有可列出的负载建议</td></tr>'}</tbody>
   </table>
 """
+
+
+def _topology_section(result: HealingRunResult) -> str:
+    delta = getattr(result, "topology", {})
+    if not delta:
+        return ""
+    rows = []
+    def row(net: str, outcome: str, details: str) -> None:
+        rows.append("<tr>" + "".join(f"<td>{html.escape(value)}</td>" for value in (net, outcome, details)) + "</tr>")
+
+    for change in delta["changes"]:
+        row(change["net"], "连通分量数", f'{change["before"]} → {change["after"]}')
+    for join in delta["joined"]:
+        row(join["net"], "新增连接", " · ".join(join["anchors"]))
+    for layer, a, b in delta["resolved_shorts"]:
+        row(f"L{layer}", "原异网接触已消除", f"{a} · {b}")
+    checks = [("交付工程", delta)]
+    checks.extend((f"第 {step.round_index} 轮已回滚", step.reasoning_trace.get("topology", {}))
+                  for step in result.timeline if step.status == "ROLLED_BACK")
+    checks.append(("官方保存后未采纳", (result.cli_after or {}).get("rejected_topology", {})))
+    for label, check in checks:
+        for layer, a, b in check.get("new_shorts", []):
+            row(f"L{layer}", f"{label} · 新增异网接触", f"{a} · {b}")
+        for loss in check.get("lost", []):
+            row(loss["net"], f"{label} · 连接丢失", " · ".join(loss["separated"] + loss["missing"]))
+        for unknown in sorted(set(check.get("unverified_after", [])) - set(check.get("unverified_before", []))):
+            row(unknown, label, "新增未验证铜几何")
+    gaps = ""
+    if delta["unverified_after"]:
+        details = "".join(f"<li>{html.escape(note)}</li>" for note in delta["unverified_after"])
+        gaps = f'<details><summary>未验证铜几何 · {len(delta["unverified_after"])} 项</summary><ul>{details}</ul></details>'
+    verdict = "已建模的原有连接均保留" if delta["preserved"] else "拓扑检查未通过"
+    body = "".join(rows) or '<tr><td colspan="3">原有连通关系与分量数均未改变</td></tr>'
+    return f"""
+    <h2>原板与交付板的拓扑差异</h2>
+    <p><strong>{verdict}</strong> · {delta['nets_checked']} 个网络 · {delta['anchors_checked']} 个原始接点
+      · 连通分量 {delta['components_before']} → {delta['components_after']}</p>
+    <table><thead><tr><th>网络</th><th>检查结果</th><th>接点或变化</th></tr></thead><tbody>{body}</tbody></table>
+    {gaps}"""
 
 
 def generate_html_report(result: HealingRunResult, output_path: str | Path) -> Path:
@@ -505,6 +549,7 @@ def generate_html_report(result: HealingRunResult, output_path: str | Path) -> P
   {onion_panel}
   {cli_render_panel}
 
+  {_topology_section(result)}
   {_build_impedance_section(result)}
   {_build_em_pdn_crosstalk_section(result)}
   {_build_cli_drc_section(result)}

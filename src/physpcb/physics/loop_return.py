@@ -3,20 +3,22 @@
 from __future__ import annotations
 
 import heapq
+import hashlib
 import math
 import re
+from collections import defaultdict
 from dataclasses import dataclass, field
+from html import escape
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from shapely import contains_xy as shapely_contains_xy
-from shapely.geometry import LineString, MultiPolygon, Point, Polygon
+from shapely import contains_xy as shapely_contains_xy, covers, linestrings
+from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from physpcb.copper import CopperModel, solid_components
 from physpcb.models import (
-    LAYER_BOTTOM,
-    LAYER_MULTI,
-    LAYER_TOP,
     MIL_TO_MM,
     ComponentModel,
     PadModel,
@@ -51,6 +53,7 @@ class FloatingGndIsland:
     centroid_mil: Tuple[float, float]
     connected_via_count: int
     gnd_pad_count: int
+    net_name: str = "GND"
 
 
 @dataclass
@@ -60,9 +63,9 @@ class GeodesicReturnMetric:
     sig_layer: int
     ref_layer: int
     direct_len_mm: float
-    geodesic_len_mm: float
-    detour_ratio: float
-    extra_inductance_nh: float
+    geodesic_len_mm: Optional[float]
+    detour_ratio: Optional[float]
+    extra_inductance_nh: Optional[float]
     disconnected_planes: bool
     path_mil: List[Tuple[float, float]] = field(default_factory=list)
 
@@ -103,6 +106,7 @@ def _is_ic(comp: ComponentModel) -> bool:
 def analyze_loop_and_return(
     project: PcbProjectModel,
     *,
+    copper: CopperModel | None = None,
     max_decoupling_dist_mm: float = 4.0,
     max_loop_area_mm2: float = 18.0,
     max_return_via_dist_mm: float = 3.0,
@@ -192,38 +196,22 @@ def analyze_loop_and_return(
                 )
             )
 
-    # Split-plane crossing check for critical signals against reference GND pours on adjacent layer
-    gnd_polys_by_layer: Dict[int, List[Polygon]] = {}
-    for pour in project.pours.values():
-        if _is_gnd_net(pour.net_name):
-            filled_valid: List[Polygon] = []
-            for ring in pour.filled_polygons:
-                if len(ring) >= 4:
-                    p = Polygon(ring)
-                    if not p.is_valid:
-                        p = p.buffer(0)
-                    if not p.is_empty and p.area > 10.0:
-                        filled_valid.append(p)
-            outline_valid: List[Polygon] = []
-            for ring in pour.outline_polygons:
-                if len(ring) >= 4:
-                    p = Polygon(ring)
-                    if not p.is_valid:
-                        p = p.buffer(0)
-                    if not p.is_empty and p.area > 10.0:
-                        outline_valid.append(p)
-            max_f = max((g.area for g in filled_valid), default=0.0)
-            max_o = max((g.area for g in outline_valid), default=0.0)
-            # If POURED outer ring was arc-segmented/missing (max filled << outline), use the true pour outline
-            chosen = filled_valid if (filled_valid and (max_o == 0.0 or max_f >= max_o * 0.25)) else outline_valid
-            for g in chosen:
-                gnd_polys_by_layer.setdefault(pour.layer_id, []).append(g)
+    copper = copper if copper is not None else CopperModel(project)
+    planes, stitches, floating_islands = _ground_planes(copper)
+    for issue in copper.unverified:
+        if _is_gnd_net(issue.split(" ", 1)[0]):
+            findings.append(
+                PhysicsFinding(
+                    finding_id=f"GND_UNVERIFIED_{issue}",
+                    engine="LOOP_RETURN",
+                    severity="MEDIUM",
+                    code="GND_GEOMETRY_UNVERIFIED",
+                    title=f"参考地铜形状未验证，已排除 {issue}",
+                    net_name=issue.split(" ", 1)[0],
+                    evidence=f"Missing physical copper geometry for {issue}",
+                )
+            )
 
-    gnd_union_by_layer = {lid: unary_union(plist) for lid, plist in gnd_polys_by_layer.items() if plist}
-    gnd_vias = [v for v in project.vias.values() if _is_gnd_net(v.net_name)]
-
-    # 3D via-stitched GND plane connectivity -> detect truly floating dead-copper GND islands
-    floating_islands = _detect_3d_floating_gnd_islands(project, gnd_union_by_layer, gnd_vias)
     for isl in floating_islands:
         findings.append(
             PhysicsFinding(
@@ -231,8 +219,8 @@ def analyze_loop_and_return(
                 engine="LOOP_RETURN",
                 severity="HIGH" if isl.gnd_pad_count > 0 or isl.area_mm2 >= 60.0 else "MEDIUM",
                 code="GND_FLOATING_ISLAND",
-                title=f"3D 悬空地平面孤岛：L{isl.layer_id} 面积 {isl.area_mm2:.1f}mm² 无缝合过孔连回主 GND",
-                net_name="GND",
+                title=f"3D 悬空地平面孤岛：L{isl.layer_id} 面积 {isl.area_mm2:.1f}mm² 未连回主 {isl.net_name}",
+                net_name=isl.net_name,
                 target_ids=[isl.island_id],
                 location_mil=isl.centroid_mil,
                 measured_value=round(isl.area_mm2, 2),
@@ -246,44 +234,35 @@ def analyze_loop_and_return(
             )
         )
 
-    # Build true physical copper stackup order: [Top(1), Inner1(15), Inner2(16), ..., Bottom(2)]
-    inner_layers = sorted(
-        {p.layer_id for p in project.pours.values() if p.layer_id >= 15}
-        | {t.layer_id for t in project.tracks.values() if t.layer_id >= 15}
-    )
-    stack_order = [LAYER_TOP] + inner_layers + [LAYER_BOTTOM]
-
-    def _nearest_ref_gnd_layer(sig_layer: int) -> Optional[int]:
-        if not gnd_union_by_layer:
-            return None
-        if sig_layer in stack_order:
-            idx = stack_order.index(sig_layer)
-            candidates = [lid for lid in gnd_union_by_layer if lid != sig_layer and lid in stack_order]
-            if candidates:
-                return min(candidates, key=lambda lid: abs(stack_order.index(lid) - idx))
-        fallback = LAYER_BOTTOM if sig_layer == LAYER_TOP else LAYER_TOP
-        return fallback if fallback in gnd_union_by_layer else None
-
+    layer_rank = {layer: rank for rank, layer in enumerate(copper.layers)}
     split_count = 0
     geodesic_detours: List[GeodesicReturnMetric] = []
-    for tr in project.tracks.values():
+    for tr in sorted(project.tracks.values(), key=lambda track: track.line_id):
         if not CRITICAL_SIG_RE.search(tr.net_name or ""):
             continue
-        ref_layer = _nearest_ref_gnd_layer(tr.layer_id)
-        ref_copper = gnd_union_by_layer.get(ref_layer) if ref_layer is not None else None
-        if ref_copper is None:
+        candidates = [layer for layer in planes if layer != tr.layer_id]
+        if not candidates:
             continue
+        ref_layer = min(candidates, key=lambda lid: (abs(layer_rank[lid] - layer_rank[tr.layer_id]), lid))
         seg = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
+        # Separate ground domains must not accidentally cover each other's voids.
+        refs = planes[ref_layer]
+        ref_net = max(sorted(refs), key=lambda net: seg.intersection(refs[net]).length) if len(refs) > 1 else next(iter(refs))
+        ref_copper = refs[ref_net]
         uncovered = seg.difference(ref_copper)
         uncovered_len_mm = uncovered.length * MIL_TO_MM
         if uncovered_len_mm >= 1.5:
             # Check if a nearby stitching GND via exists near the crossing midpoint
             mid = uncovered.interpolate(0.5, normalized=True)
             min_via_mm = min(
-                (math.hypot(v.x - mid.x, v.y - mid.y) * MIL_TO_MM for v in gnd_vias),
-                default=999.0,
+                (math.hypot(x - mid.x, y - mid.y) * MIL_TO_MM for x, y in stitches.get((ref_layer, ref_net), ())),
+                default=None,
             )
-            if min_via_mm > max_return_via_dist_mm:
+            if min_via_mm is None or min_via_mm > max_return_via_dist_mm:
+                via_info = (
+                    f"nearest {ref_net} return via is {min_via_mm:.1f}mm away (limit {max_return_via_dist_mm:.1f}mm)"
+                    if min_via_mm is not None else f"no verified {ref_net} return via"
+                )
                 split_count += 1
                 gdet = _compute_geodesic_return_detour(
                     tr_id=tr.line_id,
@@ -300,7 +279,7 @@ def analyze_loop_and_return(
                     f"; 8-neighbor geodesic return detour={gdet.geodesic_len_mm:.1f}mm "
                     f"({gdet.detour_ratio:.2f}x, +{gdet.extra_inductance_nh:.1f}nH)"
                     if (gdet and not gdet.disconnected_planes)
-                    else ("; reference planes completely disconnected!" if gdet else "")
+                    else ("; no verified path across the reference plane" if gdet else "")
                 )
                 findings.append(
                     PhysicsFinding(
@@ -316,15 +295,22 @@ def analyze_loop_and_return(
                         limit_value=1.5,
                         unit="mm",
                         evidence=(
-                            f"Track {tr.line_id} on L{tr.layer_id} crosses {uncovered_len_mm:.2f}mm gap in L{ref_layer} GND pour; "
-                            f"nearest GND return via is {min_via_mm:.1f}mm away (limit {max_return_via_dist_mm:.1f}mm){det_txt}"
+                            f"Track {tr.line_id} on L{tr.layer_id} crosses {uncovered_len_mm:.2f}mm gap in L{ref_layer} "
+                            f"{ref_net} plane; {via_info}{det_txt}"
                         ),
                         recommended_ops=["add_return_stitching_via"],
                     )
                 )
 
     avg_area = round(sum(m.loop_area_mm2 for m in loops) / len(loops), 2) if loops else 0.0
-    ret_svg = _render_return_path_svg(project, gnd_union_by_layer, floating_islands, geodesic_detours) if (floating_islands or geodesic_detours) else ""
+    ret_svg = ""
+    if floating_islands or geodesic_detours:
+        visible: Dict[int, List[BaseGeometry]] = defaultdict(list)
+        for item in copper.items:
+            if item.kind in ("POUR", "FILL") and _is_gnd_net(item.net_name):
+                visible[item.layer_id].append(item.shape)
+        ret_svg = _render_return_path_svg(project, {lid: unary_union(group) for lid, group in visible.items()},
+                                          floating_islands, geodesic_detours)
     return LoopReturnReport(
         decoupling_loops=loops,
         avg_loop_area_mm2=avg_area,
@@ -336,111 +322,81 @@ def analyze_loop_and_return(
     )
 
 
-def _extract_polygons(geom: object) -> List[Polygon]:
-    if isinstance(geom, Polygon):
-        return [geom] if not geom.is_empty else []
-    if isinstance(geom, MultiPolygon):
-        return [g for g in geom.geoms if isinstance(g, Polygon) and not g.is_empty]
-    geoms = getattr(geom, "geoms", None)
-    if geoms is not None:
-        return [g for g in geoms if isinstance(g, Polygon) and not g.is_empty]
-    return []
-
-
-def _detect_3d_floating_gnd_islands(
-    project: PcbProjectModel,
-    gnd_union_by_layer: Dict[int, object],
-    gnd_vias: List[object],
-    *,
-    min_island_area_mm2: float = 15.0,
-) -> List[FloatingGndIsland]:
-    """Build 3D via/through-pad stitched GND copper connectivity graph and find isolated floating islands."""
-    nodes: List[Tuple[int, Polygon, float]] = []  # (layer_id, poly, area_mm2)
-    for lid, geom in sorted(gnd_union_by_layer.items()):
-        for poly in _extract_polygons(geom):
-            area_mm2 = poly.area * (MIL_TO_MM ** 2)
-            if area_mm2 >= 5.0:
-                nodes.append((lid, poly, area_mm2))
-
-    n = len(nodes)
-    if n <= 1:
-        return []
-
-    parent = list(range(n))
-
-    def find(x: int) -> int:
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    def union(a: int, b: int) -> None:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[ra] = rb
-
-    via_touch_counts = [0] * n
-    pad_touch_counts = [0] * n
-
-    # 1. Through-hole GND vias stitch all copper islands they touch across all layers
-    for v in gnd_vias:
-        pt = Point(v.x, v.y)
-        touched = [idx for idx, (_, poly, _) in enumerate(nodes) if poly.distance(pt) <= 22.0]
-        for idx in touched:
-            via_touch_counts[idx] += 1
-        for k in range(1, len(touched)):
-            union(touched[0], touched[k])
-
-    # 2. GND pads (multi-layer pads stitch across layers; single-layer pads count ground pins)
-    for pad in project.all_pads():
-        if not _is_gnd_net(pad.net_name):
+def _ground_planes(
+    copper: CopperModel, *, min_island_area_mm2: float = 15.0,
+) -> Tuple[
+    Dict[int, Dict[str, BaseGeometry]],
+    Dict[Tuple[int, str], List[Tuple[float, float]]],
+    List[FloatingGndIsland],
+]:
+    """Use the same electrical components as the topology guard, preserving separate ground nets."""
+    groups = defaultdict(lambda: defaultdict(list))
+    pads = defaultdict(set)
+    # A return via needs copper on at least two layers, not just its own other annuli.
+    via_layers = defaultdict(set)
+    for i, item in enumerate(copper.items):
+        if not _is_gnd_net(item.net_name):
             continue
-        pt = Point(pad.x, pad.y)
-        touched = []
-        for idx, (lid, poly, _) in enumerate(nodes):
-            if pad.layer_id in (lid, LAYER_MULTI) and poly.distance(pt) <= 22.0:
-                pad_touch_counts[idx] += 1
-                touched.append(idx)
-        if pad.layer_id == LAYER_MULTI and len(touched) >= 2:
-            for k in range(1, len(touched)):
-                union(touched[0], touched[k])
+        component = copper.components[i]
+        if item.kind in ("FILL", "POUR"):
+            groups[item.net_name][component].append(i)
+        elif item.kind == "PAD":
+            pads[component].add(item.element_id)
+        elif item.kind == "VIA" and any(
+            copper.items[n].layer_id == item.layer_id and copper.items[n].kind != "VIA" for n in copper.neighbors[i]
+        ):
+            via_layers[item.element_id].add(item.layer_id)
 
-    # 3. Same-layer GND tracks bridging two copper islands
-    for tr in project.tracks.values():
-        if not _is_gnd_net(tr.net_name):
-            continue
-        p0, p1 = Point(tr.start_x, tr.start_y), Point(tr.end_x, tr.end_y)
-        hit0 = [idx for idx, (lid, poly, _) in enumerate(nodes) if lid == tr.layer_id and poly.distance(p0) <= 18.0]
-        hit1 = [idx for idx, (lid, poly, _) in enumerate(nodes) if lid == tr.layer_id and poly.distance(p1) <= 18.0]
-        if hit0 and hit1:
-            union(hit0[0], hit1[0])
-
-    # Identify main GND connected component (most GND pads, tie-break by total area)
-    comp_stats: Dict[int, Tuple[int, float]] = {}
-    for idx, (_, _, area_mm2) in enumerate(nodes):
-        r = find(idx)
-        p_cnt, a_tot = comp_stats.get(r, (0, 0.0))
-        comp_stats[r] = (p_cnt + pad_touch_counts[idx], a_tot + area_mm2)
-    main_root = max(comp_stats, key=lambda r: (comp_stats[r][0], comp_stats[r][1]))
-
-    floating: List[FloatingGndIsland] = []
-    for idx, (lid, poly, area_mm2) in enumerate(nodes):
-        if find(idx) == main_root:
-            continue
-        if area_mm2 >= min_island_area_mm2 or pad_touch_counts[idx] > 0:
-            c = poly.representative_point()
-            floating.append(
-                FloatingGndIsland(
-                    island_id=f"L{lid}_{idx}",
-                    layer_id=lid,
-                    area_mm2=round(area_mm2, 2),
-                    centroid_mil=(round(c.x, 2), round(c.y, 2)),
-                    connected_via_count=via_touch_counts[idx],
-                    gnd_pad_count=pad_touch_counts[idx],
-                )
-            )
-    floating.sort(key=lambda x: x.area_mm2, reverse=True)
-    return floating
+    refs: Dict[int, Dict[str, BaseGeometry]] = defaultdict(dict)
+    stitches = defaultdict(list)
+    floating = []
+    for net, components in sorted(groups.items()):
+        regions = {}
+        for root, indices in components.items():
+            by_layer = defaultdict(list)
+            for i in indices:
+                item = copper.items[i]
+                by_layer[item.layer_id].append(item.shape)
+            regions[root] = {lid: unary_union(polys) for lid, polys in by_layer.items()}
+        main = max(components, key=lambda root: (len(pads[root]), sum(g.area for g in regions[root].values())))
+        for lid, geom in regions[main].items():
+            refs[lid][net] = geom
+        for root in sorted(components):
+            if root == main:
+                for i in components[root]:
+                    for j in copper.neighbors[i]:
+                        contact = copper.items[j]
+                        if contact.kind == "VIA" and len(via_layers[contact.element_id]) >= 2:
+                            stitches[contact.layer_id, net].append(contact.xy)
+                continue
+            for lid, geom in sorted(regions[root].items()):
+                for poly in solid_components(geom):
+                    area = poly.area * MIL_TO_MM ** 2
+                    if area < min_island_area_mm2 and not pads[root]:
+                        continue
+                    contacts = [
+                        copper.items[j] for j in copper.query(lid, poly)
+                        if copper.components[j] == root and copper.items[j].kind in ("PAD", "VIA")
+                        and poly.relate_pattern(copper.items[j].shape, "2********")
+                    ]
+                    pad_count = sum(p.kind == "PAD" for p in contacts)
+                    if area < min_island_area_mm2 and not pad_count:
+                        continue
+                    point = poly.representative_point()
+                    geometry_id = hashlib.sha256(poly.normalize().wkb).hexdigest()[:16]
+                    floating.append(
+                        FloatingGndIsland(
+                            island_id=f"{net}_L{lid}_{geometry_id}",
+                            layer_id=lid,
+                            area_mm2=round(area, 2),
+                            centroid_mil=(round(point.x, 2), round(point.y, 2)),
+                            connected_via_count=sum(p.kind == "VIA" for p in contacts),
+                            gnd_pad_count=pad_count,
+                            net_name=net,
+                        )
+                    )
+    floating.sort(key=lambda island: island.area_mm2, reverse=True)
+    return refs, stitches, floating
 
 
 def _compute_geodesic_return_detour(
@@ -451,18 +407,33 @@ def _compute_geodesic_return_detour(
     ref_layer: int,
     start_xy: Tuple[float, float],
     end_xy: Tuple[float, float],
-    ref_copper: object,
+    ref_copper: BaseGeometry,
     grid_n: int = 38,
 ) -> Optional[GeodesicReturnMetric]:
-    """Compute exact 8-neighbor shortest geodesic return path around a split-plane slot on ref_copper."""
+    """Compute a grid-constrained 8-neighbor path with every edge covered by copper."""
     direct_mil = math.hypot(end_xy[0] - start_xy[0], end_xy[1] - start_xy[1])
     if direct_mil < 10.0:
         return None
     direct_mm = direct_mil * MIL_TO_MM
 
-    bminx, bminy, bmaxx, bmaxy = getattr(ref_copper, "bounds", (0.0, 0.0, 0.0, 0.0))
+    def no_path() -> GeodesicReturnMetric:
+        return GeodesicReturnMetric(
+            track_id=tr_id, net_name=net_name, sig_layer=sig_layer, ref_layer=ref_layer,
+            direct_len_mm=round(direct_mm, 2), geodesic_len_mm=None, detour_ratio=None,
+            extra_inductance_nh=None, disconnected_planes=True,
+        )
+
+    # A signal endpoint over a cutout cannot be projected onto another island.
+    islands = [
+        poly for poly in solid_components(ref_copper)
+        if poly.covers(Point(start_xy)) and poly.covers(Point(end_xy))
+    ]
+    if len(islands) != 1:
+        return no_path()
+    ref_copper = islands[0]
+    bminx, bminy, bmaxx, bmaxy = ref_copper.bounds
     if bmaxx <= bminx or bmaxy <= bminy:
-        return None
+        return no_path()
     # Use full reference copper bounding box (capped safely on huge boards) so deep C-slots are never clipped
     pad = max(direct_mil * 2.0, 500.0)
     x0 = max(bminx, min(start_xy[0], end_xy[0]) - pad)
@@ -470,28 +441,49 @@ def _compute_geodesic_return_detour(
     y0 = max(bminy, min(start_xy[1], end_xy[1]) - pad)
     y1 = min(bmaxy, max(start_xy[1], end_xy[1]) + pad)
     if x1 <= x0 + 5.0 or y1 <= y0 + 5.0:
-        return None
+        return no_path()
 
     step = max((x1 - x0) / grid_n, (y1 - y0) / grid_n, 8.0)
     xs = np.arange(x0 + step * 0.5, x1, step)
     ys = np.arange(y0 + step * 0.5, y1, step)
     nx, ny = len(xs), len(ys)
     if nx < 3 or ny < 3:
-        return None
+        return no_path()
 
     xx, yy = np.meshgrid(xs, ys)
     mask = np.asarray(shapely_contains_xy(ref_copper, xx, yy), dtype=bool)
     ys_a, xs_a = np.nonzero(mask)
     if len(ys_a) < 4:
-        return None
+        return no_path()
 
-    def nearest_copper(xy: Tuple[float, float]) -> Tuple[int, int]:
+    def nearest_copper(xy: Tuple[float, float]) -> Optional[Tuple[int, int]]:
         d2 = (xs[xs_a] - xy[0]) ** 2 + (ys[ys_a] - xy[1]) ** 2
-        best = int(np.argmin(d2))
-        return int(ys_a[best]), int(xs_a[best])
+        for i in np.argsort(d2):
+            if d2[i] > 2 * step ** 2:
+                break
+            iy, ix = int(ys_a[i]), int(xs_a[i])
+            if d2[i] == 0 or ref_copper.covers(LineString([xy, (xs[ix], ys[iy])])):
+                return iy, ix
+        return None
 
     src = nearest_copper(start_xy)
     dst = nearest_copper(end_xy)
+    if src is None or dst is None:
+        return no_path()
+
+    # Two samples inside a polygon can still lie on opposite sides of a
+    # sub-grid slot. Test all horizontal, vertical and diagonal links.
+    links = {}
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        ay, ax = np.nonzero(mask & np.roll(mask, (-dy, -dx), axis=(0, 1)))
+        inside = (ay + dy < ny) & (ax + dx < nx) & (ax + dx >= 0)
+        ay, ax = ay[inside], ax[inside]
+        by, bx = ay + dy, ax + dx
+        segments = np.stack([np.column_stack((xs[ax], ys[ay])), np.column_stack((xs[bx], ys[by]))], axis=1)
+        valid = np.zeros_like(mask)
+        valid[ay, ax] = covers(ref_copper, linestrings(segments))
+        links[dy, dx] = valid
+        links[-dy, -dx] = np.roll(valid, (dy, dx), axis=(0, 1))
 
     # 8-neighbor Dijkstra on valid reference-plane copper cells
     pq: List[Tuple[float, int, int]] = [(0.0, src[0], src[1])]
@@ -512,7 +504,7 @@ def _compute_geodesic_return_detour(
             break
         for dy, dx, cost in nbrs:
             ny_i, nx_i = cy + dy, cx + dx
-            if 0 <= ny_i < ny and 0 <= nx_i < nx and mask[ny_i, nx_i]:
+            if links[dy, dx][cy, cx]:
                 nd = d_cur + cost * step
                 if nd < dist.get((ny_i, nx_i), 1e18):
                     dist[(ny_i, nx_i)] = nd
@@ -520,30 +512,20 @@ def _compute_geodesic_return_detour(
                     heapq.heappush(pq, (nd, ny_i, nx_i))
 
     if not found:
-        return GeodesicReturnMetric(
-            track_id=tr_id,
-            net_name=net_name,
-            sig_layer=sig_layer,
-            ref_layer=ref_layer,
-            direct_len_mm=round(direct_mm, 2),
-            geodesic_len_mm=999.0,
-            detour_ratio=99.0,
-            extra_inductance_nh=99.0,
-            disconnected_planes=True,
-            path_mil=[],
-        )
+        return no_path()
 
     # Backtrack grid coordinates
     path: List[Tuple[float, float]] = []
     cur = dst
     while True:
-        path.append((round(float(xs[cur[1]]), 1), round(float(ys[cur[0]]), 1)))
+        path.append((float(xs[cur[1]]), float(ys[cur[0]])))
         if cur == src:
             break
         cur = prev[cur]
     path.reverse()
 
-    geo_mm = max(dist[dst] * MIL_TO_MM, direct_mm)
+    path = [start_xy, *path, end_xy]
+    geo_mm = LineString(path).length * MIL_TO_MM
     detour_ratio = geo_mm / max(direct_mm, 0.1)
     # First-order return-detour inductance (~0.85 nH per extra mm of uncoupled return loop)
     extra_l = max(0.0, (geo_mm - direct_mm) * 0.85)
@@ -563,7 +545,7 @@ def _compute_geodesic_return_detour(
 
 def _render_return_path_svg(
     project: PcbProjectModel,
-    gnd_union_by_layer: Dict[int, object],
+    gnd_union_by_layer: Dict[int, BaseGeometry],
     floating_islands: List[FloatingGndIsland],
     detours: List[GeodesicReturnMetric],
 ) -> str:
@@ -598,11 +580,11 @@ def _render_return_path_svg(
     ]
     # Draw reference GND pours
     for lid, geom in sorted(gnd_union_by_layer.items()):
-        for poly in _extract_polygons(geom):
-            pts_str = " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in list(poly.exterior.coords)[::2])
+        for poly in solid_components(geom):
+            pts_str = " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in list(poly.exterior.coords))
             parts.append(f'<polygon points="{pts_str}" fill="#064e3b" fill-opacity="0.45" stroke="#10b981" stroke-width="0.9"/>')
             for hole in poly.interiors:
-                h_str = " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in list(hole.coords)[::2])
+                h_str = " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in list(hole.coords))
                 parts.append(f'<polygon points="{h_str}" fill="#0f172a" stroke="#475569" stroke-width="0.7" stroke-dasharray="3,2"/>')
 
     # Highlight floating islands
@@ -625,7 +607,7 @@ def _render_return_path_svg(
             mid_p = det.path_mil[len(det.path_mil) // 2]
             parts.append(
                 f'<text x="{sx(mid_p[0])+6:.1f}" y="{sy(mid_p[1])-5:.1f}" fill="#fde047" font-size="10" font-weight="600">'
-                f'{det.net_name} 测地回流 {det.geodesic_len_mm:.1f}mm ({det.detour_ratio:.1f}×, +{det.extra_inductance_nh:.1f}nH)</text>'
+                f'{escape(det.net_name)} 测地回流 {det.geodesic_len_mm:.1f}mm ({det.detour_ratio:.1f}×, +{det.extra_inductance_nh:.1f}nH)</text>'
             )
 
     parts.append("</svg>")

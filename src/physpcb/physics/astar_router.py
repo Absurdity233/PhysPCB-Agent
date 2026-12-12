@@ -16,8 +16,9 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
-from physpcb.models import LAYER_MULTI, PcbProjectModel
-from physpcb.physics.dfm_geom import pad_polygon, track_polygon
+from physpcb.copper import CopperModel
+from physpcb.models import PcbProjectModel
+from physpcb.physics.dfm_geom import ipc2221_min_clearance_mil
 
 
 @dataclass
@@ -83,10 +84,11 @@ def astar_route_45deg(
     margin_mil: float = 140.0,
     ignore_track_ids: Optional[List[str]] = None,
     max_expansions: int = 12000,
+    copper: Optional[CopperModel] = None,
 ) -> AStarRouteResult:
     """Route a collision-free 45°/90° polyline between start_xy and end_xy on layer_id."""
     ignore_set = set(ignore_track_ids or [])
-    inflate = trace_width_mil / 2.0 + min_clearance_mil
+    copper = copper or CopperModel(project)
 
     sx, sy = start_xy
     ex, ey = end_xy
@@ -110,24 +112,14 @@ def astar_route_45deg(
     # Gather foreign-net obstacles overlapping local routing window
     search_box = Polygon([(minx, miny), (maxx, miny), (maxx, maxy), (minx, maxy)])
     obs_list: List[Polygon] = []
-    for tr in project.tracks.values():
-        if tr.line_id in ignore_set or tr.net_name == net_name or tr.layer_id != layer_id:
+    clearance = {item.net_name: ipc2221_min_clearance_mil(net_name, item.net_name, min_clearance_mil)[0]
+                 for item in copper.items if item.layer_id == layer_id and item.net_name != net_name}
+    envelope = search_box.buffer(trace_width_mil / 2 + max(clearance.values(), default=min_clearance_mil))
+    for idx in copper.query(layer_id, envelope):
+        item = copper.items[idx]
+        if item.net_name == net_name or (item.kind == "TRACK" and item.element_id in ignore_set):
             continue
-        tp = track_polygon(tr)
-        if tp.intersects(search_box):
-            obs_list.append(tp.buffer(inflate))
-    for via in project.vias.values():
-        if via.net_name == net_name:
-            continue
-        vp = Point(via.x, via.y).buffer(via.via_diameter / 2.0 + inflate)
-        if vp.intersects(search_box):
-            obs_list.append(vp)
-    for pad in project.all_pads():
-        if pad.net_name == net_name or pad.layer_id not in (layer_id, LAYER_MULTI):
-            continue
-        pp = pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle).buffer(inflate)
-        if pp.intersects(search_box):
-            obs_list.append(pp)
+        obs_list.append(item.shape.buffer(trace_width_mil / 2 + clearance[item.net_name]))
 
     # Fast path: check straight direct segment first!
     direct_line = LineString([start_xy, end_xy])
@@ -145,7 +137,7 @@ def astar_route_45deg(
                 reason="Direct line collision-free",
             )
 
-    prep_obs = prep(merged_obs)
+    prep_obs = prep(merged_obs) if merged_obs is not None else None
     prep_board = prep(board_poly) if board_poly is not None else None
 
     nx = max(4, int(math.ceil((maxx - minx) / grid_step_mil)) + 1)
@@ -167,7 +159,7 @@ def astar_route_45deg(
     start_g = to_grid(start_xy)
     goal_g = to_grid(end_xy)
     if start_g == goal_g:
-        return AStarRouteResult(True, [(start_xy, end_xy)], [start_xy, end_xy], round(math.hypot(ex - sx, ey - sy), 3), grid_step_mil, 0)
+        return AStarRouteResult(False, [], [], 0.0, grid_step_mil, 0, "Blocked endpoints in one grid cell")
 
     blocked_cache: Dict[Tuple[int, int], bool] = {}
 
@@ -179,11 +171,7 @@ def astar_route_45deg(
             return cached
         wx, wy = to_world(ix, iy)
         pt = Point(wx, wy)
-        # Allow immediate pad-escape cells right next to start/goal
-        if math.hypot(wx - sx, wy - sy) <= grid_step_mil * 1.1 or math.hypot(wx - ex, wy - ey) <= grid_step_mil * 1.1:
-            blocked_cache[(ix, iy)] = False
-            return False
-        blk = prep_obs.contains(pt) or (prep_board is not None and not prep_board.contains(pt))
+        blk = (prep_obs is not None and prep_obs.intersects(pt)) or (prep_board is not None and not prep_board.contains(pt))
         blocked_cache[(ix, iy)] = blk
         return blk
 
@@ -217,6 +205,13 @@ def astar_route_45deg(
             turn_penalty = 0.35 if (prev_d != -1 and prev_d != d_idx) else 0.0
             ng = cur_g + step_cost + turn_penalty
             if ng < g_score.get((nx_i, ny_i), 1e18):
+                # A thin obstacle can fall entirely between sampled grid points.
+                edge = LineString([
+                    start_xy if (cx, cy) == start_g else to_world(cx, cy),
+                    end_xy if (nx_i, ny_i) == goal_g else to_world(nx_i, ny_i),
+                ])
+                if (prep_obs and prep_obs.intersects(edge)) or (prep_board and not prep_board.contains(edge)):
+                    continue
                 g_score[(nx_i, ny_i)] = ng
                 came_from[(nx_i, ny_i)] = (cx, cy)
                 f = ng + _octile_heuristic(nx_i, ny_i, goal_g[0], goal_g[1])
@@ -235,7 +230,9 @@ def astar_route_45deg(
 
     world_pts = [start_xy] + [to_world(ix, iy) for ix, iy in grid_path[1:-1]] + [end_xy]
     simplified = _simplify_collinear(world_pts)
-    segments = [(p0, p1) for p0, p1 in zip(simplified[:-1], simplified[1:]) if math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.5]
+    segments = [(p0, p1) for p0, p1 in zip(simplified[:-1], simplified[1:]) if p0 != p1]
+    if any(math.dist(p0, p1) < 0.1 for p0, p1 in segments):
+        return AStarRouteResult(False, [], [], 0.0, grid_step_mil, expanded, "Route below file resolution")
     total_len = round(sum(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) for p0, p1 in segments), 3)
 
     return AStarRouteResult(

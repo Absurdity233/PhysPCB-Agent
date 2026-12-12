@@ -20,17 +20,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from physpcb.models import (
     LAYER_BOARD_OUTLINE,
-    LAYER_BOTTOM_SILK,
-    LAYER_TOP_SILK,
     MIL_TO_MM,
     ConstraintLock,
     PcbProjectModel,
-    SilkTextModel,
-    TrackModel,
     TxCheckpoint,
-    ViaModel,
 )
-from physpcb.parser import COPPER_LAYERS, parse_epcb2
+from physpcb.parser import PcbLog, load_pcb_log
 
 
 def sha256_file(path: str | Path) -> str:
@@ -121,14 +116,20 @@ class HardwareTransactionManager:
 
     def __init__(self, project_dir: str | Path, lock: Optional[ConstraintLock] = None, *, pcb_uuid: Optional[str] = None) -> None:
         self.project_dir = Path(project_dir).resolve()
-        self.project = parse_epcb2(self.project_dir, pcb_uuid=pcb_uuid)
+        self._log = load_pcb_log(self.project_dir, pcb_uuid=pcb_uuid)
+        self.project = self._log.materialize()
         self.epcb2_path = Path(self.project.epcb2_path)
         self._pcb_uuid = self.project.pcb_doc_uuid or None
         self.lock = lock or ConstraintLock()
         self._ticket_cursor = self.project.max_ticket
         self._tx_counter = 0
-        self._last_disk_size = self.epcb2_path.stat().st_size if self.epcb2_path.exists() else 0
-        self._tx_mem_snapshots: Dict[str, Dict[str, Any]] = {}
+        self._disk_hash = sha256_file(self.epcb2_path)
+        self._disk_stamp = self._file_stamp()
+        self._tx_mem_snapshots: Dict[str, Tuple[str, int, PcbLog, PcbProjectModel]] = {}
+
+    def _file_stamp(self) -> Tuple[int, int, int]:
+        stat = self.epcb2_path.stat()
+        return stat.st_ino, stat.st_size, stat.st_mtime_ns
 
     @classmethod
     def create_sandbox(
@@ -153,7 +154,7 @@ class HardwareTransactionManager:
             )
         if not src.is_dir():
             raise NotADirectoryError(f"Source project directory not found: {src}")
-        selected = parse_epcb2(src, pcb_uuid=pcb_uuid)
+        selected = load_pcb_log(src, pcb_uuid=pcb_uuid)
         if dst.exists():
             shutil.rmtree(dst)
         shutil.copytree(src, dst)
@@ -164,106 +165,28 @@ class HardwareTransactionManager:
         return cls(dst, lock=lock, pcb_uuid=selected.pcb_doc_uuid or None)
 
     def refresh(self, *, force: bool = True) -> PcbProjectModel:
-        disk_size = self.epcb2_path.stat().st_size if self.epcb2_path.exists() else 0
-        if not force and disk_size == self._last_disk_size:
+        disk_hash = sha256_file(self.epcb2_path)
+        if not force and disk_hash == self._disk_hash:
             return self.project
-        self.project = parse_epcb2(self.epcb2_path, pcb_uuid=self._pcb_uuid)
-        self._ticket_cursor = max(self._ticket_cursor, self.project.max_ticket)
-        self._last_disk_size = disk_size
+        log = load_pcb_log(self.epcb2_path, pcb_uuid=self._pcb_uuid)
+        project = log.materialize()
+        if disk_hash != self._disk_hash:
+            self._tx_mem_snapshots.clear()
+        self._log = log
+        self.project = project
+        self._ticket_cursor = max(self._ticket_cursor, project.max_ticket)
+        self._disk_hash = disk_hash
+        self._disk_stamp = self._file_stamp()
         return self.project
-
-    def _apply_record_incremental(self, rec_type: str, rec_id: str, ticket: int, inner: Optional[Dict[str, Any]]) -> bool:
-        """Fold a single V3 record directly into the in-memory PcbProjectModel (avoids re-parsing 5MB+ files)."""
-        self.project.max_ticket = max(self.project.max_ticket, ticket)
-        if rec_type == "LINE":
-            if inner is None:
-                self.project.tracks.pop(rec_id, None)
-                return True
-            lid = int(inner.get("layerId", 1))
-            if lid in COPPER_LAYERS:
-                self.project.tracks[rec_id] = TrackModel(
-                    line_id=rec_id,
-                    ticket=ticket,
-                    net_name=str(inner.get("netName") or ""),
-                    layer_id=lid,
-                    start_x=float(inner.get("startX", 0.0)),
-                    start_y=float(inner.get("startY", 0.0)),
-                    end_x=float(inner.get("endX", 0.0)),
-                    end_y=float(inner.get("endY", 0.0)),
-                    width=float(inner.get("width", 10.0)),
-                    locked=bool(inner.get("locked", False)),
-                    partition_id=str(inner.get("partitionId", "")),
-                    group_id=inner.get("groupId", 0),
-                    z_index=int(inner.get("zIndex", -1)),
-                    raw=dict(inner),
-                )
-            return True
-        if rec_type == "VIA":
-            if inner is None:
-                self.project.vias.pop(rec_id, None)
-                return True
-            self.project.vias[rec_id] = ViaModel(
-                via_id=rec_id,
-                ticket=ticket,
-                net_name=str(inner.get("netName") or ""),
-                x=float(inner.get("centerX", 0.0)),
-                y=float(inner.get("centerY", 0.0)),
-                hole_diameter=float(inner.get("holeDiameter", 12.0)),
-                via_diameter=float(inner.get("viaDiameter", 24.0)),
-                via_type=str(inner.get("viaType", "NORMAL")),
-                rule_name=str(inner.get("ruleName", "")),
-                locked=bool(inner.get("locked", False)),
-                raw=dict(inner),
-            )
-            return True
-        if rec_type in ("STRING", "ATTR"):
-            if inner is None:
-                self.project.silk_texts.pop(rec_id, None)
-                return True
-            lid = int(inner.get("layerId", 0))
-            if lid in (LAYER_TOP_SILK, LAYER_BOTTOM_SILK):
-                text_val = str(inner.get("text") or inner.get("val") or "")
-                if rec_id in self.project.silk_texts and not text_val:
-                    text_val = self.project.silk_texts[rec_id].text
-                self.project.silk_texts[rec_id] = SilkTextModel(
-                    item_id=rec_id,
-                    record_type="STRING" if rec_type == "STRING" else "ATTR",
-                    ticket=ticket,
-                    parent_id=inner.get("parentId"),
-                    layer_id=lid,
-                    text=text_val,
-                    x=float(inner.get("x", 0.0)),
-                    y=float(inner.get("y", 0.0)),
-                    font_size=float(inner.get("fontSize", 45.0)),
-                    stroke_width=float(inner.get("strokeWidth", 6.0)),
-                    angle=float(inner.get("angle", 0.0)),
-                    locked=bool(inner.get("locked", False)),
-                    raw=dict(inner),
-                )
-            return True
-        if rec_type == "COMPONENT" and inner is not None and rec_id in self.project.components:
-            comp = copy.deepcopy(self.project.components[rec_id])
-            old_x, old_y, old_ang = comp.x, comp.y, comp.angle
-            new_x = float(inner.get("x", old_x))
-            new_y = float(inner.get("y", old_y))
-            new_ang = float(inner.get("angle", old_ang))
-            drot = new_ang - old_ang
-            rad = math.radians(drot)
-            ca, sa = math.cos(rad), math.sin(rad)
-            for p in comp.pads:
-                lx, ly = p.x - old_x, p.y - old_y
-                p.x = round(new_x + lx * ca - ly * sa, 4)
-                p.y = round(new_y + lx * sa + ly * ca, 4)
-                p.angle = (p.angle + drot) % 360.0
-            comp.x, comp.y, comp.angle = new_x, new_y, new_ang
-            comp.locked = bool(inner.get("locked", comp.locked))
-            self.project.components[rec_id] = comp
-            return True
-        return False
 
     def next_ticket(self) -> int:
         self._ticket_cursor += 1
         return self._ticket_cursor
+
+    def record_payload(self, rec_type: str, rec_id: str) -> Optional[Dict[str, Any]]:
+        """Return an editable copy of the selected board's latest live record."""
+        rec = self._log.records.get((rec_type, rec_id))
+        return copy.deepcopy(rec.inner) if rec and not rec.deleted else None
 
     def _capture_lock_snapshot(self, proj: PcbProjectModel) -> Dict[str, Tuple[float, float, float]]:
         snap: Dict[str, Tuple[float, float, float]] = {}
@@ -323,21 +246,10 @@ class HardwareTransactionManager:
     def begin(self, label: str = "tx") -> TxCheckpoint:
         self.refresh(force=False)
         self._tx_counter += 1
-        raw_bytes = self.epcb2_path.read_bytes()
-        line_count = raw_bytes.count(b"\n")
         tx_id = f"{label}_{self._tx_counter:03d}"
-        # Save shallow in-memory snapshot for O(1) memory rollback alongside byte truncation
-        self._tx_mem_snapshots[tx_id] = {
-            "tracks": dict(self.project.tracks),
-            "vias": dict(self.project.vias),
-            "pours": dict(self.project.pours),
-            "fill_regions": dict(self.project.fill_regions),
-            "free_pads": list(self.project.free_pads),
-            "silk_texts": dict(self.project.silk_texts),
-            "components": dict(self.project.components),
-            "board_outline": list(self.project.board_outline),
-            "max_ticket": self.project.max_ticket,
-        }
+        # Keep an isolated model, even if an operator mutates a live object in place.
+        byte_offset = self.epcb2_path.stat().st_size
+        self._tx_mem_snapshots[tx_id] = (self._disk_hash, byte_offset, self._log, self._log.materialize())
         # Keep snapshot cache bounded
         if len(self._tx_mem_snapshots) > 8:
             oldest = next(iter(self._tx_mem_snapshots))
@@ -345,10 +257,10 @@ class HardwareTransactionManager:
         return TxCheckpoint(
             tx_id=tx_id,
             epcb2_path=str(self.epcb2_path),
-            byte_offset=len(raw_bytes),
-            line_count=line_count,
+            byte_offset=byte_offset,
+            line_count=self._log.line_count,
             max_ticket=self._ticket_cursor,
-            sha256_before=sha256_file(self.epcb2_path),
+            sha256_before=self._disk_hash,
             locked_snapshot=self._capture_lock_snapshot(self.project),
             locked_net_snapshot=self._capture_locked_net_snapshot(self.project),
             board_outline_snapshot=tuple((round(x, 4), round(y, 4)) for x, y in self.project.board_outline),
@@ -358,6 +270,7 @@ class HardwareTransactionManager:
         """Append (rec_type, rec_id, inner_dict_or_None) tuples to the .epcb2 log."""
         if not records:
             return []
+        self.refresh(force=False)
         locked_nets = {str(n).strip().upper() for n in self.lock.locked_nets if str(n).strip()}
         if locked_nets:
             for rec_type, rec_id, inner in records:
@@ -391,57 +304,63 @@ class HardwareTransactionManager:
                     lid = int(data.get("layerId") or 0)
                     if rec_type == "BOARD" or inner is None or lid == LAYER_BOARD_OUTLINE or str(data.get("polyType") or "").upper() == "BOARD_OUTLINE":
                         raise PermissionError("Mutation of locked board outline is forbidden")
-        lines: List[str] = []
-        stamped: List[Tuple[str, str, int, Optional[Dict[str, Any]]]] = []
-        for rec_type, rec_id, inner in records:
-            ticket = self.next_ticket()
-            lines.append(serialize_v3_record(rec_type, rec_id, ticket, inner))
-            stamped.append((rec_type, rec_id, ticket, inner))
-
-        existing = self.epcb2_path.read_bytes()
-        if not existing:
-            prefix = b""
-        elif existing.endswith(b"|\n") or existing.endswith(b"|\r\n"):
-            prefix = b""
-        elif existing.endswith(b"\n"):
-            prefix = b""
-        else:
-            prefix = b"|\n"
-        # A file can contain several document log sections. After an EOF
-        # append, select the intended board rather than the last document.
-        if self._pcb_uuid:
-            last_header = next((line for line in reversed(existing.splitlines()) if b'"DOCHEAD"' in line.split(b"||", 1)[0]), b"")
-            if last_header:
-                inner = json.loads(last_header.split(b"||", 1)[1].removesuffix(b"|"))
-                if inner.get("docType") != "PCB" or inner.get("uuid") != self._pcb_uuid:
-                    header = serialize_v3_record("DOCHEAD", None, 0, {"docType": "PCB", "uuid": self._pcb_uuid})
-                    prefix += header.encode("utf-8") + b"|\n"
-        payload = ("|\n".join(lines)).encode("utf-8")
-        with open(self.epcb2_path, "ab") as f:
-            f.write(prefix + payload)
-        self._last_disk_size = len(existing) + len(prefix) + len(payload)
-        all_folded = all(self._apply_record_incremental(rt, rid, tk, inn) for rt, rid, tk, inn in stamped)
-        if not all_folded:
-            self.refresh(force=True)
+        lines = [
+            serialize_v3_record(kind, rid, self._ticket_cursor + i, inner)
+            for i, (kind, rid, inner) in enumerate(records, 1)
+        ]
+        # Validate the entire batch first. Reuse the full parser's geometry and
+        # metadata projection, including interdependent ATTR and PAD_NET records.
+        log = self._log.append(lines)
+        project = log.materialize()
+        batch = [self._log.continuation_header, *lines] if self._log.continuation_header else lines
+        payload = "|\n".join(batch).encode("utf-8")
+        with self.epcb2_path.open("r+b") as f:
+            offset = f.seek(0, 2)
+            if offset:
+                f.seek(max(0, offset - 3))
+                tail = f.read()
+                if not tail.endswith((b"\n", b"\r")):
+                    # A deletion ends in "||" before the record delimiter.
+                    delimiter = b"\n" if tail.endswith(b"|") and tail != b"}||" else b"|\n"
+                    payload = delimiter + payload
+            try:
+                f.write(payload)
+                f.flush()
+            except OSError:
+                f.truncate(offset)
+                raise
+        self._log, self.project = log, project
+        self._ticket_cursor = log.max_ticket
+        self._disk_hash = sha256_file(self.epcb2_path)
+        self._disk_stamp = self._file_stamp()
         return lines
 
     def rollback(self, checkpoint: TxCheckpoint) -> None:
         """O(1) file truncation back to the exact pre-transaction byte offset."""
-        with open(self.epcb2_path, "r+b") as f:
+        if checkpoint.epcb2_path != str(self.epcb2_path):
+            raise ValueError("Cannot roll back a checkpoint for a different PCB")
+        mem = self._tx_mem_snapshots.get(checkpoint.tx_id)
+        if mem and mem[:2] != (checkpoint.sha256_before, checkpoint.byte_offset):
+            raise ValueError("Checkpoint does not match its stored revision")
+        with self.epcb2_path.open("r+b") as f:
+            if checkpoint.byte_offset < 0 or f.seek(0, 2) < checkpoint.byte_offset:
+                raise ValueError("Checkpoint is beyond the current PCB log")
+            if not mem or self._file_stamp() != self._disk_stamp:
+                # Reopened, externally edited or evicted revisions need proof
+                # that the original bytes still exist before we truncate.
+                f.seek(0)
+                if hashlib.sha256(f.read(checkpoint.byte_offset)).hexdigest() != checkpoint.sha256_before:
+                    raise ValueError("PCB log no longer has this checkpoint's prefix")
             f.truncate(checkpoint.byte_offset)
         self._ticket_cursor = checkpoint.max_ticket
-        self._last_disk_size = checkpoint.byte_offset
-        mem = self._tx_mem_snapshots.pop(checkpoint.tx_id, None)
+        self._tx_mem_snapshots = {
+            key: snapshot for key, snapshot in self._tx_mem_snapshots.items()
+            if snapshot[1] < checkpoint.byte_offset
+        }
         if mem is not None:
-            self.project.tracks = mem["tracks"]
-            self.project.vias = mem["vias"]
-            self.project.pours = mem["pours"]
-            self.project.fill_regions = mem["fill_regions"]
-            self.project.free_pads = mem["free_pads"]
-            self.project.silk_texts = mem["silk_texts"]
-            self.project.components = mem["components"]
-            self.project.board_outline = mem["board_outline"]
-            self.project.max_ticket = mem["max_ticket"]
+            self._log, self.project = mem[2:]
+            self._disk_hash = checkpoint.sha256_before
+            self._disk_stamp = self._file_stamp()
         else:
             self.refresh(force=True)
 

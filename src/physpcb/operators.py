@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import nearest_points
 from shapely.strtree import STRtree
 
+from physpcb.copper import CopperModel
 from physpcb.models import (
     LAYER_BOTTOM,
     LAYER_BOTTOM_SILK,
@@ -964,6 +966,7 @@ def op_relocate_decoupling_cap(
     if not pad_locals:
         pad_locals = [(power_net, -24.0, 0.0, 26.0, 26.0, 0.0), (gnd_net, 24.0, 0.0, 26.0, 26.0, 0.0)]
 
+    copper = CopperModel(tx.project)
     best_placement: Optional[Tuple[Tuple[float, float], float, List[Tuple[Tuple[float, float], Tuple[float, float]]], List[Tuple[Tuple[float, float], Tuple[float, float]]]]] = None
     for radius in (55.0, 75.0, 95.0, 120.0, 150.0):
         for ang in range(0, 360, 30):
@@ -997,13 +1000,13 @@ def op_relocate_decoupling_cap(
                 cand_gnd_xy = cand_gnd_xy or (cx, cy)
                 # Strictly require BOTH 45-deg A* routes to succeed (never blind straight-line cut!)
                 r_pwr = astar_route_45deg(
-                    tx.project, net_name=power_net, layer_id=comp.layer_id,
+                    tx.project, net_name=power_net, layer_id=comp.layer_id, copper=copper,
                     start_xy=cand_pwr_xy, end_xy=target_ic_pwr_xy, trace_width_mil=10.0, min_clearance_mil=6.0,
                 )
                 if not r_pwr.ok or not r_pwr.segments:
                     continue
                 r_gnd = astar_route_45deg(
-                    tx.project, net_name=gnd_net, layer_id=comp.layer_id,
+                    tx.project, net_name=gnd_net, layer_id=comp.layer_id, copper=copper,
                     start_xy=cand_gnd_xy, end_xy=target_ic_gnd_xy, trace_width_mil=10.0, min_clearance_mil=6.0,
                 )
                 if not r_gnd.ok or not r_gnd.segments:
@@ -1021,19 +1024,7 @@ def op_relocate_decoupling_cap(
     best_xy, new_angle, pwr_segs, gnd_segs = best_placement
 
     # Build updated COMPONENT record preserving original attrs
-    raw_comp: Optional[Dict[str, Any]] = None
-    import json
-
-    for ln in reversed(tx.epcb2_path.read_text(encoding="utf-8-sig").splitlines()):
-        if "||" not in ln:
-            continue
-        o_s, i_s = ln.split("||", 1)
-        o = json.loads(o_s)
-        if o.get("type") == "COMPONENT" and o.get("id") == cap_id:
-            ir = i_s[:-1] if i_s.endswith("|") else i_s
-            if ir:
-                raw_comp = json.loads(ir)
-                break
+    raw_comp = tx.record_payload("COMPONENT", cap_id)
     if raw_comp is None:
         return OperatorOutput(False, "relocate_decoupling_cap", 0, [], "Raw component record not found", {})
 
@@ -1137,6 +1128,29 @@ def op_tune_impedance_width(
     )
 
 
+def _route_anchors(copper: CopperModel, tr: TrackModel) -> list[tuple[float, float]]:
+    """Retain mid-span T, crossing, pad and via contacts in order along the old line."""
+    start, end = copper.track_ends[tr.line_id]
+    axis = LineString([start, end])
+    idx = next(i for i, item in enumerate(copper.items)
+               if item.kind == "TRACK" and item.element_id == tr.line_id)
+    anchors = {0.0: start, axis.length: end}
+    for other in sorted(copper.neighbors[idx]):
+        item = copper.items[other]
+        if item.kind == "TRACK":
+            target = LineString(copper.track_ends[item.element_id])
+        elif item.kind in ("PAD", "VIA"):
+            target = Point(item.xy)
+        else:
+            # A contact to a plane is checked by the graph after rerouting.
+            continue
+        point, _ = nearest_points(axis, target)
+        distance = axis.project(point)
+        if 0.1 <= distance <= axis.length - 0.1:
+            anchors[distance] = (round(point.x, 4), round(point.y, 4))
+    return [anchors[k] for k in sorted(anchors)]
+
+
 def op_local_astar_reroute(
     tx: HardwareTransactionManager,
     *,
@@ -1149,24 +1163,26 @@ def op_local_astar_reroute(
     if not tr or tr.locked:
         return OperatorOutput(False, "local_astar_reroute", 0, [], f"Track {track_id} missing or locked", {})
 
-    route = astar_route_45deg(
-        tx.project,
-        net_name=tr.net_name,
-        layer_id=tr.layer_id,
-        start_xy=(tr.start_x, tr.start_y),
-        end_xy=(tr.end_x, tr.end_y),
-        trace_width_mil=tr.width,
-        min_clearance_mil=min_clearance_mil,
-        grid_step_mil=grid_step_mil,
-        ignore_track_ids=[tr.line_id],
-    )
-    if not route.ok or not route.segments:
-        return OperatorOutput(False, "local_astar_reroute", 0, [], f"A* reroute failed: {route.reason}", {})
+    copper = CopperModel(tx.project)
+    anchors = _route_anchors(copper, tr)
+    segments = []
+    expanded = 0
+    for a, b in zip(anchors, anchors[1:]):
+        route = astar_route_45deg(
+            tx.project, net_name=tr.net_name, layer_id=tr.layer_id,
+            start_xy=a, end_xy=b, trace_width_mil=tr.width,
+            min_clearance_mil=min_clearance_mil, grid_step_mil=grid_step_mil,
+            ignore_track_ids=[tr.line_id], copper=copper,
+        )
+        if not route.ok or not route.segments:
+            return OperatorOutput(False, "local_astar_reroute", 0, [], f"A* reroute failed: {route.reason}", {})
+        segments.extend(route.segments)
+        expanded += route.nodes_expanded
 
     # Delete original violating segment via V3 tombstone (inner=None) & append clean 45-deg segments
     records: List[Tuple[str, str, Optional[Dict[str, Any]]]] = [("LINE", tr.line_id, None)]
     new_ids: List[str] = []
-    for p0, p1 in route.segments:
+    for p0, p1 in segments:
         nid = new_element_id()
         new_ids.append(nid)
         records.append(
@@ -1194,8 +1210,8 @@ def op_local_astar_reroute(
         operator="local_astar_reroute",
         records_appended=len(lines),
         appended_lines=lines,
-        summary=f"A* rerouted {track_id} into {len(new_ids)} collision-free 45° segment(s) (len={route.total_length_mil} mil)",
-        details={"replaced_track": track_id, "new_track_ids": new_ids, "nodes_expanded": route.nodes_expanded},
+        summary=f"A* rerouted {track_id} into {len(new_ids)} segments through {len(anchors)} anchors",
+        details={"replaced_track": track_id, "new_track_ids": new_ids, "nodes_expanded": expanded, "anchors": anchors},
     )
 
 

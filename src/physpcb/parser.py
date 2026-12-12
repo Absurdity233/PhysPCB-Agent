@@ -1,16 +1,17 @@
 """Official EasyEDA Pro V3 (.eprj3 / .epcb2 / .esch2) append-only log parser.
 
-Implements eventual consistency folding on (doc_index, type, id) keeping the
-highest ticket (tie-broken by doc header client), resolves embedded DEVICE and
+Implements eventual consistency folding on (PCB UUID, type, id) keeping the
+highest ticket (latest record on ties), resolves embedded DEVICE and
 FOOTPRINT sections into global PCB coordinates (mil), and binds PAD_NET records.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import math
-import os
 import re
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -178,9 +179,11 @@ def _local_to_global(
     return (round(gx, 4), round(gy, 4))
 
 
-def _fold_section_records(records: List[V3Record]) -> Dict[Tuple[str, str], V3Record]:
-    """Fold append-only records within a DOCHEAD section by highest ticket."""
-    folded: Dict[Tuple[str, str], V3Record] = {}
+def _fold_records(
+    records: List[V3Record], previous: Optional[Dict[Tuple[str, str], V3Record]] = None,
+) -> Dict[Tuple[str, str], V3Record]:
+    """Retain tombstones and key order so deleted ids can be recreated consistently."""
+    folded = previous.copy() if previous is not None else {}
     for rec in records:
         if rec.rec_type == "DOCHEAD" or rec.rec_id is None:
             continue
@@ -188,7 +191,49 @@ def _fold_section_records(records: List[V3Record]) -> Dict[Tuple[str, str], V3Re
         prev = folded.get(key)
         if prev is None or rec.ticket >= prev.ticket:
             folded[key] = rec
-    return {k: v for k, v in folded.items() if not v.deleted and v.inner is not None}
+    return folded
+
+
+@dataclass(frozen=True)
+class PcbLog:
+    """Selected V3 record index and embedded library data shared across revisions."""
+
+    project_dir: str
+    epcb2_path: str
+    esch2_paths: List[str]
+    pcb_doc_uuid: str
+    pcb_doc_index: int
+    pcb_start_line: int
+    max_ticket: int
+    records: Dict[Tuple[str, str], V3Record]
+    devices: Dict[str, Dict[str, Any]]
+    footprints: Dict[str, List[Dict[str, Any]]]
+    line_count: int
+    doc_count: int
+    continuation_header: str
+
+    def append(self, lines: List[str]) -> "PcbLog":
+        """Decode exactly the serialized batch and fold it into a new index."""
+        resume = bool(self.continuation_header)
+        index = self.doc_count if resume else self.pcb_doc_index
+        line_count = self.line_count + int(resume)
+        delta = []
+        for raw in lines:
+            line_count += 1
+            rec = _parse_v3_line(raw, line_count, index, "PCB")
+            if not rec or rec.rec_type == "DOCHEAD" or rec.rec_id is None:
+                raise ValueError("Expected a PCB record with an id")
+            delta.append(rec)
+        return replace(
+            self, records=_fold_records(delta, self.records),
+            max_ticket=max(self.max_ticket, max(rec.ticket for rec in delta)),
+            line_count=line_count, doc_count=self.doc_count + int(resume),
+            pcb_doc_index=index, pcb_start_line=self.line_count + 1 if resume else self.pcb_start_line,
+            continuation_header="",
+        )
+
+    def materialize(self) -> PcbProjectModel:
+        return _materialize_pcb(self)
 
 
 def discover_project_files(project_or_epcb2: str | Path) -> Tuple[Path, Path, List[Path]]:
@@ -229,6 +274,10 @@ def _pcb_doc_uuids(path: Path) -> set[str]:
 
 def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None) -> PcbProjectModel:
     """Parse an EasyEDA Pro .eprj3 directory or .epcb2 file into PcbProjectModel."""
+    return load_pcb_log(project_or_epcb2, pcb_uuid=pcb_uuid).materialize()
+
+
+def load_pcb_log(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None) -> PcbLog:
     proj_dir, epcb2_path, esch2_files = discover_project_files(project_or_epcb2)
     input_path = Path(project_or_epcb2)
     candidates = [epcb2_path] if input_path.suffix.lower() == ".epcb2" and input_path.is_file() else sorted(proj_dir.rglob("*.epcb2"))
@@ -240,7 +289,9 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
     elif len(candidates) != 1:
         raise ValueError("工程包含多块 PCB，请在工程配置中指定 pcb_uuid")
     text = epcb2_path.read_text(encoding="utf-8-sig")
-    raw_lines = text.splitlines()
+    # JSON strings may contain U+2028 / U+2029. Only file line endings,
+    # normalized by read_text, delimit V3 records.
+    raw_lines = text.removesuffix("\n").split("\n")
 
     sections: List[Dict[str, Any]] = []
     cur_section: Optional[Dict[str, Any]] = None
@@ -278,15 +329,14 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
     pcb_section: Optional[Dict[str, Any]] = None
 
     for sec in sections:
-        folded = _fold_section_records(sec["records"])
         dt = sec["doc_type"]
         if dt == "DEVICE":
-            for (rtype, _), rec in folded.items():
+            for (rtype, _), rec in _fold_records(sec["records"]).items():
                 if rtype == "META" and rec.inner:
                     devices_by_uuid[sec["uuid"]] = rec.inner
         elif dt == "FOOTPRINT":
             fp_pads: List[Dict[str, Any]] = []
-            for (rtype, rid), rec in folded.items():
+            for (rtype, rid), rec in _fold_records(sec["records"]).items():
                 if rtype == "PAD" and rec.inner:
                     fp_pads.append({"id": rid, **rec.inner})
             footprints_by_uuid[sec["uuid"]] = fp_pads
@@ -301,9 +351,10 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
         for record in sec["records"]
     ]
     max_ticket = max((r.ticket for r in pcb_records), default=0)
-    folded_pcb = _fold_section_records(pcb_records)
-
-    project = PcbProjectModel(
+    # The next append must continue the selected PCB if the file ends in a
+    # different document. Preserve the source header including native metadata.
+    header = raw_lines[pcb_section["start_line"] - 1].strip().removesuffix("|")
+    return PcbLog(
         project_dir=str(proj_dir),
         epcb2_path=str(epcb2_path),
         esch2_paths=[str(p) for p in esch2_files],
@@ -311,6 +362,28 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
         pcb_doc_uuid=pcb_section["uuid"],
         pcb_start_line=pcb_section["start_line"],
         max_ticket=max_ticket,
+        records=_fold_records(pcb_records),
+        devices=devices_by_uuid,
+        footprints=footprints_by_uuid,
+        line_count=len(raw_lines),
+        doc_count=len(sections),
+        continuation_header=header if pcb_section is not sections[-1] else "",
+    )
+
+
+def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
+    """Resolve all derived geometry and metadata from the current record versions."""
+    devices_by_uuid = log.devices
+    footprints_by_uuid = log.footprints
+    folded_pcb = {k: v for k, v in log.records.items() if not v.deleted and v.inner is not None}
+    project = PcbProjectModel(
+        project_dir=log.project_dir,
+        epcb2_path=log.epcb2_path,
+        esch2_paths=list(log.esch2_paths),
+        pcb_doc_index=log.pcb_doc_index,
+        pcb_doc_uuid=log.pcb_doc_uuid,
+        pcb_start_line=log.pcb_start_line,
+        max_ticket=log.max_ticket,
     )
 
     # 1. Layers, physical stackup, rules, and nets
@@ -445,7 +518,7 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
                             stroke_width=float(ad.get("strokeWidth") or 6.0),
                             angle=float(ad.get("angle") or 0.0),
                             locked=bool(ad.get("locked", False)),
-                            raw=ad,
+                            raw=copy.deepcopy(ad),
                         )
 
         dev_meta = devices_by_uuid.get(device_uuid, {})
@@ -486,7 +559,7 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
             locked=bool(data.get("locked", False)),
             power_rating_w=_parse_power_w(dev_attrs.get("Power(Watts)")),
             max_voltage_v=_parse_voltage_v(dev_attrs.get("Voltage-Supply(Max)")),
-            attrs={**dev_attrs, **comp_attrs},
+            attrs=copy.deepcopy({**dev_attrs, **comp_attrs}),
             silk_attr_ids=silk_attr_ids,
         )
 
@@ -574,7 +647,7 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
                     partition_id=str(data.get("partitionId") or ""),
                     group_id=data.get("groupId", 0),
                     z_index=int(data.get("zIndex") if data.get("zIndex") is not None else -1),
-                    raw=data,
+                    raw=copy.deepcopy(data),
                 )
         elif rtype == "VIA":
             project.vias[rid] = ViaModel(
@@ -588,7 +661,7 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
                 via_type=str(data.get("viaType") or "NORMAL"),
                 rule_name=str(data.get("ruleName") or ""),
                 locked=bool(data.get("locked", False)),
-                raw=data,
+                raw=copy.deepcopy(data),
             )
         elif rtype == "PAD":
             default_pad = data.get("defaultPad") or {}
@@ -658,7 +731,7 @@ def parse_epcb2(project_or_epcb2: str | Path, *, pcb_uuid: Optional[str] = None)
                     stroke_width=float(data.get("strokeWidth") or 6.0),
                     angle=float(data.get("angle") or 0.0),
                     locked=bool(data.get("locked", False)),
-                    raw=data,
+                    raw=copy.deepcopy(data),
                 )
 
     # Deduplicate nets discovered from tracks/pads/vias

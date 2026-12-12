@@ -1,4 +1,4 @@
-<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v0.8.0</code></h1>
+<h1 align="center">⚡ PhysPCB-Agent（铜场智修）<code>v0.9.0</code></h1>
 
 <p align="center"><strong>AI 时代 PCB 物理场微创手术台：面向嘉立创 EDA 专业版（<code>.eprj3</code> + <code>lceda-pro</code> CLI）的多物理场原地自愈与官方 DRC 复验 Agent</strong></p>
 
@@ -45,7 +45,7 @@
 
 ### 视觉实证 2：洋葱皮微创差异最小扰动证明 & 2.5D Hybrid Nodal-FDM 覆铜缩颈跨桥闭环
 
-| 洋葱皮微创差异图（开源机器人电源板 `93.6%` 原铜未动 · 精准定位加宽与过孔手术区） | 2.5D 覆铜缩颈跨桥后（峰值 `200.5 → 114.0 A/mm²`，下降 `43.2%`，仍超限） |
+| 洋葱皮微创差异图（开源机器人电源板 `93.6%` 原铜未动 · 精准定位加宽与过孔手术区） | 2.5D 覆铜缩颈跨桥后的电流密度（见[本次模型结果](docs/FACTS.md)，仍超限） |
 | :---: | :---: |
 | ![洋葱皮微创差异图](docs/assets/onion_diff_robot.svg) | ![2D 不规则覆铜跨桥自愈后云图](docs/assets/pour_fdm_healed.svg) |
 
@@ -78,7 +78,17 @@ flowchart LR
 
 ---
 
-## 核心技术体系（v0.8）
+## v0.9.0 铜几何与拓扑保护
+
+每轮修复前后，系统按层建立实际铜箔接触图。走线、焊盘、孔环、静态铜区和已铺铜区共用同一套几何。A* 经过原有分支接点，在两个采样点之间检查整段路径。事务会拦截原有连接丢失、新增异网接触和新增的未验证铜几何。请求官方保存复验时，系统还会用保存后的文件重新建图，比对修复候选与原板。
+
+HTML 报告的「原板与交付板的拓扑差异」展示接点数、连通分量、已消除的异网接触、回滚原因与验证范围。证书和 JSON 结果使用 `topology` 字段。保留原有拓扑表示已建模的原始连接仍可达，原板已有断路可能继续存在。未铺铜轮廓、无法准确解码的弧形铜区和跨层范围不明的过孔列为未验证。
+
+过孔电阻按铜层中心距分段累计。缺少物理层距时使用插值或按板厚均分，并标记 `layer_depths_estimated`。覆铜电热模型在选定层上划分网格，通过走线与孔壁的电热支路连接其他层。无法解析的网格接触保留为未验证。
+
+运行 `pytest -q tests/test_topology_protection.py tests/test_copper_dfm_return.py tests/test_multilayer_conduction.py tests/test_tx_model_parity.py` 可复现拓扑、物理层与事务一致性回归。
+
+## 核心技术体系（v0.9）
 
 1. **官方 V3 Append-Only 增量内存折叠事务引擎（`src/physpcb/tx_engine.py`）**：多 `DOCHEAD` 段解析与 `(type, id, ticket)` 最终一致性折叠，支持静态铜填充区 `FILL` 解析避障、全钻孔 `Hole vs Hole` 与铺铜 SMD 焊盘呼吸走廊防封堵门禁；支持原地增量折叠与 $O(1)$ 内存+磁盘同步回滚，机械锁位移严格 `= 0.0000 mm`。
 2. **九大纯 Python 确定性物理、电磁、热与微创工艺内核（零商业软件依赖）**：

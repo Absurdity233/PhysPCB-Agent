@@ -45,6 +45,7 @@ class CaseEvalOutcome:
     pour_findings_after: List[str]
     official_drc: Dict[str, Any]
     file_integrity: Dict[str, Any]
+    topology: Dict[str, Any]
 
 
 def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str]:
@@ -258,6 +259,7 @@ def evaluate_provider_on_bench(
                 pour_findings_after=pour_findings_after,
                 official_drc=official_drc,
                 file_integrity=file_integrity,
+                topology=getattr(res, "topology", {}),
             )
         )
         # Save sanitized trace JSON (never contains API keys)
@@ -275,6 +277,7 @@ def evaluate_provider_on_bench(
             "file_integrity": file_integrity,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "topology": getattr(res, "topology", {}),
             "power_connectivity_before": res.before.ir_drop.connectivity_verified,
             "power_connectivity_after": res.after.ir_drop.connectivity_verified,
             "sha256_before": res.sha256_before,

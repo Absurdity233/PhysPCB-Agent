@@ -19,25 +19,25 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import spsolve
-from shapely.affinity import rotate, scale
-from shapely.geometry import LineString, Point, Polygon, box
-from shapely.geometry.base import BaseGeometry
+from shapely.geometry import LineString, Point
 from shapely.ops import nearest_points
-from shapely.strtree import STRtree
 
+from physpcb.copper import (
+    CopperItem,
+    CopperModel,
+    ordered_active_copper_layers as _ordered_active_copper_layers,
+)
 from physpcb.models import (
     LAYER_BOTTOM,
-    LAYER_MULTI,
     LAYER_TOP,
     MIL_TO_MM,
     ConstraintLock,
-    PadModel,
     PcbProjectModel,
     PhysicsFinding,
     PowerEndpoint,
     PowerSpec,
-    TrackModel,
 )
+from physpcb.physics.stackup import copper_depths
 
 RHO_CU_20C = 1.724e-8  # Ohm * m
 ALPHA_CU = 0.00393  # 1 / degC
@@ -120,64 +120,12 @@ def track_resistance_ohm(length_mil: float, width_mil: float, copper_oz: float, 
 
 
 def via_resistance_ohm(hole_diam_mil: float, board_thick_mm: float = 1.6, temp_c: float = 25.0) -> float:
-    h_m = max(board_thick_mm, 0.4) * 1e-3
+    # A barrel may span a single thin dielectric, well below 0.4 mm.
+    h_m = board_thick_mm * 1e-3
     d_m = max(hole_diam_mil, 6.0) * MIL_TO_M
     cross_area = math.pi * max(d_m - VIA_PLATING_M, VIA_PLATING_M) * VIA_PLATING_M
     rho = RHO_CU_20C * (1.0 + ALPHA_CU * (temp_c - 20.0))
     return rho * h_m / cross_area
-
-
-def _poured_copper(rings: list[list[tuple[float, float]]]) -> BaseGeometry:
-    """Interpret nested closed rings by parity and keep separate copper islands."""
-    shells = [Polygon(ring) for ring in rings if len(ring) >= 3]
-    if any(not shell.is_valid for shell in shells):
-        # A guessed repair to an invalid contour can close a real gap.
-        return Polygon()
-    copper = Polygon()
-    for shell in sorted(shells, key=lambda geom: geom.area, reverse=True):
-        if shell.area > 0.0:
-            copper = copper.symmetric_difference(shell)
-    return copper
-
-
-def _solid_components(geom: BaseGeometry) -> list[Polygon]:
-    if isinstance(geom, Polygon):
-        return [] if geom.is_empty else [geom]
-    return [poly for part in getattr(geom, "geoms", ()) for poly in _solid_components(part)]
-
-
-def _pad_shape(pad: PadModel) -> BaseGeometry:
-    center = Point(pad.x, pad.y)
-    w, h = pad.width, pad.height
-    if pad.pad_type.upper() in {"ELLIPSE", "CIRCLE"}:
-        copper = scale(center.buffer(1.0), w / 2.0, h / 2.0)
-    elif pad.pad_type.upper() == "OVAL" and w != h:
-        span = abs(w - h) / 2.0
-        if w >= h:
-            axis = LineString([(pad.x - span, pad.y), (pad.x + span, pad.y)])
-        else:
-            axis = LineString([(pad.x, pad.y - span), (pad.x, pad.y + span)])
-        copper = axis.buffer(min(w, h) / 2.0)
-    elif pad.pad_type.upper() == "OVAL":
-        copper = center.buffer(w / 2.0)
-    elif pad.pad_type.upper() == "RECT":
-        copper = box(pad.x - w / 2.0, pad.y - h / 2.0, pad.x + w / 2.0, pad.y + h / 2.0)
-    else:
-        return Polygon()
-    copper = rotate(copper, pad.angle, origin=(pad.x, pad.y))
-    if pad.hole_diameter > 0:
-        copper = copper.difference(center.buffer(pad.hole_diameter / 2.0))
-    return copper
-
-
-@dataclass
-class _CopperElement:
-    element_id: str
-    kind: str
-    layer_id: int
-    shape: BaseGeometry
-    xy: tuple[float, float]
-    track: TrackModel | None = None
 
 
 def _dist_pt_seg(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> Tuple[float, float, float]:
@@ -206,21 +154,6 @@ def _color_for_ratio(r: float) -> str:
         t = (r - 0.75) / 0.25
         R, G, B = 250, int(200 - 165 * t), 35
     return f"#{R:02x}{G:02x}{B:02x}"
-
-
-def _ordered_active_copper_layers(project: PcbProjectModel, layer_ids: set[int]) -> List[int]:
-    """Order copper layers by stack position, falling back to layer IDs."""
-    active = set(layer_ids) | {LAYER_TOP, LAYER_BOTTOM}
-
-    def stack_key(layer_id: int) -> Tuple[int, int, int]:
-        if layer_id == LAYER_TOP:
-            return (0, 0, layer_id)
-        if layer_id == LAYER_BOTTOM:
-            return (2, 0, layer_id)
-        layer = project.layers.get(layer_id)
-        return (1, int(layer.z_index) if layer is not None else int(layer_id), layer_id)
-
-    return sorted(active, key=stack_key)
 
 
 def render_ir_heatmap_svg(
@@ -364,13 +297,13 @@ def solve_ir_drop(
     project: PcbProjectModel,
     spec: PowerSpec,
     lock: Optional[ConstraintLock] = None,
+    *,
+    copper: CopperModel | None = None,
 ) -> IrDropReport:
     """Solve 2D DC IR-Drop & steady-state IPC-2152 thermal profile on target power net."""
     copper_oz = spec.copper_oz or project.copper_oz or 1.0
     net_tracks = sorted((t for t in project.tracks.values() if t.net_name == spec.net_name),
                         key=lambda t: t.line_id)
-    net_vias = sorted((v for v in project.vias.values() if v.net_name == spec.net_name),
-                      key=lambda v: v.via_id)
     net_pads = sorted((p for p in project.all_pads() if p.net_name == spec.net_name), key=lambda p: p.pad_id)
     endpoints: list[PowerEndpoint] = []
 
@@ -448,21 +381,10 @@ def solve_ir_drop(
     if not all(math.isfinite(heat) and heat >= 0.0 for heat in load_heat):
         return unverified_report("POWER_LOAD_INVALID", "负载耗散功率必须为有限的非负数")
 
-    net_planes = [
-        (pour.pour_id, pour.layer_id, poly)
-        for _, pour in sorted(project.pours.items()) if pour.net_name == spec.net_name
-        for poly in _solid_components(_poured_copper(
-            pour.filled_polygons if pour.connectivity_polygons is None else pour.connectivity_polygons,
-        ))
-    ] + [
-        (fill.fill_id, fill.layer_id, poly)
-        for _, fill in sorted(project.fill_regions.items()) if fill.net_name == spec.net_name
-        for poly in _solid_components(_poured_copper(
-            fill.polygons if fill.connectivity_polygons is None else fill.connectivity_polygons,
-        ))
-    ]
-
-    if not net_tracks and not net_vias and not net_pads and not net_planes:
+    model = copper if copper is not None else CopperModel(project)
+    elements = model.items
+    indices = [i for i, item in enumerate(elements) if item.net_name == spec.net_name]
+    if not indices:
         code = "POWER_NET_COPPER_MISSING"
         message = f"目标电源网 {spec.net_name} 缺少可验证的铜几何"
         return unverified_report(code, message)
@@ -471,8 +393,7 @@ def solve_ir_drop(
     node_list: List[Tuple[int, float, float]] = []
 
     def get_node(layer_id: int, xy: tuple[float, float], terminal: str) -> int:
-        # A node key is local to a copper element. Sharing coordinates does not
-        # imply an electrical connection, including on a single copper layer.
+        # Plane ports and plated landings have independent local node keys.
         x, y = round(xy[0], 7), round(xy[1], 7)
         key = (layer_id, x, y, terminal)
         idx = node_idx.get(key)
@@ -482,7 +403,7 @@ def solve_ir_drop(
             node_list.append((layer_id, x, y))
         return idx
 
-    def add_branch(kind: str, element: _CopperElement, u: int, v: int, *, width_mil: float = 0.0,
+    def add_branch(kind: str, element: CopperItem, u: int, v: int, *, width_mil: float = 0.0,
                    length_mil: float | None = None, resistance: float | None = None) -> None:
         if u == v:
             return
@@ -503,105 +424,56 @@ def solve_ir_drop(
         })
 
     raw_branches: List[Dict[str, Any]] = []
-    active_layers = _ordered_active_copper_layers(
-        project, {t.layer_id for t in net_tracks} | {p.layer_id for p in net_pads if p.layer_id != LAYER_MULTI}
-        | {layer_id for _, layer_id, _ in net_planes},
-    )
-    elements: List[_CopperElement] = []
-    elements_by_layer: dict[int, list[int]] = {lid: [] for lid in active_layers}
-    element_nodes: dict[int, set[int]] = {}
+    depths = copper_depths(project, model.layers)
+    element_nodes: dict[int, set[int]] = {i: set() for i in indices}
     pad_elements: dict[str, list[int]] = {}
-    plated_contacts: dict[tuple[float, float], list[set[int]]] = {}
-
-    def add_element(element: _CopperElement) -> int:
-        idx = len(elements)
-        elements.append(element)
-        elements_by_layer[element.layer_id].append(idx)
-        element_nodes[idx] = set()
-        return idx
+    plated_contacts: dict[tuple[float, float], dict[str, set[int]]] = {}
+    drill_sizes = {("VIA", v.via_id): v.hole_diameter for v in project.vias.values()}
+    drill_sizes.update({("PAD", p.pad_id): p.hole_diameter for p in net_pads})
+    tracks = {t.line_id: t for t in net_tracks}
 
     def attach(idx: int, point: Point) -> int:
         element = elements[idx]
-        if element.track is not None:
-            tr = element.track
+        if element.kind == "TRACK":
+            tr = tracks[element.element_id]
             _, nx, ny = _dist_pt_seg(point.x, point.y, tr.start_x, tr.start_y, tr.end_x, tr.end_y)
         else:
-            nx, ny = (point.x, point.y) if element.kind == "PLANE" else element.xy
-        node = get_node(element.layer_id, (nx, ny), str(idx))
+            nx, ny = (point.x, point.y) if element.kind in {"FILL", "POUR"} else element.xy
+        # Splitting one trace into two records adds no physical interface.
+        # Only coincident axes in a verified connected component share a key.
+        key = f"trace:{model.components[idx]}" if element.kind == "TRACK" else str(idx)
+        node = get_node(element.layer_id, (nx, ny), key)
         element_nodes[idx].add(node)
         return node
 
-    for tr in net_tracks:
-        line = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
-        idx = add_element(
-            _CopperElement(tr.line_id, "TRACK", tr.layer_id, line.buffer(tr.width / 2), (tr.start_x, tr.start_y), tr)
-        )
-        attach(idx, Point(tr.start_x, tr.start_y))
-        attach(idx, Point(tr.end_x, tr.end_y))
-
-    for pad in net_pads:
-        shape = _pad_shape(pad)
-        if shape.is_empty:
-            continue
-        layers = active_layers if pad.layer_id == LAYER_MULTI and pad.hole_diameter > 0 else [pad.layer_id]
-        nums: list[int] = []
-        for lid in layers:
-            if lid not in elements_by_layer:
+    for idx in indices:
+        element = elements[idx]
+        if element.kind == "TRACK":
+            for end in model.track_ends[element.element_id]:
+                attach(idx, Point(end))
+        elif element.kind == "PAD":
+            pad_elements.setdefault(element.element_id, []).append(idx)
+        for other_idx in sorted(model.neighbors[idx]):
+            if other_idx <= idx:
                 continue
-            nums.append(add_element(_CopperElement(pad.pad_id, "PAD", lid, shape, (pad.x, pad.y))))
-        pad_elements[pad.pad_id] = nums
-        if len(nums) > 1:
-            plated_contacts.setdefault((pad.x, pad.y), []).append({elements[idx].layer_id for idx in nums})
-        for a, b in zip(nums, nums[1:]):
-            p = Point(pad.x, pad.y)
-            add_branch("VIA", elements[a], attach(a, p), attach(b, p), width_mil=pad.hole_diameter)
-
-    for via in net_vias:
-        # Only through vias have an unambiguous barrel span in this model.
-        if via.via_type.upper() != "NORMAL":
-            continue
-        center = Point(via.x, via.y)
-        unused = {str(layer) for layer in via.raw.get("unusedInnerLayers") or []}
-        ring = center.buffer(via.via_diameter / 2).difference(center.buffer(via.hole_diameter / 2))
-        attachable = [lid for lid in active_layers if str(lid) not in unused]
-        nums = [add_element(_CopperElement(via.via_id, "VIA", lid, ring, (via.x, via.y))) for lid in attachable]
-        if len(nums) > 1 and not ring.is_empty:
-            plated_contacts.setdefault((via.x, via.y), []).append(set(attachable))
-        for a, b in zip(nums, nums[1:]):
-            add_branch("VIA", elements[a], attach(a, center), attach(b, center), width_mil=via.hole_diameter)
-
-    for region_id, lid, poly in net_planes:
-        point = poly.representative_point()
-        add_element(_CopperElement(region_id, "PLANE", lid, poly, (point.x, point.y)))
-
-    tree_by_layer = {lid: STRtree([elements[idx].shape for idx in indices])
-                     for lid, indices in elements_by_layer.items()}
-    for lid, indices in elements_by_layer.items():
-        tree = tree_by_layer[lid]
-        for local_idx, idx in enumerate(indices):
-            element = elements[idx]
-            for other_local_idx in tree.query(element.shape, predicate="intersects"):
-                if other_local_idx <= local_idx:
-                    continue
-                other_idx = indices[other_local_idx]
-                other = elements[other_idx]
-                overlap = element.shape.intersection(other.shape)
-                if overlap.is_empty or (overlap.area == 0.0 and overlap.length == 0.0):
-                    # A single ideal tangent point has no conductive cross-section.
-                    continue
-                if element.track is not None and other.track is not None:
-                    # Nearest centerline points approximate the two places where
-                    # overlapping routed tracks exchange current.
-                    first_line = LineString([(element.track.start_x, element.track.start_y),
-                                             (element.track.end_x, element.track.end_y)])
-                    second_line = LineString([(other.track.start_x, other.track.start_y),
-                                              (other.track.end_x, other.track.end_y)])
-                    first_contact, second_contact = nearest_points(first_line, second_line)
-                else:
-                    first_contact = second_contact = overlap.representative_point()
-                u = attach(idx, first_contact)
-                v = attach(other_idx, second_contact)
-                add_branch("BOND", element, u, v)
+            other = elements[other_idx]
+            if element.layer_id != other.layer_id:
+                # The shared contact graph links consecutive plated landings.
+                point = Point(element.xy)
+                plated_contacts.setdefault(element.xy, {}).setdefault(element.element_id, set()).update(
+                    (element.layer_id, other.layer_id)
+                )
+                add_branch("VIA", element, attach(idx, point), attach(other_idx, point),
+                           width_mil=drill_sizes[(element.kind, element.element_id)],
+                           length_mil=depths.span_mm(element.layer_id, other.layer_id) / MIL_TO_MM)
+                continue
+            if element.kind == other.kind == "TRACK":
+                first_contact, second_contact = nearest_points(
+                    LineString(model.track_ends[element.element_id]), LineString(model.track_ends[other.element_id])
+                )
+            else:
+                first_contact = second_contact = element.shape.intersection(other.shape).representative_point()
+            add_branch("BOND", element, attach(idx, first_contact), attach(other_idx, second_contact))
 
     def coord_nodes(xy: tuple[float, float], lid: int | None = None) -> list[int]:
         try:
@@ -613,15 +485,16 @@ def solve_ir_drop(
             return []
         pt = Point(x, y)
         nodes: list[int] = []
-        for layer, indices in elements_by_layer.items():
+        for layer in model.layers:
             if layer_filter is not None and layer != layer_filter:
                 continue
-            intersecting = {indices[local_idx] for local_idx in tree_by_layer[layer].query(pt, predicate="intersects")}
-            # Coordinates often use a drill center to identify a plated terminal.
-            intersecting.update(
-                idx for idx in indices if elements[idx].kind in {"PAD", "VIA"} and elements[idx].xy == (x, y)
-            )
-            nodes.extend(attach(idx, pt) for idx in sorted(intersecting))
+            # The drill center identifies a plated terminal even though it
+            # is outside the annular copper itself.
+            for idx in sorted(model.query(layer, pt)):
+                item = elements[idx]
+                if idx in element_nodes and (item.shape.intersects(pt) or
+                        (item.kind in {"PAD", "VIA"} and item.xy == (x, y))):
+                    nodes.append(attach(idx, pt))
         return nodes
 
     def resolve_terminal(
@@ -662,7 +535,7 @@ def solve_ir_drop(
             nodes = coord_nodes(xy, layer_id)
             layers = sorted({node_list[node][0] for node in nodes})
             if len(layers) > 1:
-                contacts = plated_contacts.get(tuple(map(float, xy)), [])
+                contacts = list(plated_contacts.get(tuple(map(float, xy)), {}).values())
                 if len(contacts) != 1 or not set(layers) <= contacts[0]:
                     return [], (f"{code_prefix}_CONFIRMATION_REQUIRED",
                                 f"电源网 {spec.net_name} 的{role_name}坐标 {label} 命中多个铜层 {layers}，请指定层或焊盘")
@@ -708,16 +581,17 @@ def solve_ir_drop(
 
     # Build branches between the verified copper contacts of each trace and plane.
     sheet_resistance = RHO_CU_20C / (max(copper_oz, 0.5) * OZ_TO_M)
-    for idx, element in enumerate(elements):
+    for idx in indices:
+        element = elements[idx]
         nodes = element_nodes[idx]
-        if element.track is not None:
-            tr = element.track
+        if element.kind == "TRACK":
+            tr = tracks[element.element_id]
             dx, dy = tr.end_x - tr.start_x, tr.end_y - tr.start_y
             sequence = sorted(nodes, key=lambda n: (node_list[n][1] - tr.start_x) * dx
                               + (node_list[n][2] - tr.start_y) * dy)
             for a, b in zip(sequence, sequence[1:]):
                 add_branch("TRACK", element, a, b, width_mil=tr.width)
-        elif element.kind == "PLANE" and len(nodes) >= 2:
+        elif element.kind in {"POUR", "FILL"} and len(nodes) >= 2:
             hub = get_node(element.layer_id, element.xy, str(idx))
             for terminal in sorted(nodes):
                 distance = max(math.dist(node_list[terminal][1:], element.xy), 10.0)
@@ -772,7 +646,7 @@ def solve_ir_drop(
             if br["kind"] == "TRACK":
                 r = track_resistance_ohm(br["length_mil"], br["width_mil"], copper_oz, br["temp_c"])
             elif br["kind"] == "VIA":
-                r = via_resistance_ohm(br["width_mil"], project.board_thickness_mm, br["temp_c"])
+                r = via_resistance_ohm(br["width_mil"], br["length_mil"] * MIL_TO_MM, br["temp_c"])
             elif br["kind"] == "PLANE":
                 r = float(br.get("r_override", 0.002))
             else:
@@ -919,7 +793,7 @@ def solve_ir_drop(
         endpoints=endpoints,
     )
 
-    return IrDropReport(
+    result = IrDropReport(
         net_name=spec.net_name,
         copper_oz=copper_oz,
         nominal_voltage_v=spec.nominal_voltage_v,
@@ -935,3 +809,6 @@ def solve_ir_drop(
         heatmap_svg=svg,
         endpoints=endpoints,
     )
+    result.constants["copper_z_mm"] = depths.z_mm
+    result.constants["layer_depths_estimated"] = depths.estimated
+    return result

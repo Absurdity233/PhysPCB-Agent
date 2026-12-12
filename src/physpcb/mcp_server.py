@@ -296,6 +296,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "physical_status": res.physical_status or res.status,
             "before": res.before.summary_metrics(),
             "after": res.after.summary_metrics(),
+            "topology": res.topology,
             "power_connectivity_verified": res.after.ir_drop.connectivity_verified,
             "power_endpoints": [asdict(endpoint) for endpoint in res.after.ir_drop.endpoints],
             "power_findings": [asdict(finding) for finding in res.after.ir_drop.findings],
