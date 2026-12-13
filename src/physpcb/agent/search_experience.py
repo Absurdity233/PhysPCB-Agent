@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -67,6 +68,39 @@ def read_experience(paths):
         if not source.is_file() or source.stat().st_size > 65536 or len(records) >= 32:
             raise ValueError("Expected at most 32 small experience.json files")
         records.append(validate(json.loads(source.read_text(encoding="utf-8-sig"))))
+    return records
+
+
+def remember(directory, record):
+    """Persist a reusable relative strategy once. Never publish rejected trials."""
+    if not validate(record)["wins"]:
+        return False
+    text = json.dumps(record, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    key = hashlib.sha256(text.encode()).hexdigest()
+    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        with (directory / f"repair-{key}.json").open("x", encoding="utf-8") as stream:
+            stream.write(text)
+    except FileExistsError:
+        return False
+    return True
+
+
+def load_memory(directory, limit):
+    if limit <= 0 or not directory.exists():
+        return []
+    if not directory.is_dir():
+        raise ValueError("Expected a directory for repair memory")
+    records = []
+    for path in sorted(directory.glob("repair-*.json"), key=lambda p: (-p.stat().st_mtime_ns,p.name)):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+            continue
+        blob = path.read_bytes()
+        if path.name != f"repair-{hashlib.sha256(blob).hexdigest()}.json":
+            continue
+        records.append(validate(json.loads(blob)))
+        if len(records) == limit:
+            break
     return records
 
 

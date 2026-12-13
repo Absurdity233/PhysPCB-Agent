@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "pcb_uuid": "31fcc6617aca97ff",
   "status": "IMPROVED",
   "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
@@ -408,6 +408,7 @@
         "overloads": 2
       },
       "uncertainty": {},
+      "pdn_required": false,
       "pdn_verified": false,
       "geometry_sha256": "4c37abc70bdc0e279357567c260af05ed6430d7fbbca397402773c40fc6372d4",
       "fidelity": "full"
@@ -1085,6 +1086,7 @@
         "overloads": 0
       },
       "uncertainty": {},
+      "pdn_required": false,
       "pdn_verified": false
     },
     {
@@ -1901,6 +1903,7 @@
         }
       ],
       "uncertainty": {},
+      "pdn_required": false,
       "pdn_verified": false
     },
     {
@@ -2331,6 +2334,7 @@
         }
       ],
       "uncertainty": {},
+      "pdn_required": false,
       "pdn_verified": false
     },
     {
@@ -3123,6 +3127,7 @@
         "overloads": 0
       },
       "uncertainty": {},
+      "pdn_required": false,
       "pdn_verified": false
     },
     {

@@ -153,6 +153,7 @@ class HealingRunResult:
     epcb2_path: str = ""
     physical_status: str = ""
     effective_limits: Dict[str, float] = field(default_factory=dict)
+    planning_sources: List[str] = field(default_factory=list)
     topology: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -904,6 +905,7 @@ def run_healing_loop(
         )
 
     current_snap = before_snap
+    planning_sources = []
     timeline: List[TxActionResult] = []
     tried_ops: List[str] = []
     last_rollback: Optional[TxActionResult] = None
@@ -998,6 +1000,7 @@ def run_healing_loop(
             if not step_source.startswith("fallback:"):
                 step_source = "deterministic_planner"
 
+        planning_sources.append(step_source)
         op_name = str(decision.get("operator", "DONE"))
         params = dict(decision.get("params") or {})
         rationale = str(decision.get("rationale") or "")
@@ -1070,6 +1073,7 @@ def run_healing_loop(
                 cli_drc_errors=None,
                 lock_displacement_mm=0.0,
                 reason=f"{rationale} -> 算子受限未执行: {op_res.summary}",
+                reasoning_trace=reasoning_trace,
                 metrics_before=metrics_before,
                 metrics_after=metrics_before,
             )
@@ -1214,6 +1218,7 @@ def run_healing_loop(
         cli_drc_errors=cli_drc_errors,
         before=before_snap,
         after=current_snap,
+        planning_sources=planning_sources,
         timeline=timeline,
         cli_before=cli_before_info,
         cli_after=cli_after_info,

@@ -47,6 +47,8 @@ class CaseEvalOutcome:
     official_drc: Dict[str, Any]
     file_integrity: Dict[str, Any]
     topology: Dict[str, Any]
+    model_decisions: int = 0
+    fallback_decisions: int = 0
 
 
 def _check_contract(res: HealingRunResult, contract: Dict[str, Any]) -> List[str]:
@@ -196,6 +198,7 @@ def evaluate_provider_on_bench(
     client = UnifiedLLMClient(provider_key, model=model) if provider_key else None
     if client is not None and not client.configured:
         return {
+            "version": __version__, "benchmark_fingerprint": fingerprint,
             "provider_key": provider_key,
             "vendor": client.spec.vendor,
             "model": client.spec.model,
@@ -260,6 +263,11 @@ def evaluate_provider_on_bench(
         )
         reasons = _check_contract(res, c.get("contract", {}))
         repair_contract_passed = not reasons
+        sources = getattr(res, "planning_sources", [])
+        model_steps = sum(s.startswith("llm:") for s in sources)
+        fallback_steps = sum(s.startswith("fallback:") for s in sources)
+        if client and (fallback_steps or (not model_steps and res.status != "REJECTED_INFEASIBLE")):
+            reasons.append("Incomplete model attribution or deterministic fallback")
         physical_status = getattr(res, "physical_status", "") or res.status
         final_pour = getattr(res.after, "pour_fdm", None)
         pour_findings_after = sorted({finding.code for finding in final_pour.findings}) if final_pour else []
@@ -294,6 +302,7 @@ def evaluate_provider_on_bench(
                 official_drc=official_drc,
                 file_integrity=file_integrity,
                 topology=getattr(res, "topology", {}),
+                model_decisions=model_steps, fallback_decisions=fallback_steps,
             )
         )
         # Save sanitized trace JSON (never contains API keys)
@@ -303,6 +312,7 @@ def evaluate_provider_on_bench(
             "solver_diagnostics": run_solver_diagnostics(res),
             "version": __version__,
             "decision_source": res.decision_source,
+            "planning_sources": sources,
             "status": res.status,
             "passed": len(reasons) == 0,
             "failure_reasons": reasons,
@@ -351,7 +361,8 @@ def write_model_matrix_md(results: List[Dict[str, Any]], output_md: str | Path) 
         "# PhysPCB-Bench 多厂商模型兼容性实测矩阵（`MODEL_MATRIX`）",
         "",
         f"> 生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ｜ 代码版本：`v{__version__}` ｜ 话题：`#嘉立创EDA AI生态热身赛`",
-        "> 所有厂商均使用**同一作品版本 + 同一组 `cases/` 基准测试工程**自动实测并留存脱敏 Trace（不含任何 API Key）。",
+        "> 同一版本与案例集，未配置的厂商单列。模型降级至规则规划时，该案例不计入厂商通过数。",
+        f"> 本次基准指纹 `{next((r['benchmark_fingerprint'] for r in results if r.get('benchmark_fingerprint')), 'unavailable')}`",
         "",
         "| 厂商 / 模式 | 模型精确版本 | 通过案例 | 状态 | 总耗时 | 复现命令 |",
         "| :--- | :--- | :---: | :---: | :---: | :--- |",
@@ -371,6 +382,8 @@ def write_model_matrix_md(results: List[Dict[str, Any]], output_md: str | Path) 
         if r["status"] == "SKIPPED_NO_KEY":
             continue
         lines.append(f"### {r['vendor']} (`{r['model']}`)")
+        lines.append(f"模型决策 {sum(o.get('model_decisions', 0) for o in r.get('outcomes', []))} 次，"
+                     f"规则接管 {sum(o.get('fallback_decisions', 0) for o in r.get('outcomes', []))} 次。")
         lines.append("")
         lines.append("| 案例 ID | 基准结果 | 运行状态 | 修复达标¹ | 官方 DRC | 文件完整性 | 压降变化 (mV) | 轮次 / 回滚 | DFM / 阻抗剩余 | 锁区位移 |")
         lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")

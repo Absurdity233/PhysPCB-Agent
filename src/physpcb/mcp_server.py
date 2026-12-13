@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from physpcb import __version__
-from physpcb.agent.providers import list_builtin_providers
+from physpcb.agent.providers import UnifiedLLMClient, list_builtin_providers
+from physpcb.tx_engine import sha256_file
 from physpcb.agent.runtime import analyze_project, run_healing_loop
 from physpcb.certificate import (
     ENGINEERING_PROFILES,
@@ -80,6 +81,13 @@ TOOLS: List[Dict[str, Any]] = [
                 "optimize": {"type": "boolean", "description": "Parallel Pareto search in a fresh directory. Official saved-board replay by default, verify_cli=false for offline runs."},
                 "search": {"type": "string", "enum": ["hybrid", "bayesian", "nsga2"]},
                 "experience_paths": {"type": "array", "items": {"type": "string"}},
+                "autonomous": {"type": "boolean", "description": "Optimize for minimum physical disturbance under all required checks. Implies optimize."},
+                "memory_dir": {"type": "string"},
+                "provider": {"type": "string", "description": "Optional LLM planning provider in autonomous mode."},
+                "model": {"type": "string"},
+                "expected_pcb_uuid": {"type": "string"},
+                "expected_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                "handoff": {"type": "boolean", "description": "Return compact machine-readable optimization evidence for an upstream agent."},
             },
             "required": ["project_path", "output_dir"],
         },
@@ -223,6 +231,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         schematic = infer_power_loads_from_project(proj)
         payload = {
             "epcb2_path": proj.epcb2_path,
+            "sha256": sha256_file(proj.epcb2_path),
             "pcb_uuid": proj.pcb_doc_uuid,
             "copper_oz": proj.copper_oz,
             "board_thickness_mm": proj.board_thickness_mm,
@@ -266,13 +275,33 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if name == "heal_pcb":
         project_path = arguments["project_path"]
         config = load_project_config(project_path, arguments.get("config_path"))
-        if arguments.get("optimize") is True:
+        autonomous = arguments.get("autonomous") is True
+        optimizing = autonomous or arguments.get("optimize") is True
+        if (not optimizing and any(k in arguments for k in (
+                "handoff","expected_sha256","expected_pcb_uuid","memory_dir","experience_paths","search"))):
+            raise ValueError("Handoff and search options require optimize or autonomous")
+        if not autonomous and ("provider" in arguments or "model" in arguments):
+            raise ValueError("LLM optimization requires autonomous=true")
+        if optimizing:
             if not config or arguments.get("profile"):
                 raise ValueError("Optimization requires project configuration without a profile override")
             from physpcb.agent.optimizer import optimize_project
+            if arguments.get("expected_pcb_uuid", config.pcb_uuid) != config.pcb_uuid:
+                raise ValueError("Upstream PCB UUID mismatch")
+            client = None
+            if arguments.get("provider"):
+                client = UnifiedLLMClient(arguments["provider"], model=arguments.get("model"))
             result = optimize_project(project_path, arguments["output_dir"], config.with_search(arguments.get("search")),
                                       experience_paths=arguments.get("experience_paths", []),
+                                      autonomous=autonomous, llm_client=client, memory_dir=arguments.get("memory_dir"),
+                                      expected_sha256=arguments.get("expected_sha256"),
                                       verify_cli=arguments.get("verify_cli", True))
+            if arguments.get("handoff"):
+                result = {k:result.get(k) for k in ("version","pcb_uuid","original_sha256","best_sha256",
+                          "decision","delivery","status","selected","best_project","report_path","official_drc")}
+                result["can_release"] = result["delivery"]["signed_off"]
+                result["next_action"] = ("release" if result["can_release"] else "review_constraints"
+                                         if not result["delivery"]["offline_passed"] else "review_official_drc")
             return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]}
         if config is None and not arguments.get("net_name"):
             raise ValueError("heal_pcb requires a project configuration or net_name")

@@ -1,7 +1,7 @@
 # PhysPCB-Agent 铜场智修
 
 [![CI](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml/badge.svg)](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml)
-**v1.5.0** · Python 3.10+ · 嘉立创 EDA 专业版 · #嘉立创EDA AI生态热身赛
+**v1.6.0** · Python 3.10+ · 嘉立创 EDA 专业版 · #嘉立创EDA AI生态热身赛
 
 给铜场智修一份已有的 `.eprj3` 工程，指定供电端、负载和锁区。它会定位压降、发热与回流问题，在沙盒里试修走线、过孔及去耦布局，再用相同工况比较原板和候选。原工程保持不变。
 
@@ -29,6 +29,20 @@ physpcb ui
 | 比较改线方案 | 选择 Case 3 和「贝叶斯 + NSGA-II」，运行自主优化，再打开「三维对比与 Pareto 前沿」 |
 | 看频谱如何影响器件温度 | 选择 Case 5，指定 [physpcb.coupled.json](docs/physpcb.coupled.json)，打开三维物理工作台 |
 | 接入画板 Agent | 运行 `physpcb mcp` 使用 [13 个 MCP 工具](AGENTS.md)，或按 [Skill 说明](SKILL.md)接入宿主 |
+
+## Agent 精修 · 在达标方案中尽量少改原板
+
+在工作台选择 Case 3，勾选「Agent 精修」，运行后可在三维视图中回看每次诊断、试修、回滚和复验。下图为本地规划器实跑。绿色高亮显示选中方案新增的铜。
+
+![Case 3 的 Agent 精修回放与改铜统计](docs/assets/agent-replay.png)
+
+```bash
+physpcb optimize cases/case3_narrow_corridor_rollback/project --config docs/physpcb.case3.json --autonomous --memory-dir tmp_out/memory --no-verify-cli --strict --out tmp_out/agent-case3
+```
+
+原板已达标时保留原板。在预算内找不到合格方案时返回 `REFUSED` 并给出建议。所选方案只代表已复验候选中的最低扰动。增加 `--provider <厂商名>` 可让大模型按违规和失败记录选择诊断工具与算子，工程参数和最终验证由本地程序控制。
+
+详见[决策与交付约定](docs/GUIDE.md#自主精修)、[陌生工程对照](docs/ABLATION.md)和[本版厂商评测状态](evals/V1.6_MATRIX.md)。
 
 ## 实例一 · 比较窄走廊的改版方案
 

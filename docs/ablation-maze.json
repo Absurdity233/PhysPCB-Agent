@@ -1,0 +1,293 @@
+{
+  "version": "1.6.0",
+  "benchmark_sha256": "3d4f2efba790056b76ec35e4281fc11b88d024d1a3b3b9c40723c2513da12063",
+  "project_sha256": "23610dac7ec0683f27d24b68aa5c0daff782901272843c6c905d1760864e3d6d",
+  "config_sha256": "2ecbe61b7643602e66f3bc6c95b367653c57be7be502a9be1f18ab43e8aef353",
+  "memory_sha256": [],
+  "pcb_uuid": "fda2ba1555e9ca0d",
+  "original_sha256": "1e2e194a149968f139940cf689e8bfc1f86f73c0e107a8b5d61691480091f89e",
+  "baseline": {
+    "drop_mv": 113.20754728878413,
+    "temp_c": 9.036449894784393,
+    "dfm": 0,
+    "impedance": 0
+  },
+  "official_drc": "not_requested",
+  "signed_off": false,
+  "max_rounds": 3,
+  "max_full_candidates": 4,
+  "arms": [
+    {
+      "mode": "rules",
+      "provider": null,
+      "input_sha256": "1e2e194a149968f139940cf689e8bfc1f86f73c0e107a8b5d61691480091f89e",
+      "comparable": true,
+      "passed": false,
+      "status": "HEALED",
+      "steps": 1,
+      "rollbacks": 0,
+      "committed": 1,
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "planning_s": 0.6306,
+      "output_sha256": "09ae093ce88538a2e3286f550426d68566036ec73eab4dc4650c77deb51b2db6",
+      "offline_passed": false,
+      "checks": {
+        "analysis": true,
+        "electrical": false,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [
+        "electrical"
+      ],
+      "worst": {
+        "drop_mv": 69.87558327882226,
+        "temp_c": 5.575035172344275,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 28.2469021,
+        "original_copper_mm2": 938.6345224,
+        "changed_copper_mm2": 28.2469021,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 28.2469021,
+        "via_changes": 0,
+        "changed_tracks": 5,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 56.02115485990744,
+          "temp_c": 3.9549516750450846,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": false,
+          "drop_mv": 69.87558327882226,
+          "temp_c": 5.575035172344275,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 55.11076592354147,
+          "temp_c": 3.854410269077352,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 2.4188
+    },
+    {
+      "mode": "hybrid",
+      "provider": null,
+      "input_sha256": "1e2e194a149968f139940cf689e8bfc1f86f73c0e107a8b5d61691480091f89e",
+      "comparable": true,
+      "passed": true,
+      "status": "IMPROVED",
+      "selected": "c12",
+      "rounds": 3,
+      "outcome": null,
+      "strategy": "add_parallel_layer_shunt",
+      "screening": {
+        "attempted": 16,
+        "coarse": 15,
+        "adaptive": 8,
+        "full": 4
+      },
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "retrieved": 0,
+      "planning_s": 17.6351,
+      "output_sha256": "a9f5c620a0dbf306982c6875726ff9b1f6444b53ea7f65b3acb45446a9d0f3dd",
+      "offline_passed": true,
+      "checks": {
+        "analysis": true,
+        "electrical": true,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [],
+      "worst": {
+        "drop_mv": 44.21625882273439,
+        "temp_c": 3.245416406698784,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 105.15944313,
+        "original_copper_mm2": 938.6345224,
+        "changed_copper_mm2": 81.15944313,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 81.15944313,
+        "via_changes": 24,
+        "changed_tracks": 50,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 35.44072736100645,
+          "temp_c": 2.260418406410812,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 44.21625882273439,
+          "temp_c": 3.245416406698784,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 34.76529689969876,
+          "temp_c": 2.211316797042679,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 19.9447
+    },
+    {
+      "mode": "autonomous",
+      "provider": null,
+      "input_sha256": "1e2e194a149968f139940cf689e8bfc1f86f73c0e107a8b5d61691480091f89e",
+      "comparable": true,
+      "passed": true,
+      "status": "IMPROVED",
+      "selected": "c10",
+      "rounds": 3,
+      "outcome": "REPAIRED",
+      "strategy": "add_parallel_layer_shunt",
+      "screening": {
+        "attempted": 16,
+        "coarse": 12,
+        "adaptive": 8,
+        "full": 4
+      },
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "retrieved": 0,
+      "planning_s": 22.1972,
+      "output_sha256": "ff76fc4a0979dd2dbc35f5748741f173927966247b475548c5badd88b45ceb8b",
+      "offline_passed": true,
+      "checks": {
+        "analysis": true,
+        "electrical": true,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [],
+      "worst": {
+        "drop_mv": 55.84645003904054,
+        "temp_c": 4.061604103762934,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 67.6755771,
+        "original_copper_mm2": 938.6345224,
+        "changed_copper_mm2": 51.6755771,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 51.6755771,
+        "via_changes": 16,
+        "changed_tracks": 30,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 44.54359285034304,
+          "temp_c": 2.8650929586639378,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 55.84645003904054,
+          "temp_c": 4.061604103762934,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 43.51320972339856,
+          "temp_c": 2.7958015352259022,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 24.1148
+    }
+  ],
+  "complete": true,
+  "all_offline_passed": false
+}

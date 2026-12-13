@@ -1,4 +1,4 @@
-# PhysPCB-Agent（铜场智修）v1.5 开发与调用指南
+# PhysPCB-Agent（铜场智修）v1.6 开发与调用指南
 
 > 进入仓库后先阅读本文件。下方按求解、修改、复验和交付列出源码入口。调用示例见 `SKILL.md`，实跑数据见 `docs/FACTS.md`。
 
@@ -35,6 +35,7 @@
 | | `physics/astar_router.py` | 45° 障碍感知微布线 A* 求解器 |
 | **分级物理修复算子** | `operators.py` | Tier 1 走廊加宽/阻抗调宽/丝印避让/回流过孔；Tier 1.5 KiCad PNS 45° 局部推挤；Tier 2 异层并联分流/覆铜跨桥/过孔阵列/45° A*；Tier 3 去耦电容 4 角度试摆 |
 | **候选搜索** | `agent/optimizer.py`、`agent/exploration.py`、`agent/search_model.py`、`agent/search_experience.py`、`agent/decoupling.py` | 受约束贝叶斯、NSGA-II、跨工程策略检索、去耦方案和多保真度筛选 |
+| **最小扰动精修** | `agent/planner.py`、`agent/disturbance.py`、`agent/ablation.py` | `optimize --autonomous` 按反馈调整试修顺序，`ablate` 独立复核对照组。MCP 可传 `autonomous=true`、`expected_pcb_uuid`、`expected_sha256`、`handoff=true`。 |
 | **鲁棒性与签核** | `physics/corners.py`、`physics/uncertainty.py`、`agent/robustness.py`、`agent/saved_optimization.py` | 工况、公差抽样、保存后复算、文件一致性和官方 DRC 检查 |
 | **Agent 与评测自证** | `agent/runtime.py`、`agent/providers.py`、`agent/evaluator.py`、`selftest.py`、`report.py` | 三阶段显式推理闭环、14 厂商三协议适配、`runs_registry.json` 增量评测、`20/20` 解析+2D场解+3D回流+9类变异自证、多视图离线 HTML 报告 |
 

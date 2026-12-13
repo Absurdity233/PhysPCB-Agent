@@ -15,6 +15,7 @@ from physpcb.copper import CopperModel
 from physpcb.physics.incremental import RailCache
 from physpcb.physics.uncertainty import draws
 from physpcb.agent.robustness import corner_pdn, design_config, verify_design
+from physpcb.agent.disturbance import Reference, compliant, select
 from physpcb.physics.element_limits import element_regressions
 from physpcb.physics.ir_drop import ipc_min_width_mil
 from physpcb.topology import compare_topology
@@ -216,6 +217,7 @@ def _require_locks(tx, checkpoint):
 
 
 def _pdn_check(row, result, required):
+    row["pdn_required"] = required
     row["pdn_verified"] = result["verified"]
     if required:
         if not result["verified"] or result.get("regressed"):
@@ -290,11 +292,15 @@ def _delivery(row, pdn, require_pdn, topology):
             "failed": [k for k, v in checks.items() if v is False], "official_drc": "not_requested"}
 
 
-def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=()):
+def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=(),
+                     autonomous=False, llm_client=None, on_event=None, memory_dir=None, expected_sha256=None):
     """Compare independent, bounded edits. Only publish a freshly verified snapshot."""
     from physpcb.agent.optimization_report import render_optimization
     from physpcb.agent.search_experience import export, read_experience, signature
 
+    autonomous = autonomous or llm_client is not None
+    if autonomous and not config.optimization.exploration:
+        config = config.with_search("hybrid")
     if experience_paths:
         search_settings = dict(config.optimization.exploration)
         search_settings["experience"] = [*search_settings.get("experience", []), *read_experience(experience_paths)]
@@ -303,11 +309,22 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     src, out = Path(src).resolve(), Path(out).resolve()
     if src.is_relative_to(out) or out.is_relative_to(src) or not src.is_dir():
         raise ValueError("Use a project directory and a separate output directory")
+    if memory_dir is not None:
+        from physpcb.agent.search_experience import load_memory, remember
+        memory_dir = Path(memory_dir).resolve()
+        if memory_dir.is_relative_to(src) or memory_dir.is_relative_to(out):
+            raise ValueError("Keep experience outside protected projects and run outputs")
+        settings = dict(config.optimization.exploration)
+        prior = settings.get("experience", [])
+        settings["experience"] = prior + load_memory(memory_dir, 32-len(prior))
+        config = replace(config, optimization=replace(config.optimization, exploration=settings))
     # A previous search may contain the user's only copy of a preferred candidate.
     source_map = _hashes(src)
     out.mkdir(parents=True, exist_ok=False)
     original = _sandbox(src, out / "original", config)
     checkpoint = original.begin("original")
+    if expected_sha256 is not None and checkpoint.sha256_before != expected_sha256:
+        raise ValueError("Upstream PCB SHA-256 mismatch")
     if _hashes(original.project_dir) != source_map:
         raise ValueError("Original snapshot does not match the source")
     if config.optimization.exploration and original.project.board_outline and not config.power_spec.thermal_model:
@@ -320,6 +337,11 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     profile = signature(original.project, spec, base)
     pdn, require_pdn = corner_pdn(original.project, original.project, config, base, base)
     _pdn_check(origin, pdn, require_pdn)
+    if autonomous:
+        reference = Reference(original.project)
+        origin.update(fidelity="full", file_verified=True, disturbance=reference.measure(original.project))
+        if "objectives" in origin:
+            origin["objectives"]["disturbance"] = 0.
     # A sound nominal rail permits recovery from an open under etch tolerance.
     # Missing ports or required PDN evidence must never be inferred by the search.
     recoverable = origin["corners"][0]["verified"] and all(
@@ -327,8 +349,15 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                                                "POWER_SOURCE_UNRESOLVED"}
         for c in origin["corners"][1:])
     search = recoverable and (not require_pdn or pdn["verified"])
+    if autonomous and compliant(origin):
+        search = False
     plans = _proposals(original.project, config, base.snapshots[0]) if search else []
     origin["geometry_sha256"] = _geometry_key(original.project)
+    planner = None
+    if autonomous:
+        from physpcb.agent.planner import AutonomousPlanner
+        planner = AutonomousPlanner(original.project, config, base, pdn, llm_client, on_event)
+        plans = planner.prepare(plans, search)
 
     def evaluate(item):
         seed = origin["sha256"] + json.dumps(item[1], sort_keys=True)
@@ -339,18 +368,30 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         i, (op, params) = item
         cid = f"c{i:02d}"
         row = dict(id=cid, strategy=op, parameters=params, reasons=[], eligible=False)
+        cp = None
         try:
             tx = _sandbox(original.project_dir, out / "candidates" / cid, config)
             cp = tx.begin(op)
             if sha256_file(tx.epcb2_path) != origin["sha256"]:
                 raise ValueError("Candidate baseline mismatch")
             extra = 0
-            if op == "widen_and_shunt":
-                first = _dispatch_operator(tx, "widen_trace_in_corridor", params)
+            if op == "widen_reroute_tune":
+                power = _dispatch_operator(tx, "widen_trace_in_corridor", params["power"])
+                if not power.ok:
+                    raise ValueError(power.summary)
+                extra = power.records_appended
+                op = "reroute_and_tune"
+            if op in ("widen_and_shunt", "widen_and_bridge", "reroute_and_tune"):
+                first_op, second_op = {
+                    "widen_and_shunt": ("widen_trace_in_corridor", "add_parallel_layer_shunt"),
+                    "widen_and_bridge": ("widen_trace_in_corridor", "bridge_pour_neck"),
+                    "reroute_and_tune": ("local_astar_reroute", "tune_impedance_width"),
+                }[op]
+                first = _dispatch_operator(tx, first_op, params)
                 if not first.ok:
                     raise ValueError(first.summary)
-                extra = first.records_appended
-                op = "add_parallel_layer_shunt"
+                extra += first.records_appended
+                op = second_op
             if op == "decoupling":
                 from physpcb.agent.decoupling import apply_plan
                 edits = apply_plan(tx, params)
@@ -359,10 +400,12 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             else:
                 result = _dispatch_operator(tx, op, params)
                 if not result.ok or not result.records_appended:
+                    if autonomous:
+                        raise ValueError(result.summary)
                     row["reasons"].append(result.summary)
                     return row, None
                 edits = result.records_appended + extra
-            if extra:
+            if extra and op == "add_parallel_layer_shunt":
                 ties = [tid for tid, track in tx.project.tracks.items()
                         if tid not in original.project.tracks and track.net_name == spec.net_name
                         and track.width < params["tie_width_mil"]]
@@ -370,7 +413,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                     follow = _dispatch_operator(tx, "widen_trace_in_corridor",
                                                 dict(track_ids=ties, target_width_mil=params["tie_width_mil"]))
                     edits += follow.records_appended
-            if base.snapshots[0].dfm.silk_on_pad_violations:
+            if op != "fix_silkscreen_and_dfm" and base.snapshots[0].dfm.silk_on_pad_violations:
                 cleanup = _dispatch_operator(tx, "fix_silkscreen_and_dfm", {})
                 edits += cleanup.records_appended
             tx.refresh()
@@ -383,9 +426,19 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 bom = design_config(config, row).power_spec.pdn_model
                 row["geometry_sha256"] = hashlib.sha256((row["geometry_sha256"] +
                     json.dumps(bom, sort_keys=True)).encode()).hexdigest()
+            if autonomous:
+                row["disturbance"] = reference.measure(tx.project)
             return row, tx.project
         except Exception as exc:
             row["reasons"].append(f"{type(exc).__name__}: {exc}")
+            if autonomous and cp is not None:
+                tx.rollback(cp)
+                _require_locks(tx, cp)
+                if sha256_file(tx.epcb2_path) != cp.sha256_before:
+                    raise ValueError("Incomplete candidate rollback") from exc
+                row.update(rolled_back=True)
+                for key in ("sha256", "files", "geometry_sha256"):
+                    row.pop(key, None)
         return row, None
 
     def solve(item, *, nominal=False):
@@ -410,6 +463,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             result, _ = corner_pdn(original.project, project, context, base, candidate, file_bound=independent,
                                    after_config=updated, require=require_pdn)
             _pdn_check(row, result, require_pdn)
+            if autonomous and "objectives" in row:
+                row["objectives"]["disturbance"] = row["disturbance"]["cost"]
             if independent:
                 if _hashes(reopened.project_dir) != row["files"]:
                     raise ValueError("Candidate changed during independent analysis")
@@ -432,7 +487,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         if opts.exploration:
             from physpcb.agent.exploration import Explorer
             origin["fidelity"] = "full"
-            explorer = Explorer(config, profile, plans, origin)
+            explorer = Explorer(config, profile, plans, origin, planner=planner)
             evaluated, rounds, exploration = explorer.run(pool, evaluate, adaptive, solve, _refinements)
             rows.extend(evaluated)
             remaining = 0
@@ -470,8 +525,15 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             if feedback:
                 # Reserve diversity in early rounds while exploiting the latest measurements.
                 plans = feedback[:1] + plans + feedback[1:]
-    front = pareto_front(rows)
-    chosen = min(front, key=lambda r: _rank(r, spec)) if front else origin
+    decision = None
+    if autonomous:
+        chosen, decision = select(rows, origin, spec)
+        front = pareto_front([r for r in rows if compliant(r)])
+        planner.emit("selection", "failed" if decision["outcome"] == "REFUSED" else "passed",
+                     decision["reason"], candidate=chosen["id"], sha256=chosen["sha256"])
+    else:
+        front = pareto_front(rows)
+        chosen = min(front, key=lambda r: _rank(r, spec)) if front else origin
     folder = original.project_dir if chosen is origin else out / "candidates" / chosen["id"]
     if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:
         raise ValueError("Source or original snapshot changed during search")
@@ -490,9 +552,15 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
                                after_config=updated, require=require_pdn)
         _pdn_check(checked.data, result, require_pdn)
+        if autonomous:
+            checked.data["disturbance"] = reference.measure(project)
+            if "objectives" in checked.data:
+                checked.data["objectives"]["disturbance"] = checked.data["disturbance"]["cost"]
         return checked, result
 
     final, pdn = replay(best.project)
+    if autonomous and chosen["disturbance"] != final.data["disturbance"]:
+        raise ValueError("File replay changed copper disturbance")
     if (chosen["eligible"] != final.data["eligible"] or chosen["corners"] != final.data["corners"]
             or chosen.get("objectives") != final.data.get("objectives")):
         raise ValueError("Final independent analysis differs from candidate, no result certified")
@@ -500,7 +568,9 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             or _hashes(best.project_dir) != selected_files):
         raise ValueError("A protected snapshot changed during final verification")
     official = dict(status="not_requested", requested=False)
-    if verify_cli:
+    if verify_cli and autonomous and not front:
+        official.update(requested=True, status="unverified", reason="No compliant design to submit")
+    elif verify_cli:
         from physpcb.agent.saved_optimization import verify_optimization
         official, saved = verify_optimization(best, checkpoint, config, bridge, replay, base, final)
         if saved is not None:
@@ -513,6 +583,13 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     delivery = _delivery(final.data, pdn, require_pdn, topology)
     delivery.update(official_drc=official["status"], signed_off=bool(
         delivery["offline_passed"] and official["status"] == "passed" and front))
+    if decision:
+        decision["delivered_disturbance"] = final.data["disturbance"]
+        planner.emit("delivery", "passed" if delivery["signed_off"] or
+                     (not verify_cli and delivery["offline_passed"]) else "failed",
+                     "已通过官方复验" if delivery["signed_off"] else
+                     decision["reason"] if not front else "官方复验未通过" if verify_cli else "离线验证通过，未签核",
+                     candidate=chosen["id"], sha256=sha256_file(best.epcb2_path))
     data = dict(version=__version__, pcb_uuid=config.pcb_uuid,
                 status="UNVERIFIED" if not front else "UNCHANGED" if chosen is origin else "IMPROVED",
                 original_sha256=origin["sha256"], best_sha256=sha256_file(best.epcb2_path),
@@ -529,7 +606,12 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 report_path=str(out / "optimization.html"), best_project=str(best.project_dir))
     if exploration is not None:
         data["exploration"] = exploration
+    if decision:
+        data["decision"] = decision
     experience = export(profile, chosen, delivery)
+    if memory_dir is not None:
+        data["memory"] = dict(loaded=len(settings["experience"])-len(prior),
+                              stored=remember(memory_dir, experience))
     (out / "experience.json").write_text(json.dumps(experience, allow_nan=False, indent=2), encoding="utf-8")
     (out / "optimization.html").write_text(render_optimization(data), encoding="utf-8")
     (out / "optimization.json").write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2),

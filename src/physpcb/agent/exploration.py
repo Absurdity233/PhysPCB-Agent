@@ -98,7 +98,13 @@ def _axes(row, spec):
         return None
     return [max(c["drop_mv"] for c in corners)/spec.max_drop_mv,
             max(c["temp_c"] for c in corners)/spec.max_temp_rise_c,
-            max(c.get("pdn_ratio") or 0 for c in corners), row["edits"]/100]
+            max(c.get("pdn_ratio") or 0 for c in corners), _disturbance(row)]
+
+
+def _disturbance(row):
+    if "disturbance" in row:
+        return row["disturbance"]["cost"]
+    return row["edits"]/100
 
 
 def _cost(axes):
@@ -110,7 +116,8 @@ def _key(plan):
 
 
 class Explorer:
-    def __init__(self, config, profile, plans, origin):
+    def __init__(self, config, profile, plans, origin, *, planner=None):
+        self.planner = planner
         self.cfg = cfg = validate_exploration(config.optimization.exploration)
         self.config = config
         self.width = profile["width_mil"]
@@ -133,6 +140,8 @@ class Explorer:
                            attempted=0, coarse=0, adaptive=0, full=0, failures={},
                            generated_offspring=0, skipped_locked=0, screen_factor=cfg["screen_factor"],
                            promotion_factor=cfg["promotion_factor"])
+        if planner:
+            self.report["agent"] = planner.report
 
     def _features(self, plan):
         return features(*plan, self.width)
@@ -183,6 +192,8 @@ class Explorer:
             # Reserve a place for a less familiar operator after exploitation.
             if len(keys) > amount > 1:
                 keys.insert(amount-1, keys.pop(self.rng.randrange(amount, len(keys))))
+        if self.planner:
+            keys = self.planner.prioritize(keys, options)
         requests = []
         for key in keys[:amount]:
             self.tried.add(key)
@@ -199,7 +210,7 @@ class Explorer:
             coarse = row["coarse"]
             drop = coarse.get("drop_mv")
             loss = (math.log1p(drop/self.spec.max_drop_mv) if drop is not None else self.incumbent + .35)
-            coarse["prior_cost"] = loss + .08*math.log1p(row["edits"]/100)
+            coarse["prior_cost"] = loss + .08*math.log1p(_disturbance(row))
             priors.append(coarse["prior_cost"])
         estimates = posterior(self.known, x, priors, self.incumbent)
         for (row, _), prediction in zip(unique, estimates):
@@ -219,6 +230,9 @@ class Explorer:
                 variety.append(item)
             seen.add(strategy)
         first = min(len(variety), math.ceil(count / 2))
+        if self.planner:
+            variety.sort(key=lambda item: self.planner.priority(item[0]["strategy"]))
+            first = min(len(variety), count)
         preferred = variety[:first]
         ids = {row["id"] for row, _ in preferred}
         return preferred + [item for item in ranked if item[0]["id"] not in ids][:count-first]
@@ -253,6 +267,9 @@ class Explorer:
             elif ranked:
                 winner = min(ranked, key=lambda m: (m["violation"],m["score"]))
                 ranked = [winner] + [m for m in ranked if m is not winner]
+        if self.planner:
+            ranked.sort(key=lambda m: (m["violation"] > 0,
+                                       m["axes"][3] if m["violation"] == 0 else m["violation"]))
         return [by_id[m["id"]] for m in ranked[:quota]]
 
     def run(self, pool, evaluate, adaptive, solve, refinements):
@@ -262,9 +279,11 @@ class Explorer:
         attempts_left = self.cfg["screen_factor"] * remaining
         adaptive_left = self.cfg["promotion_factor"] * remaining
         for generation in range(1, opts.max_rounds+1):
-            if not remaining or not self.seeds or not adaptive_left:
+            if not remaining or not self.seeds or not adaptive_left or not attempts_left:
                 break
             quota = math.ceil(remaining / (opts.max_rounds - generation + 1))
+            if self.planner:
+                plans = self.planner.plan(generation, plans, remaining)
             requests = self._options(plans, min(attempts_left, self.cfg["screen_factor"] * quota))
             if not requests:
                 break
@@ -291,11 +310,24 @@ class Explorer:
                 if _key(clean) in self.priors:
                     row["experience_similarity"] = self.priors[_key(clean)]
                 unique.append((row, board))
+            if self.planner:
+                for row in batch:
+                    self.planner.trial(row)
             estimates = list(pool.map(lambda item: _coarse(item, self.config), unique))
             promoted = self._promote(estimates, min(adaptive_left, self.cfg["promotion_factor"] * quota))
-            assessed = list(pool.map(adaptive, promoted))
+            assessed = []
+            for item in pool.map(adaptive, promoted):
+                assessed.append(item)
+                if self.planner:
+                    self.planner.result(item[2], _failure(item[2]))
             selected = self._select(assessed, quota)
-            solved = list(pool.map(solve, selected))
+            solved = []
+            for row in pool.map(solve, selected):
+                solved.append(row)
+                if self.planner:
+                    self.planner.result(row, _failure(row))
+            if self.planner:
+                self.planner.reflect(batch)
             for row, board, nominal in assessed:
                 self.known.append(self._observe(row if row["fidelity"] == "full" else nominal))
             for row, _ in unique:

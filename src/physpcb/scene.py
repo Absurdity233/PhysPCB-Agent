@@ -119,13 +119,18 @@ def _solve(path, uuid, sha, spec_json):
                 warning="" if ok else state.get("reason", "三维电热未验证"))
 
 
-def board_data(project_path, config, row, name):
+def board_data(project_path, config, row, name, *, preview=False):
     from dataclasses import asdict
     board = parse_epcb2(project_path, pcb_uuid=config.pcb_uuid)
     digest = sha256_file(board.epcb2_path)
     if row.get("sha256") and row["sha256"] != digest:
         raise ValueError("候选工程 SHA-256 与优化记录不一致")
     verify_design(board, row)
+    if preview:
+        # Replaying a trial must not show measurements from a later solve.
+        return dict(**_geometry(board, CopperModel(board)), name=name, sha256=digest,
+                    frames=[], grid=None, flows=[], issues=[], drop_mv=None, rise_c=None, peak_mohm=None,
+                    warning="试修快照 · 仅显示几何，尚未完成全工况验证")
     spec = design_config(config, row).power_spec
     if not spec.thermal_model:
         spec = replace(spec, thermal_model={"ambient_c": 25.0})
@@ -141,11 +146,51 @@ def _select(rows, pareto):
         nom = row["corners"][0]
         items.append(dict(id=row["id"], label=row["id"], drop_mv=nom.get("drop_mv"),
                           rise_c=nom.get("temp_c"), peak_mohm=row.get("objectives", {}).get("pdn_mohm"),
-                          edits=row["edits"], pareto=row["id"] in pareto, ok=row["eligible"]))
+                          edits=row["edits"], pareto=row["id"] in pareto, ok=row["eligible"],
+                          disturbance=row.get("disturbance")))
     return items
 
 
-def viewer_data(root: Path, run="", candidate=""):
+def _changes(before, after, uuid, old_digest, new_digest):
+    from physpcb.agent.disturbance import Reference
+
+    def read(path, digest):
+        project = parse_epcb2(path, pcb_uuid=uuid)
+        if sha256_file(project.epcb2_path) != digest or project.pcb_doc_uuid != uuid:
+            raise ValueError("计算扰动时 PCB 快照不一致")
+        return project
+
+    old, new = read(before, old_digest), read(after, new_digest)
+    reference = Reference(old)
+    model = CopperModel(new)
+    scores = reference.measure(new, model)
+    a, b = reference.coverage, Reference(new, model).coverage
+    patches = []
+    for action, left, right in (("added", b, a), ("removed", a, b)):
+        for key, shape in left.items():
+            diff = shape.difference(right[key]) if key in right else shape
+            for poly in solid_components(diff):
+                if poly.area < 1e-8:
+                    continue
+                net, layer = key
+                center = poly.representative_point()
+                patches.append(dict(layer=layer, net=net, action=action, x=_mm(center.x), y=_mm(center.y),
+                                    area_mm2=poly.area*MIL_TO_MM**2,
+                                    rings=[_ring(r.coords) for r in (poly.exterior, *poly.interiors)]))
+    return dict(metrics=scores, patches=sorted(patches, key=lambda p: -p["area_mm2"]))
+
+
+def _trace(report):
+    agent = (report.get("exploration") or {}).get("agent") or {}
+    if not agent.get("events"):
+        return None
+    return dict(events=agent["events"], decision=report.get("decision"), selected=report["selected"],
+                official=report.get("official_drc"), signed_off=report["delivery"]["signed_off"])
+
+
+def viewer_data(root: Path, run="", candidate="", *, step=""):
+    if step and (not re.fullmatch("[0-9]{1,8}", str(step)) or candidate or not run.startswith("opt_")):
+        raise ValueError("无效的执行记录")
     if not run:
         path = root / "cases/case5_official_4layer_ai_board/project"
         config = load_project_config(path, root / "docs/physpcb.transient.json")
@@ -170,24 +215,67 @@ def viewer_data(root: Path, run="", candidate=""):
         raise ValueError("优化与物理配置的 PCB UUID 不一致")
     rows = report["candidates"]
     options = _select(rows, report["pareto"])
+    choices = {item["id"] for item in options}
+    trace = _trace(report)
     selected = candidate or report["selected"]
-    row = next((r for r in rows if r["id"] == selected and r.get("sha256") and r.get("corners")), None)
-    if not row or selected not in {item["id"] for item in options} or not re.fullmatch(r"[A-Za-z0-9_-]+", selected):
+    event = None
+    if step:
+        event = next((e for e in (trace or {}).get("events", []) if str(e["seq"]) == str(step)), None)
+        if not event:
+            raise ValueError("找不到执行记录")
+        selected = event.get("candidate") or "original"
+        trace["active"] = event["seq"]
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", selected):
+        raise ValueError("无效的候选 ID")
+    row = next((r for r in rows if r["id"] == selected and r.get("sha256")), None)
+    if event and not row:
+        if event.get("sha256"):
+            raise ValueError("执行记录缺少对应文件")
+        # A failed operator may never have changed the original geometry.
+        trace["no_snapshot"] = True
+        trial = next((r for r in rows if r["id"] == selected), {})
+        params = trial.get("parameters", {})
+        track = params.get("target_track_id") or params.get("track_id") or next(iter(params.get("track_ids", [])), None)
+        if track:
+            trace["target_track"] = track
+        trace["failure"] = next(iter(trial.get("reasons", [])), "")
+        selected = "original"
+        row = next((r for r in rows if r["id"] == selected), None)
+    if not row or (not event and selected not in choices):
         raise ValueError("候选没有可复验的工程快照")
     original = board_data(path, config, {"sha256": report["original_sha256"]}, "原板")
-    if selected == report["selected"] and report["delivery"]["signed_off"]:
+    target = path
+    if (selected == report["selected"] and report["delivery"]["signed_off"]
+            and (not event or event["phase"] == "delivery")):
         row = dict(row, sha256=report["best_sha256"])
-        current = board_data(folder / "official_saved", config, row, selected + " · 官方保存")
+        target = folder / "official_saved"
+        current = board_data(target, config, row, selected + " · 官方保存")
     elif selected == "original":
         current = original
     else:
         target = (folder / "candidates" / selected).resolve()
         if not target.is_relative_to(folder):
             raise ValueError("无效的候选快照")
-        current = board_data(target, config, row, selected)
+        preview = bool(event and (selected not in choices or event["phase"] not in ("full","selection","delivery")))
+        current = board_data(target, config, row, selected, preview=preview)
+    if event and event.get("sha256") and event["sha256"] != current["sha256"]:
+        raise ValueError("执行记录 SHA-256 与对应快照不一致")
+    if trace and trace.get("target_track"):
+        item = next((c for c in original["copper"] if c["id"] == trace["target_track"] and c["type"] == "TRACK"), None)
+        if item:
+            ring = item["rings"][0]
+            x, y = (sum((min(axis), max(axis)))/2 for axis in zip(*ring))
+            trace["anchor"] = dict(layer=item["layer"], id=item["id"], net=item["net"], x=x, y=y)
+    if trace and current is not original:
+        trace["changes"] = _changes(path, target, config.pcb_uuid, original["sha256"], current["sha256"])
     if not config.power_spec.thermal_model and not report.get("exploration") and len(original["layers"]) < 4:
         for board in (original, current):
             if not board["warning"]:
                 board["warning"] = "三维采用 25 °C 分层模型复算，散点图沿用原优化的集总模型"
-    return dict(title="多工况优化", net=config.power_spec.net_name, candidate=selected, original=original,
-                board=current, candidates=options, signed_off=report["delivery"]["signed_off"])
+    if trace:
+        feasible = (trace.get("decision") or {}).get("feasible", [])
+        for option in options:
+            option["ok"] = option["id"] in feasible
+    return dict(title="Agent 精修" if trace else "多工况优化", net=config.power_spec.net_name, candidate=selected,
+                original=original, board=current, candidates=options, trace=trace,
+                signed_off=report["delivery"]["signed_off"])

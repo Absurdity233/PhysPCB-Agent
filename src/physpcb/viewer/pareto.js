@@ -1,10 +1,11 @@
 const $ = id => document.getElementById(id);
-const metrics = {drop_mv: '压降 mV', rise_c: '温升 °C', peak_mohm: '阻抗 mΩ', edits: '改动数'};
+const metrics = {drop_mv: '压降 mV', rise_c: '温升 °C', peak_mohm: '阻抗 mΩ', edits: '改动数',
+  cost: '扰动代价', area: '变更铜区 mm²'};
 let active, rows = [], select;
 const colors = ['#86ecd0', '#86b5d0', '#ef9078'];
 
 export function preparePlot(data, switchTo) {
-  rows = data.candidates;
+  rows = data.candidates.map(row => ({...row, cost: row.disturbance?.cost, area: row.disturbance?.changed_copper_mm2}));
   active = data.candidate;
   select = switchTo;
   $('scatter').hidden = rows.length < 2;
@@ -17,7 +18,7 @@ export function preparePlot(data, switchTo) {
     for (const [key, label] of Object.entries(metrics)) {
       if (rows.some(r => Number.isFinite(r[key]))) menu.add(new Option(label, key));
     }
-    menu.value = previous || (axis === 'horizontal' ? 'edits' : 'drop_mv');
+    menu.value = previous || (axis === 'horizontal' ? data.trace ? 'cost' : 'edits' : 'drop_mv');
     if (menu.selectedIndex === -1) menu.selectedIndex = 0;
     menu.onchange = draw;
   }

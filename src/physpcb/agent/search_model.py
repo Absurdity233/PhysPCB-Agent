@@ -11,7 +11,9 @@ from scipy.spatial.distance import cdist
 
 OPERATORS = ("widen_trace_in_corridor", "add_parallel_layer_shunt", "widen_and_shunt",
              "push_shove_corridor", "add_via_array", "bridge_pour_neck",
-             "relocate_decoupling_cap", "decoupling")
+             "relocate_decoupling_cap", "decoupling", "local_astar_reroute",
+             "tune_impedance_width", "reroute_and_tune", "fix_silkscreen_and_dfm",
+             "widen_and_bridge", "widen_reroute_tune")
 WIDTHS = ("target_width_mil", "required_width_mil", "shunt_width_mil", "tie_width_mil")
 
 

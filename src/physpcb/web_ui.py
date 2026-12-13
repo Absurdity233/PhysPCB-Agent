@@ -24,7 +24,7 @@ from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from physpcb import __version__
@@ -90,6 +90,7 @@ def dispatch_api(
     body: Optional[Dict[str, Any]] = None,
     *,
     workspace_root: Optional[Path] = None,
+    on_event: Optional[Callable[[dict], None]] = None,
 ) -> Tuple[int, Dict[str, Any]]:
     """Pure testable JSON API dispatcher for `physpcb ui`."""
     root = (workspace_root or _default_workspace_root()).resolve()
@@ -297,8 +298,25 @@ def dispatch_api(
                 (out_dir / "viewer-config.json").write_bytes(inputs)
                 return HTTPStatus.OK, {"run_id": run_id, "viewer_url": f"/viewer/?run={run_id}"}
             config = config.with_search(payload.get("search"))
+            autonomous = payload.get("autonomous", False)
+            if type(autonomous) is not bool:
+                raise ValueError("autonomous 必须为布尔值")
+            agent_options = {}
+            if autonomous:
+                provider = payload.get("provider")
+                if provider and (not isinstance(provider, str) or
+                                 provider not in {p["provider_key"] for p in list_builtin_providers()
+                                                  if p["configured"]}):
+                    raise ValueError("请选择已配置的模型或使用本地规划")
+                if payload.get("memory_dir") and not isinstance(payload["memory_dir"], str):
+                    raise ValueError("请选择本机经验目录")
+                client = UnifiedLLMClient(provider) if provider else None
+                agent_options = dict(autonomous=True, llm_client=client, on_event=on_event,
+                                     memory_dir=payload.get("memory_dir") or None)
+            elif payload.get("provider") or payload.get("memory_dir"):
+                raise ValueError("使用规划模型或经验库时请启用 Agent 精修")
             result = optimize_project(project, out_dir, config, verify_cli=payload.get("verify_cli", True),
-                                      experience_paths=payload.get("experience_paths", []))
+                                      experience_paths=payload.get("experience_paths", []), **agent_options)
             (out_dir / "viewer-config.json").write_bytes(inputs)
         except FileExistsError:
             return HTTPStatus.CONFLICT, {"error": "输出目录已存在，已保留上次优化结果"}
@@ -451,6 +469,21 @@ WORKBENCH_HTML = """<!DOCTYPE html>
   label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
   input, select { width:100%; background:#020617; color:var(--fg); border:1px solid #334155; border-radius:8px; padding:8px 10px; font-size:13px; }
   .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .card, .row2 > * { min-width:0; overflow-wrap:anywhere; }
+  .agent-row { border-top:1px solid var(--border); margin-top:12px; padding-top:4px; }
+  .agent-row label { color:var(--fg); }
+  .agent-row input[type=checkbox] { width:auto; accent-color:var(--accent); margin:0 6px 0 0; }
+  #agentLive { max-height:200px; overflow:auto; margin-top:10px; padding:0; font-size:12px; }
+  #agentLive li { padding:6px; list-style:none; border-bottom:1px solid var(--border); }
+  #agentLive b { color:var(--ok); margin-right:8px; }
+  #agentLive .failed b { color:var(--warn); }
+  @media(max-width:540px) {
+    body { padding:8px; }
+    .grid,.row2 { grid-template-columns:minmax(0,1fr); }
+    .card { padding:12px; overflow:auto; }
+    .hero { padding:14px; }
+    .hero h1 { font-size:18px; }
+  }
   .btn { background:linear-gradient(135deg,#0284c7,#2563eb); color:#fff; border:none; border-radius:9px; padding:10px 16px; font-size:13px; font-weight:600; cursor:pointer; margin-top:14px; }
   .btn.sec { background:#1e293b; border:1px solid #334155; color:#7dd3fc; }
   .btn:disabled { opacity:.5; cursor:wait; }
@@ -503,6 +536,15 @@ WORKBENCH_HTML = """<!DOCTYPE html>
           <option value="bayesian">受约束贝叶斯</option><option value="nsga2">NSGA-II</option></select></div>
         <div><label for="experiencePath">历史经验文件（可选）</label><input id="experiencePath" placeholder="experience.json" /></div>
       </div>
+      <div class="agent-row">
+        <label><input type="checkbox" id="agentMode" onchange="toggleAgent()" />Agent 精修 · 优先保留原板设计</label>
+        <div class="row2" id="agentSettings" style="display:none">
+          <div><label for="agentProvider">规划来源</label>
+            <select id="agentProvider"><option value="">本地规划</option></select></div>
+          <div><label for="agentMemory">跨工程经验库（可选）</label>
+            <input id="agentMemory" placeholder="本机经验目录" /></div>
+        </div>
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn sec" id="btnViewer" onclick="openViewer()">三维物理工作台</button>
         <a class="btn sec" style="text-decoration:none" href="/viewer/" target="_blank" rel="noopener">四层板瞬态示例</a>
@@ -548,6 +590,10 @@ async function init() {
   const r = await fetch('/api/status');
   const d = await r.json();
   CASES = d.cases || [];
+  for (const provider of d.configured_providers || []) {
+    document.getElementById('agentProvider').add(new Option('LLM · ' + provider, provider));
+  }
+  toggleAgent();
   document.getElementById('envBadges').innerHTML =
     `<span class="badge">v${d.version}</span>` +
     `<span class="badge">${d.cli_available ? '✅ JLCEDA CLI 已就绪' : '⚪ 离线求解模式'}</span>` +
@@ -657,6 +703,44 @@ async function openViewer() {
     button.disabled = false;
   }
 }
+function toggleAgent() {
+  const active = document.getElementById('agentMode').checked;
+  document.getElementById('agentSettings').style.display = active ? 'grid' : 'none';
+  document.getElementById('btnOptimize').textContent = active ? '启动 Agent 精修' : '自主优化';
+}
+async function executeSearch(body, out) {
+  const path = body.autonomous ? '/api/optimize/live' : '/api/optimize';
+  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (!r.ok || !body.autonomous) {
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || '优化请求失败');
+    return d;
+  }
+  const {describeEvent} = await import('/viewer/agent.js');
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  const list = document.createElement('ol');
+  list.id = 'agentLive';
+  out.replaceChildren(list);
+  let buffer = '';
+  for (;;) {
+    const {value, done} = await reader.read();
+    if (done) throw new Error('未收到完整的工程复验结果');
+    const lines = (buffer + value).split('\\n');
+    buffer = lines.pop();
+    for (const line of lines) {
+      const {event, result, error} = JSON.parse(line);
+      if (error) throw new Error(error);
+      if (result) return result;
+      const row = document.createElement('li');
+      const title = document.createElement('b');
+      const summary = describeEvent(event);
+      title.textContent = summary.title;
+      row.className = event.status;
+      row.append(title, summary.detail);
+      list.prepend(row);
+    }
+  }
+}
 async function runOptimize() {
   const out = document.getElementById('healOut');
   const btn = document.getElementById('btnOptimize');
@@ -672,10 +756,14 @@ async function runOptimize() {
       search: document.getElementById('searchMethod').value || undefined,
       experience_paths: [document.getElementById('experiencePath').value.trim()].filter(Boolean),
     };
-    const r = await fetch('/api/optimize', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || '优化请求失败');
-    const label = {IMPROVED:'已改进', UNCHANGED:'保留原板', UNVERIFIED:'未验证'}[d.status];
+    if (document.getElementById('agentMode').checked) {
+      body.autonomous = true;
+      body.provider = document.getElementById('agentProvider').value || undefined;
+      body.memory_dir = document.getElementById('agentMemory').value.trim() || undefined;
+    }
+    const d = await executeSearch(body, out);
+    const label = {REPAIRED:'已精修', REFUSED:'拒绝修改', ALREADY_COMPLIANT:'原板已达标'}[d.decision?.outcome]
+      || {IMPROVED:'已改进', UNCHANGED:'保留原板', UNVERIFIED:'未验证'}[d.status];
     const verified = d.verified_corners.filter(c => c.verified);
     const within = d.verified_corners.filter(c => c.within_limits);
     const worst = key => verified.length === d.verified_corners.length && verified.length
@@ -690,6 +778,7 @@ async function runOptimize() {
         <div class="kpi"><div class="k">官方保存复验</div><div class="v">${({passed:'通过',failed:'失败',unverified:'未验证',not_requested:'未请求'})[d.official_drc]}</div></div>
       </div>
       <div class="sub" id="optSelection"></div>
+      <div class="sub" id="agentDecision"></div>
       <a class="btn sec" style="display:inline-block;text-decoration:none" id="optViewer" target="_blank" rel="noopener">三维对比与 Pareto 前沿</a>
       <a class="btn" style="display:inline-block;text-decoration:none" id="optZip" download>下载优化 ZIP（工程、报告和数据）</a>
       <button class="btn sec" id="copyBest">复制工程路径</button>
@@ -701,6 +790,13 @@ async function runOptimize() {
       (d.delivery.signed_off ? ' · 保存复验通过' : ' · 离线结果，未签核');
     document.getElementById('optZip').href = d.zip_url;
     document.getElementById('optViewer').href = d.viewer_url;
+    if (body.autonomous) {
+      document.getElementById('optViewer').textContent = '三维回放 Agent 精修过程';
+      const e = d.exploration?.agent?.events || [];
+      document.getElementById('agentDecision').textContent = [
+        e.length + ' 条执行记录', d.decision?.reason, ...(d.decision?.advice || [])
+      ].filter(Boolean).join(' · ');
+    }
     document.getElementById('copyBest').onclick = async event => {
       const button = event.currentTarget;
       await navigator.clipboard.writeText(d.best_project);
@@ -820,7 +916,8 @@ def serve_ui(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = 
                 from physpcb.scene import viewer_data
                 query = parse_qs(parsed.query)
                 try:
-                    data = viewer_data(root, query.get("run", [""])[0], query.get("candidate", [""])[0])
+                    data = viewer_data(root, query.get("run", [""])[0], query.get("candidate", [""])[0],
+                                       step=query.get("step", [""])[0])
                     if data["original"] is data["board"]:
                         data["original"] = None
                     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
@@ -899,6 +996,35 @@ def serve_ui(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = 
                 body = json.loads(raw_body.decode("utf-8")) if raw_body.strip() else {}
             except Exception:
                 body = {}
+            if parsed.path == "/api/optimize/live":
+                if not isinstance(body, dict) or body.get("autonomous") is not True:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "请启用 Agent 精修"})
+                    return
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                connected = True
+
+                def send(**record):
+                    nonlocal connected
+                    if connected:
+                        try:
+                            line = json.dumps(record, ensure_ascii=False, allow_nan=False)
+                            self.wfile.write(line.encode("utf-8") + b"\n")
+                            self.wfile.flush()
+                        except OSError:
+                            # Finish the sandbox transaction even if the browser disconnected.
+                            connected = False
+
+                code, data = dispatch_api("POST", "/api/optimize", body, workspace_root=root,
+                                          on_event=lambda event: send(event=event))
+                if code != HTTPStatus.OK:
+                    send(error=data["error"])
+                else:
+                    send(result=data)
+                return
             code, data = dispatch_api("POST", parsed.path, body, workspace_root=root)
             self._send_json(code, data)
 

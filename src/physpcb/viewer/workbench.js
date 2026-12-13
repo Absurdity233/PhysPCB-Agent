@@ -2,6 +2,7 @@ import * as Icons from './vendor.js';
 import { Stage } from './stage.js';
 import { palette, probeTemperature } from './board.js';
 import { preparePlot } from './pareto.js';
+import { replay } from './agent.js';
 
 const $ = id => document.getElementById(id);
 const query = s => document.querySelector(s);
@@ -11,8 +12,8 @@ const fmt = (v, places = 2) => Number.isFinite(v) ? Number(v.toFixed(places)).to
 const unitTime = s => s > 0 && s < .01 ? fmt(s * 1000, 4) + ' ms' : fmt(s, 4) + ' s';
 const pressed = (button, on) => button.setAttribute('aria-pressed', String(on));
 const small = matchMedia('(max-width: 820px)');
-const state = {hidden: new Set(), devices: true, mode: 'pcb', spread: 0, cut: 100, frame: null};
-let stage, data, steps, steady, playing, playback, request;
+const state = {hidden: new Set(), devices: true, mode: 'pcb', spread: 0, cut: 100, frame: null, highlight: true};
+let stage, data, steps, steady, playing, playback, request, agent;
 
 function icon(button, name) {
   let el = document.createElement('i');
@@ -174,7 +175,13 @@ function locate(point) {
   state.hidden.delete(point.layer);
   if (point.target?.ref) state.devices = true;
   state.cut = 100;
-  if (state.frame && state.mode === 'pcb') state.mode = 'heat';
+  if (point.action) {
+    state.mode = 'pcb';
+    state.highlight = true;
+    state.spread = 72;
+    if (stage.current.layers.get(point.layer).dir < 0) stage.orient(false, true);
+    else stage.orient();
+  } else if (state.frame && state.mode === 'pcb') state.mode = 'heat';
   layerList();
   update();
   selectProbe(stage.current, point);
@@ -188,10 +195,12 @@ function showProbe() {
   const {view, layer, target, x, y} = hit;
   const {board, frame} = view;
   const l = view.layers.get(layer);
-  const name = target?.ref ?? target?.id ?? '板面测点';
+  const name = target?.action ? (target.action === 'added' ? '新增铜区' : '移除铜区') :
+    target?.ref ?? target?.id ?? '板面测点';
   text('part', (stage.paired ? board.name + ' · ' : '') + name);
   text('coords', l.name + ' · (' + fmt(x, 3) + ', ' + fmt(y, 3) + ') mm');
   const note = [target?.type, target?.net];
+  if (target?.action) note.push(fmt(target.area_mm2, 4) + ' mm²');
   const hotspot = hit.hotspot ? frame?.hotspot : null;
   const c = hotspot?.c ?? probeTemperature(board, frame, hit);
   if (Number.isFinite(c)) note.push('板面 ' + fmt(c) + ' °C');
@@ -231,6 +240,7 @@ function update() {
   pressed($('separate'), !!state.spread);
   pressed($('slice'), state.cut !== 100);
   pressed($('compare'), stage.paired);
+  pressed($('highlight'), state.mode === 'pcb' && state.highlight);
   $('original').hidden = $('selected').hidden = !stage.paired;
   const warnings = [];
   for (const v of stage.views) {
@@ -274,6 +284,7 @@ function stop() {
 }
 
 function play() {
+  agent.pause();
   if (playing) { stop(); return; }
   if (!steps.length) return;
   playing = true;
@@ -318,9 +329,10 @@ function setup(next) {
       const label = c.id === 'original' ? '原始工程' : c.label + (c.ok ? '' : ' · 未通过');
       menu.add(new Option(label, c.id));
     }
+    if (!candidates.some(c => c.id === candidate)) menu.add(new Option(candidate + ' · 试修', candidate));
     menu.value = candidate;
   } else menu.add(new Option(board.name, candidate));
-  menu.disabled = candidates.length < 2;
+  menu.disabled = menu.options.length < 2;
   $('compare').disabled = candidate === 'original' || next.original === board;
   steps = board.frames.filter(f => f.t != null);
   steady = board.frames.find(f => f.t == null);
@@ -336,6 +348,9 @@ function setup(next) {
   reasonList();
   preparePlot(next, switchTo);
   showFeedback(board.feedback);
+  agent.show(next, state);
+  const anchor = next.trace?.anchor;
+  if (anchor) stage.probe = {...anchor, target: anchor, view:stage.current};
   update();
 }
 
@@ -357,6 +372,7 @@ async function load(url) {
     if (url.href !== location.href) history.replaceState({}, '', url);
   } catch (e) {
     if (job !== request) return;
+    agent.pause();
     if (data) $('candidate').value = data.candidate;
     query('#loading div').hidden = true;
     query('#loading span').textContent = '加载失败 · ' + e.message;
@@ -366,8 +382,10 @@ async function load(url) {
 }
 
 function switchTo(id) {
+  agent.pause();
   closePanel();
   const url = new URL(location.href);
+  url.searchParams.delete('step');
   url.searchParams.set('candidate', id);
   load(url);
 }
@@ -375,6 +393,30 @@ function switchTo(id) {
 function init() {
   icons();
   stage = new Stage(selectProbe);
+  agent = replay({
+    go(seq) {
+      closePanel();
+      const url = new URL(location.href);
+      url.searchParams.delete('candidate');
+      url.searchParams.delete('step');
+      if (seq != null) url.searchParams.set('step', seq);
+      state.mode = 'pcb';
+      state.highlight = true;
+      load(url);
+    },
+    focus: patch => locate({...patch, target: patch}),
+    highlight(value) {
+      state.mode = 'pcb';
+      state.highlight = value;
+      if (stage.probe?.target?.action) stage.probe = null;
+      update();
+    },
+    paintPlay(on) {
+      icon($('play-events'), on ? 'pause' : 'play');
+      $('play-events').setAttribute('aria-label', on ? '暂停回放' : '回放 Agent');
+      icons();
+    },
+  });
   $('candidate').onchange = e => switchTo(e.target.value);
   $('compare').onclick = () => {
     stage.pair(!stage.paired);

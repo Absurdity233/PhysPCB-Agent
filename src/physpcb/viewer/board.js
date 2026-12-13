@@ -136,6 +136,28 @@ function addDevices(layer, devices) {
   }
 }
 
+function addChanges(layer, patches) {
+  for (const [action, color] of [['added', '#5ef6e2'], ['removed', '#ff8399']]) {
+    const geometries = [], ranges = [];
+    let end = 0;
+    for (const patch of patches) {
+      if (patch.layer !== layer.id || patch.action !== action) continue;
+      const g = new T.ShapeGeometry(polygon(patch.rings));
+      if (!g.index.count) continue;
+      geometries.push(g);
+      end += g.index.count / 3;
+      ranges.push({end, item: patch});
+    }
+    if (!geometries.length) continue;
+    const mesh = new T.Mesh(T.mergeGeometries(geometries),
+      new T.MeshBasicMaterial({color, side: T.DoubleSide}));
+    mesh.position.z = layer.dir * .027;
+    mesh.userData = {layer: layer.id, ranges};
+    layer.changes.add(mesh);
+  }
+  layer.group.add(layer.changes);
+}
+
 function makeLayer(board, source, i, net) {
   const layers = board.layers;
   const dir = i === layers.length - 1 && i ? -1 : 1;
@@ -262,7 +284,7 @@ export function bounds(boards) {
 }
 
 export class BoardView {
-  constructor(board, net, size) {
+  constructor(board, net, size, patches = []) {
     this.board = board;
     this.size = size;
     this.scene = new T.Scene();
@@ -274,6 +296,8 @@ export class BoardView {
     this.layers = new Map();
     board.layers.forEach((source, i) => {
       const layer = makeLayer(board, source, i, net);
+      layer.changes = new T.Group();
+      addChanges(layer, patches);
       this.layers.set(layer.id, layer);
       this.scene.add(layer.group);
     });
@@ -287,12 +311,13 @@ export class BoardView {
     this.dimMat = material('#16373c');
   }
 
-  update({frame, mode, ranges, hidden, spread, devices}) {
+  update({frame, mode, ranges, hidden, spread, devices, highlight}) {
     this.frame = frame;
     const gap = this.size * spread / 100 * .16;
     for (const l of this.layers.values()) {
       l.group.visible = !hidden.has(l.id);
       l.parts.visible = devices;
+      l.changes.visible = highlight && mode === 'pcb';
       l.viewZ = l.z + ((this.layers.size - 1) / 2 - l.index) * gap;
       l.group.position.z = l.viewZ;
       const temps = frame?.temps[l.id], heat = mode === 'heat' && temps && l.tex;

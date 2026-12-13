@@ -58,6 +58,16 @@
       <div id="loading" role="status"><div></div><span>正在读取工程与物理场…</span><button id="retry" hidden>重试</button></div>
     </div>
     <div id="notice" role="status" hidden></div>
+    <section id="execution" aria-label="Agent 执行回放" hidden>
+      <div id="transport">
+        <button id="previous-event" title="上一步" aria-label="上一步"><i data-lucide="arrow-left"></i></button>
+        <button id="play-events" title="回放或暂停 Agent 执行记录" aria-label="回放 Agent"><i data-lucide="play"></i></button>
+        <button id="next-event" title="下一步" aria-label="下一步"><i data-lucide="arrow-left"></i></button>
+        <select id="event-list" aria-label="Agent 执行步骤"></select>
+        <button id="event-result" title="返回最终决策"><i data-lucide="check"></i>结果</button>
+      </div>
+      <div id="event-summary" role="status"></div>
+    </section>
     <footer>
       <button id="play" aria-label="播放瞬态" title="播放或暂停瞬态" disabled><i data-lucide="play"></i></button>
       <div id="time"><b id="instant">稳态</b><span id="phase"></span></div>
@@ -70,6 +80,15 @@
     </footer>
   </section>
   <aside id="sidebar" aria-label="物理参数">
+    <section id="impact" hidden>
+      <h2><i data-lucide="circuit-board"></i>Agent 精修<span id="decision"></span></h2>
+      <div id="decision-reason"></div>
+      <div id="impact-info"></div>
+      <div id="impact-tools" hidden>
+        <button id="highlight" title="在实体视图中显示铜区改动" aria-pressed="true"><i data-lucide="eye"></i>显示改动</button>
+        <button id="focus-edit" title="定位下一处铜区改动"><i data-lucide="locate-fixed"></i><span></span></button>
+      </div>
+    </section>
     <section>
       <h2><i data-lucide="activity"></i>物理指标<span id="net"></span></h2>
       <dl id="metrics"></dl>

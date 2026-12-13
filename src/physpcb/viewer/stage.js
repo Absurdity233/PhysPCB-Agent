@@ -40,7 +40,7 @@ export class Stage {
     this.data = data;
     this.box = bounds([data.original, data.board]);
     this.camera.far = this.box.size * 12;
-    this.current = new BoardView(data.board, data.net, this.box.size);
+    this.current = new BoardView(data.board, data.net, this.box.size, data.trace?.changes?.patches);
     this.original = null;
     this.pair(paired);
     if (first) this.orient();
@@ -65,10 +65,10 @@ export class Stage {
     this.fit(false);
   }
 
-  orient(top = false) {
+  orient(top = false, bottom = false) {
     if (!this.box) return;
     const {camera, controls, box} = this;
-    const direction = top ? vec(0, -.00001, 1) : vec(.47, -1, 1.23);
+    const direction = top ? vec(0, -.00001, 1) : vec(.47, -1, bottom ? -1.23 : 1.23);
     camera.position.copy(box.center).addScaledVector(direction.normalize(), box.size * 3);
     controls.target.copy(box.center);
     controls.update();

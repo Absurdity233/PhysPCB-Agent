@@ -32,6 +32,7 @@ Use a fresh output directory outside the input project. Run `physpcb doctor` to 
 |---|---|---|
 | Apply transactional repairs | `physpcb heal <project_dir> --config <file> --out <dir> --verify-cli` | Inspect `status`, `cli_verification`, `phys-report.html` and `signoff-certificate.json`. Omitting `--verify-cli` skips official DRC. |
 | Rank candidates offline | `physpcb optimize <project_dir> --config <file> --search hybrid --out <dir> --no-verify-cli --strict` | Inspect `optimization.json` and `optimization.html`. Only fully evaluated variants enter the Pareto front. Check `delivery.offline_passed`. |
+| Minimize physical changes | `physpcb optimize <project_dir> --config <file> --autonomous --out <dir> --strict` | Check `decision.outcome` and `delivery.signed_off` separately. On refusal retain the original and relay `decision.advice`. Model participation is recorded in `exploration.agent`. |
 | Verify the selected design | `physpcb optimize <project_dir> --config <file> --search hybrid --out <dir> --strict` | Official repour, save and verification run by default. Only report a signed-off design when `delivery.signed_off` is true. Read `best_project` and `best_sha256` from this run. |
 | Check a healing certificate | `physpcb verify-cert <certificate> --epcb2 <output_board>` | Verify the certificate and board fingerprint. Check the recorded engineering and DRC outcomes separately. |
 
@@ -41,6 +42,7 @@ Search modes include `hybrid`, `bayesian` and `nsga2`. Use repeatable `--experie
 
 - `physpcb ui` opens the local workbench for WebGL 2 layered views, thermal playback and synchronized candidate comparison.
 - `physpcb mcp` serves 13 JSON-RPC tools over stdio. See `AGENTS.md` for the full list. For optimization, call `heal_pcb` with `project_path`, `output_dir`, `config_path`, `optimize=true` and `search="hybrid"`. Omit `profile`. Set `verify_cli=false` for offline runs.
+- For a bound handoff, pass the UUID and digest from `inspect_project` as `expected_pcb_uuid` and `expected_sha256` to `heal_pcb` with `autonomous=true` and `handoff=true`. Release only when `can_release` is true.
 - From the repository root, run `physpcb selftest` and `physpcb eval --cases cases --baseline-only --strict --runs tmp_out/bench --matrix-out tmp_out/matrix.md` for deterministic checks. Use `--providers <vendor1,vendor2>` in place of `--baseline-only` for an authorized provider evaluation.
 
 ## Safety & Verification Rules

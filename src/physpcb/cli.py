@@ -87,6 +87,8 @@ def _read_project_config(parser: argparse.ArgumentParser, args: argparse.Namespa
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="physpcb", description="PhysPCB-Agent (铜场智修) CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    from physpcb.agent import ablation
+    ablation.register(sub)
 
     sub.add_parser("doctor", help="Check local JLCEDA Pro CLI bridge and 14 built-in LLM providers")
 
@@ -109,6 +111,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     search.add_argument("path")
     search.add_argument("--config", help="Shared project configuration with explicit power terminals")
     search.add_argument("--search", choices=("hybrid", "bayesian", "nsga2"), help="Multi-fidelity search strategy")
+    search.add_argument("--autonomous", action="store_true", help="Require compliant minimum-disturbance refinement")
+    search.add_argument("--provider", help="Enable autonomous planning with this LLM provider")
+    search.add_argument("--model", help="Override the provider model")
+    search.add_argument("--memory-dir", help="Read and store verified transferable repair strategies")
     search.add_argument("--experience", action="append", default=[], metavar="FILE",
                         help="Retrieve repair strategies from a prior experience.json (repeatable)")
     search.add_argument("--out", required=True, help="New directory for candidates, protected snapshots and reports")
@@ -240,11 +246,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         return 0
 
+    if args.cmd == "ablate":
+        return ablation.run(args)
+
     if args.cmd == "optimize":
         from physpcb.agent.optimizer import optimize_project
         config = _read_project_config(parser, args)
+        if not config:
+            parser.error("Optimization requires a project configuration")
+        if args.model and not args.provider:
+            parser.error("--model requires --provider")
         try:
             result = optimize_project(args.path, args.out, config.with_search(args.search), verify_cli=args.verify_cli,
+                                      autonomous=args.autonomous, memory_dir=args.memory_dir,
+                                      llm_client=UnifiedLLMClient(args.provider, model=args.model) if args.provider else None,
                                       experience_paths=args.experience)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))

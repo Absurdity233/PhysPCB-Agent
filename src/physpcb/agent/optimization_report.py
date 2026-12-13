@@ -305,6 +305,37 @@ def _sensitivity(adjoint) -> str:
     )
 
 
+def _autonomous(data):
+    decision = data.get("decision")
+    if not decision:
+        return ""
+    agent = data.get("exploration", {}).get("agent", {})
+    rows = []
+    for row in data["candidates"]:
+        if not row.get("disturbance") or row.get("fidelity") != "full":
+            continue
+        d = row["disturbance"]
+        rows.append(f'<tr><th>{_text(row["id"])}</th><td>{"通过" if row["id"] in decision["feasible"] else "未通过"}</td>'
+                    + "".join(f"<td>{_number(d[k])}</td>" for k in ("retained_pct", "added_copper_mm2",
+                       "removed_copper_mm2","via_changes","moved_components","displacement_mm","assembly_changes","cost"))
+                    + "</tr>")
+    final = decision["delivered_disturbance"]
+    events = ["<tr>" + "".join(f"<td>{_text(event.get(k))}</td>" for k in
+              ("phase","candidate","status","reason")) + "</tr>" for event in agent.get("events", [])]
+    return (
+        f'<h2>最小扰动精修 · {_text(decision["outcome"])}</h2><p>{_text(decision["reason"])}</p>'
+        + "".join(f"<p>{_text(item)}</p>" for item in decision["advice"])
+        + f'<p>最终文件保留原铜 {_number(final["retained_pct"], ".6f")}% ，'
+          f'新增 {_number(final["added_copper_mm2"])} mm²，移除 {_number(final["removed_copper_mm2"])} mm²。</p>'
+        + _table(["搜索方案","离线必检","原铜保留 %","增铜 mm²","移铜 mm²","孔变动","移动器件",
+                  "位移 mm","装配变化","代价"], rows)
+        + "<p>铜按层和网络求并集。工程偏好代价 = 新增面积 + 2 × 移除面积 + 过孔变动数 + "
+          "5 × 移动器件数 + 位移 + 2 × 装配变化数 + 0.1 × 丝印变化数。只比较已验证方案。</p>"
+        + f'<details><summary>执行记录 · {_text(agent.get("mode"))}</summary>'
+        + _table(["阶段","候选","状态","依据"],events) + "</details>"
+    )
+
+
 def render_optimization(data: dict) -> str:
     """Render a complete HTML file without scripts or external dependencies."""
     status = data.get("status")
@@ -318,7 +349,7 @@ def render_optimization(data: dict) -> str:
 <body><header><h1>铜场智修 · 自主物理优化报告</h1>
 <p class="result {tone}">{label} · {selected}</p>
 {_signoff(data)}</header>
-<main>{_delivery_section(data)}{_exploration(data)}{_sampling(data)}{_comparison(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
+<main>{_delivery_section(data)}{_autonomous(data)}{_exploration(data)}{_sampling(data)}{_comparison(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
 <h2>工程快照</h2><dl><dt>PCB UUID</dt><dd>{_text(data.get("pcb_uuid"))}</dd>
 <dt>原板 .epcb2 SHA-256</dt><dd>{_text(data.get("original_sha256"))}</dd>
 <dt>选中方案 .epcb2 SHA-256</dt><dd>{_text(data.get("best_sha256"))}</dd></dl></main></body></html>"""

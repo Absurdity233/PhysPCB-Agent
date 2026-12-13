@@ -139,6 +139,26 @@ output { width: 34px; text-align: right; font: 12px var(--mono); color: var(--mu
 #losses :is(th, td):first-child { text-align: left }
 #losses tr:last-child td { border: 0 }
 #convergence { color: var(--ink); font-size: 11px }
+#execution { border-top:1px solid var(--line); padding:8px 18px; background:var(--surface); font-size:12px }
+#transport, #impact-tools { display:flex; align-items:center; gap:4px }
+#transport button, #impact-tools button { background:var(--tool); padding:0 8px }
+#play-events, #event-result, #decision { color:var(--active) }
+#next-event svg { transform:rotate(180deg) }
+#event-list { flex:1 }
+#event-summary { margin-top:6px; overflow:auto; max-height:3em; color:var(--muted); overflow-wrap:anywhere }
+#event-summary.failed, #decision.warn { color:#ffbc80 }
+#impact { font-size:12px; overflow-wrap:anywhere }
+#impact h2 { margin-bottom:8px }
+#decision-reason { color:var(--muted) }
+#impact-info { margin-top:8px; line-height:1.8 }
+#impact-info span { white-space:nowrap; display:inline-block; margin-right:8px }
+#impact-info .added { color:#5ef6e2 }
+#impact-info .removed { color:#ff8399 }
+#impact-tools { gap:8px; margin-top:10px }
+#impact-tools button { flex:auto }
+#highlight[aria-pressed=true] { background:#304641 }
+#impact-tools button:hover, #transport button:hover { background:#333c40 }
+#execution:not([hidden]) + footer:has(#play:disabled) { display:none }
 @media(max-width: 960px) {
   aside { width: 278px }
   .bar, footer { padding-left: 10px; padding-right: 10px }
@@ -155,6 +175,10 @@ output { width: 34px; text-align: right; font: 12px var(--mono); color: var(--mu
   footer { gap: 8px; min-height: 57px }
 }
 @media(max-width: 540px) {
+  #execution { padding:8px }
+  #transport { gap:2px }
+  #transport button { padding:0 6px; gap:4px }
+  #event-list { padding:0 4px }
   #compare span, .quick span, #legend-title { display: none }
   .home { font-size: 15px; gap: 3px; padding: 0 }
   .home { flex: none }

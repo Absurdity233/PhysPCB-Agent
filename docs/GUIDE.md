@@ -89,6 +89,36 @@ physpcb analyze cases/case5_official_4layer_ai_board/project --config docs/physp
 - 每条走线和各段孔壁独立检查稳态温升及 IPC 载流风险。可在 `power_spec.element_limits` 下按 `TRACK`、`VIA` 或 ID 指定上限，例如 `{"VIA":{"max_current_a":1.2,"max_current_density_a_mm2":80},"TRACK":{"max_temp_rise_c":25}}`。这些示例值需要按实际制造条件选择。同名上限按具体 ID 优先，工程温升总限值始终生效。
 - `power_spec.source_return` 和 `loads[].return_pad` 明确回流焊盘。缺省只接受可唯一确定且连通的同器件回流，地脚断开时拒绝替代。自适应扫频同时检查峰值、峰频、峰值附近网格间距（均为相对变化或间距 ≤ 0.01%）、全带最大相对间距（≤ 0.6%）和中点误差（≤ 0.1%）。
 
+## 自主精修
+
+使用 `optimize --autonomous` 启用多轮精修。默认本地规则规划，指定 `--provider` 后允许模型选择诊断工具、调整算子顺序。每一轮只提供可用选项和上轮反馈。模型不可用、超时或回复不符合格式时回到本地规划，实际参与次数见 `exploration.agent.llm_decisions` 和 `fallback_count`。
+
+```bash
+physpcb optimize cases/case3_narrow_corridor_rollback/project --config docs/physpcb.case3.json --autonomous --memory-dir tmp_out/memory --no-verify-cli --strict --out tmp_out/auto-case3
+physpcb ablate cases/case3_narrow_corridor_rollback/project --config docs/physpcb.case3.json --out tmp_out/compare-case3
+```
+
+在工作台勾选「Agent 精修」可查看运行进度。结果页的「三维回放 Agent 精修过程」显示试修、失败回滚和最终复验。没有有效物理场的中间步骤仅显示几何，回滚后不保留失败改版的模拟数值。
+
+| `decision.outcome` | 处理 |
+| --- | --- |
+| `ALREADY_COMPLIANT` | 原板满足全部必检项，保留原设计 |
+| `REPAIRED` | 在本轮预算内通过全工况验证的方案中选最低代价，再核对独立复算结果 |
+| `REFUSED` | 没有合格候选，保留原板并返回 `decision.advice`，不声称物理上绝对无解 |
+
+按网络和层分别合并已解析铜几何。保留率为原有铜面积扣除移除面积后占原面积的比例。保留 100% 仍可新增铜和过孔。排序采用以下固定工程偏好，面积以 mm² 计，位移以 mm 计。
+
+```text
+代价 = 新增面积 + 2 × 移除面积 + 过孔变动数 + 5 × 移动器件数
+     + 元件总位移 + 2 × 装配变化数 + 0.1 × 丝印变化数
+```
+
+同代价时优先选最差指标相对限值更低的方案。权重用于排序，不代表价格或全局最优。查看 `decision.disturbance` 和 `decision.delivered_disturbance` 区分搜索候选与最终交付文件。任何结果都要另看 `delivery.signed_off`。
+
+可选的 `--memory-dir` 指向工程与运行目录以外的本地目录。仅存储符合交付条件的成功策略、相对线宽与数量等参数。检索最多读取 32 条记录，在当前项目的合法算子上重建候选。检查 `exploration.retrieved` 确认实际匹配。详见[陌生开源板对照](ABLATION.md)。
+
+MCP 上游先用 `inspect_project` 取得 `pcb_uuid` 和 `sha256`，再向 `heal_pcb` 传入 `project_path`、`config_path`、全新 `output_dir`、`autonomous=true`、`handoff=true`，并用 `expected_pcb_uuid`、`expected_sha256` 绑定输入版本。只在 `can_release=true` 时交付 `best_project`，核对 `best_sha256`。使用 `verify_cli=false` 仅做离线检查。
+
 ## 自主物理优化
 
 直接查看[窄走廊候选对比](optimization-case3.html)和[真实四层板复验报告](optimization-case5.html)。在已安装本项目的环境内运行以下命令，每次使用新的输出目录。
