@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.5.0",
   "pcb_uuid": "31fcc6617aca97ff",
   "status": "IMPROVED",
   "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
@@ -37,31 +37,40 @@
     "max_candidates": 8,
     "max_rounds": 3,
     "require_pdn": false,
+    "sampling": {},
+    "decoupling": {},
+    "near_limit_fraction": 0.05,
     "corners": [
       {
         "name": "nominal",
         "current_scale": 1.0,
         "heat_scale": 1.0,
         "copper_scale": 1.0,
-        "width_delta_mil": 0.0
+        "width_delta_mil": 0.0,
+        "ambient_delta_c": 0.0
       },
       {
         "name": "peak_thin",
         "current_scale": 1.1,
         "heat_scale": 1.1,
         "copper_scale": 0.9,
-        "width_delta_mil": -0.5
+        "width_delta_mil": -0.5,
+        "ambient_delta_c": 0.0
       },
       {
         "name": "wide",
         "current_scale": 1.0,
         "heat_scale": 1.0,
         "copper_scale": 1.0,
-        "width_delta_mil": 0.5
+        "width_delta_mil": 0.5,
+        "ambient_delta_c": 0.0
       }
-    ]
+    ],
+    "exploration": {
+      "method": "hybrid"
+    }
   },
-  "selected": "c05",
+  "selected": "c04",
   "candidates": [
     {
       "id": "original",
@@ -76,15 +85,52 @@
           "verified": true,
           "within_limits": false,
           "dfm": 10,
-          "drop_mv": 261.2199631549075,
-          "temp_c": 169.0019495446315,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 213.1056193060088,
+                  "layer_2": 184.03700361369445
+                },
+                "drop_mv": 282.0207100433352
+              },
+              {
+                "cells_per_layer": 678,
+                "min_pitch_mm": 0.5684761904761911,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 212.37817845417536,
+                  "layer_2": 183.63549368942608
+                },
+                "drop_mv": 281.7777889246195,
+                "max_delta_c": 0.7274408518334496,
+                "drop_relative": 0.0008621017278999508
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 281.7777889246198,
+          "temp_c": 212.37817845417536,
           "element_violations": [
             {
               "element_id": "c301000000000001",
               "kind": "TRACK",
               "layer_id": 1,
               "field": "temp_rise_c",
-              "value": 169.0019495446315,
+              "value": 188.77664254828255,
               "limit": 30.0
             },
             {
@@ -98,6 +144,37 @@
           ],
           "ipc_peak_c": 227.27478099730942,
           "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.0938095238095238,
+              "peak_rise_c": 212.37817845417536,
+              "hotspot_mil": [
+                518.5546875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 40.74653563263009
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.0013244047619047617,
+              "peak_rise_c": 183.63549368942608,
+              "hotspot_mil": [
+                564.6484375,
+                884.047619047619
+              ],
+              "mean_rise_c": 38.00507748422105
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         },
@@ -106,15 +183,52 @@
           "verified": true,
           "within_limits": false,
           "dfm": 10,
-          "drop_mv": 471.1378099219363,
-          "temp_c": 341.16847000016185,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 459.32685468497755,
+                  "layer_2": 395.8663613785093
+                },
+                "drop_mv": 544.3146907153985
+              },
+              {
+                "cells_per_layer": 678,
+                "min_pitch_mm": 0.5684761904761911,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 456.7918422879426,
+                  "layer_2": 394.3927391761628
+                },
+                "drop_mv": 543.2324136551628,
+                "max_delta_c": 2.5350123970349614,
+                "drop_relative": 0.001992291021357781
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 543.2324136551632,
+          "temp_c": 456.7918422879426,
           "element_violations": [
             {
               "element_id": "c301000000000001",
               "kind": "TRACK",
               "layer_id": 1,
               "field": "temp_rise_c",
-              "value": 341.16847000016185,
+              "value": 396.6555127238484,
               "limit": 30.0
             },
             {
@@ -128,6 +242,37 @@
           ],
           "ipc_peak_c": 350.0,
           "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.0913690476190476,
+              "peak_rise_c": 456.7918422879426,
+              "hotspot_mil": [
+                518.5546875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 86.40960468115834
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.0013244047619047617,
+              "peak_rise_c": 394.3927391761628,
+              "hotspot_mil": [
+                564.6484375,
+                884.047619047619
+              ],
+              "mean_rise_c": 80.59600615697596
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         },
@@ -136,15 +281,52 @@
           "verified": true,
           "within_limits": false,
           "dfm": 10,
-          "drop_mv": 238.90012358213752,
-          "temp_c": 152.00347934737414,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 195.28732443017222,
+                  "layer_2": 168.666972503936
+                },
+                "drop_mv": 258.7073245930478
+              },
+              {
+                "cells_per_layer": 678,
+                "min_pitch_mm": 0.5684761904761911,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 194.60312376785504,
+                  "layer_2": 168.30676540409476
+                },
+                "drop_mv": 258.5029965729967,
+                "max_delta_c": 0.6842006623171812,
+                "drop_relative": 0.0007904280521305092
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 258.5029965729966,
+          "temp_c": 194.60312376785504,
           "element_violations": [
             {
               "element_id": "c301000000000001",
               "kind": "TRACK",
               "layer_id": 1,
               "field": "temp_rise_c",
-              "value": 152.00347934737414,
+              "value": 172.56296817148743,
               "limit": 30.0
             },
             {
@@ -158,6 +340,37 @@
           ],
           "ipc_peak_c": 209.71865413840518,
           "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.09400297619047616,
+              "peak_rise_c": 194.60312376785504,
+              "hotspot_mil": [
+                518.5546875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 37.380875470905856
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.0013244047619047617,
+              "peak_rise_c": 168.30676540409476,
+              "hotspot_mil": [
+                564.6484375,
+                884.047619047619
+              ],
+              "mean_rise_c": 34.86586921878748
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         }
@@ -188,14 +401,16 @@
         "misses": 3
       },
       "objectives": {
-        "drop_mv": 471.1378099219363,
-        "temp_c": 341.16847000016185,
+        "drop_mv": 543.2324136551632,
+        "temp_c": 456.7918422879426,
         "dfm": 10,
         "edits": 0,
         "overloads": 2
       },
+      "uncertainty": {},
       "pdn_verified": false,
-      "geometry_sha256": "4c37abc70bdc0e279357567c260af05ed6430d7fbbca397402773c40fc6372d4"
+      "geometry_sha256": "4c37abc70bdc0e279357567c260af05ed6430d7fbbca397402773c40fc6372d4",
+      "fidelity": "full"
     },
     {
       "id": "c01",
@@ -206,135 +421,155 @@
         ],
         "target_width_mil": 46.0
       },
-      "reasons": [],
-      "eligible": true,
+      "reasons": [
+        "Not promoted from adaptive fidelity"
+      ],
+      "eligible": false,
       "sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
       "edits": 11,
       "lock_displacement_mm": 0,
       "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
       "round": 1,
-      "corners": [
-        {
-          "name": "nominal",
-          "verified": true,
-          "within_limits": false,
-          "dfm": 0,
-          "drop_mv": 115.11778894515778,
-          "temp_c": 61.580669327063745,
-          "element_violations": [
-            {
-              "element_id": "c301000000000001",
-              "kind": "TRACK",
-              "layer_id": 1,
-              "field": "temp_rise_c",
-              "value": 61.580669327063745,
-              "limit": 30.0
-            },
-            {
-              "element_id": "c301000000000001",
-              "kind": "TRACK",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 94.80566202224908,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 94.80566202224908,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "peak_thin",
-          "verified": true,
-          "within_limits": false,
-          "dfm": 0,
-          "drop_mv": 160.23017822807972,
-          "temp_c": 95.34485891836462,
-          "element_violations": [
-            {
-              "element_id": "c301000000000001",
-              "kind": "TRACK",
-              "layer_id": 1,
-              "field": "temp_rise_c",
-              "value": 95.34485891836462,
-              "limit": 30.0
-            },
-            {
-              "element_id": "c301000000000001",
-              "kind": "TRACK",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 147.11846037309434,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 147.11846037309434,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "wide",
-          "verified": true,
-          "within_limits": false,
-          "dfm": 0,
-          "drop_mv": 110.80515192267626,
-          "temp_c": 58.63025036381241,
-          "element_violations": [
-            {
-              "element_id": "c301000000000001",
-              "kind": "TRACK",
-              "layer_id": 1,
-              "field": "temp_rise_c",
-              "value": 58.63025036381241,
-              "limit": 30.0
-            },
-            {
-              "element_id": "c301000000000001",
-              "kind": "TRACK",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 90.38384795547533,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 90.38384795547533,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        }
-      ],
-      "geometry_cache": [
-        {
-          "items_reused": 30,
-          "items_rebuilt": 1,
-          "contacts_reused": 4,
-          "layers_reused": 1
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 1,
-          "contacts_reused": 4,
-          "layers_reused": 1
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 1,
-          "contacts_reused": 4,
-          "layers_reused": 1
-        }
-      ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 93.06405529411776,
+        "joule_w": 0.3257241935294118,
+        "prior_cost": 0.9448607348348271
       },
-      "objectives": {
-        "drop_mv": 160.23017822807972,
-        "temp_c": 95.34485891836462,
-        "dfm": 0,
-        "edits": 11,
-        "overloads": 2
+      "surrogate": {
+        "predicted_cost": 0.9448607348348271,
+        "expected_improvement": 1.8417784910856532,
+        "sigma": 0.35,
+        "failure_probability": 0.5142566310903041,
+        "failure_risks": {
+          "locked": 0.028513262180607905
+        },
+        "constrained_ei": 0.8946316890453616,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 0.8946316890453616
+      },
+      "adaptive": {
+        "eligible": true,
+        "failure": "overload",
+        "reasons": [],
+        "objectives": {
+          "drop_mv": 125.31389179905794,
+          "temp_c": 93.49034265684188,
+          "dfm": 0,
+          "edits": 11,
+          "overloads": 2
+        },
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": false,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 93.71393358235137,
+                    "layer_2": 81.00317164733292
+                  },
+                  "drop_mv": 125.36029759663192
+                },
+                {
+                  "cells_per_layer": 678,
+                  "min_pitch_mm": 0.5684761904761911,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 93.49034265684188,
+                    "layer_2": 80.89793438130378
+                  },
+                  "drop_mv": 125.31389179905733,
+                  "max_delta_c": 0.2235909255094981,
+                  "drop_relative": 0.0003703164661824201
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 125.31389179905794,
+            "temp_c": 93.49034265684188,
+            "element_violations": [
+              {
+                "element_id": "c301000000000001",
+                "kind": "TRACK",
+                "layer_id": 1,
+                "field": "temp_rise_c",
+                "value": 85.69351913210731,
+                "limit": 30.0
+              },
+              {
+                "element_id": "c301000000000001",
+                "kind": "TRACK",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 94.80566202224902,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 94.80566202224902,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09974702380952377,
+                "peak_rise_c": 93.49034265684188,
+                "hotspot_mil": [
+                  518.5546875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 18.121034350225454
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.0013244047619047617,
+                "peak_rise_c": 80.89793438130378,
+                "hotspot_mil": [
+                  564.6484375,
+                  884.047619047619
+                ],
+                "mean_rise_c": 16.90185074937462
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ],
+        "rank": 2,
+        "crowding": 0.0
       }
     },
     {
@@ -348,12 +583,7 @@
         "vias_per_end": 2
       },
       "reasons": [
-        "nominal: overload 89d1adcdfd01d15d L1 ipc_temp_rise_c",
-        "nominal: overload 957a2230d7eafbb2 L1 ipc_temp_rise_c",
-        "peak_thin: overload 89d1adcdfd01d15d L1 ipc_temp_rise_c",
-        "peak_thin: overload 957a2230d7eafbb2 L1 ipc_temp_rise_c",
-        "wide: overload 89d1adcdfd01d15d L1 ipc_temp_rise_c",
-        "wide: overload 957a2230d7eafbb2 L1 ipc_temp_rise_c"
+        "Not promoted from coarse fidelity"
       ],
       "eligible": false,
       "sha256": "8d863e96b582b9864caf519bcfbb402d23a408726d25ecdbd8c335dd7f4cc4b4",
@@ -361,121 +591,32 @@
       "lock_displacement_mm": 0,
       "geometry_sha256": "8aad73f04e780bdd9cecfe5ad3d047c45ff5f271e6cecc7c4586d488a453ee09",
       "round": 1,
-      "corners": [
-        {
-          "name": "nominal",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 34.54931155873808,
-          "temp_c": 9.020248262444948,
-          "element_violations": [
-            {
-              "element_id": "89d1adcdfd01d15d",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 98.52442508897647,
-              "limit": 30.0
-            },
-            {
-              "element_id": "957a2230d7eafbb2",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 85.85764549247291,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 98.52442508897647,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 33.41152870689612,
+        "joule_w": 0.11694035047413516,
+        "prior_cost": 0.4565864736579378
+      },
+      "surrogate": {
+        "predicted_cost": 0.4565864736579378,
+        "expected_improvement": 2.330052747822719,
+        "sigma": 0.35,
+        "failure_probability": 0.5114810487866179,
+        "failure_risks": {
+          "locked": 0.02296209757323583
         },
-        {
-          "name": "peak_thin",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 42.99409284819511,
-          "temp_c": 12.44866124486519,
-          "element_violations": [
-            {
-              "element_id": "89d1adcdfd01d15d",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 132.09027342220242,
-              "limit": 30.0
-            },
-            {
-              "element_id": "957a2230d7eafbb2",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 115.43518391952868,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 132.09027342220242,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "wide",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 33.889977241408076,
-          "temp_c": 8.800764299631409,
-          "element_violations": [
-            {
-              "element_id": "89d1adcdfd01d15d",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 95.40177375803783,
-              "limit": 30.0
-            },
-            {
-              "element_id": "957a2230d7eafbb2",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 82.92382751198241,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 95.40177375803783,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        }
-      ],
-      "geometry_cache": [
-        {
-          "items_reused": 31,
-          "items_rebuilt": 13,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 31,
-          "items_rebuilt": 13,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 31,
-          "items_rebuilt": 13,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        }
-      ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
+        "constrained_ei": 1.1382749246382138,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 1.1382749246382138
       }
     },
     {
@@ -490,180 +631,45 @@
         "vias_per_end": 4,
         "tie_width_mil": 24
       },
-      "reasons": [],
-      "eligible": true,
+      "reasons": [
+        "Not promoted from coarse fidelity"
+      ],
+      "eligible": false,
       "sha256": "747531fe0131e705b6f95f740edd3af298a3660bdc86b9398b02f13e73fef563",
       "edits": 44,
       "lock_displacement_mm": 0,
       "geometry_sha256": "5e4b0a34ce9c58b9c1497309bf8319c28274baec204171793a8d8f154a1ea179",
       "round": 1,
-      "corners": [
-        {
-          "name": "nominal",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 28.58059760940712,
-          "temp_c": 6.41718826808448,
-          "element_violations": [],
-          "ipc_peak_c": 15.541902792873314,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "peak_thin",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 35.64823523872818,
-          "temp_c": 8.858074406928164,
-          "element_violations": [],
-          "ipc_peak_c": 21.169631301865273,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "wide",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 28.109178153862047,
-          "temp_c": 6.289636143432345,
-          "element_violations": [],
-          "ipc_peak_c": 15.176291228623095,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        }
-      ],
-      "geometry_cache": [
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        }
-      ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 27.907641283393403,
+        "joule_w": 0.09767674449186448,
+        "prior_cost": 0.4111136193294233
       },
-      "objectives": {
-        "drop_mv": 35.64823523872818,
-        "temp_c": 8.858074406928164,
-        "dfm": 0,
-        "edits": 44,
-        "overloads": 0
+      "surrogate": {
+        "predicted_cost": 0.4111136193294233,
+        "expected_improvement": 2.3755256021508138,
+        "sigma": 0.35,
+        "failure_probability": 0.5007399766902699,
+        "failure_risks": {
+          "locked": 0.001479953380539757
+        },
+        "constrained_ei": 1.1860049675026758,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 1.1860049675026758
       }
     },
     {
       "id": "c04",
-      "strategy": "widen_and_shunt",
-      "parameters": {
-        "track_ids": [
-          "c301000000000001"
-        ],
-        "target_width_mil": 43.81,
-        "shunt_width_mil": 48.19,
-        "vias_per_end": 4,
-        "tie_width_mil": 24
-      },
-      "reasons": [],
-      "eligible": true,
-      "sha256": "8ec1aba79d7b4faebc3fcc3a9d1c84bf56d81228a2373871ca3a1ea9d64aceb1",
-      "edits": 44,
-      "lock_displacement_mm": 0,
-      "geometry_sha256": "c48caa1c5ca16fc212f4b47b6ea3091ca6a2120708b830da86b58444959f448e",
-      "round": 2,
-      "corners": [
-        {
-          "name": "nominal",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 26.617056468964506,
-          "temp_c": 5.842744383595321,
-          "element_violations": [],
-          "ipc_peak_c": 12.626871200797222,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "peak_thin",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 33.12616879306951,
-          "temp_c": 8.03008588520965,
-          "element_violations": [],
-          "ipc_peak_c": 17.018610279294663,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "wide",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 26.20825449932873,
-          "temp_c": 5.736367231906419,
-          "element_violations": [],
-          "ipc_peak_c": 12.355980730007888,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        }
-      ],
-      "geometry_cache": [
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        }
-      ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
-      },
-      "objectives": {
-        "drop_mv": 33.12616879306951,
-        "temp_c": 8.03008588520965,
-        "dfm": 0,
-        "edits": 44,
-        "overloads": 0
-      }
-    },
-    {
-      "id": "c05",
       "strategy": "widen_and_shunt",
       "parameters": {
         "track_ids": [
@@ -680,18 +686,211 @@
       "edits": 44,
       "lock_displacement_mm": 0,
       "geometry_sha256": "7bdf894765aac45e263b4bfc05553450d677d5a434443f7d12e9871545e596f7",
-      "round": 2,
+      "round": 1,
+      "fidelity": "full",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 22.154886086866554,
+        "joule_w": 0.0775421013040273,
+        "prior_cost": 0.3434332072041543
+      },
+      "surrogate": {
+        "predicted_cost": 0.3434332072041543,
+        "expected_improvement": 2.4432060142758703,
+        "sigma": 0.35,
+        "failure_probability": 0.5004428188710384,
+        "failure_risks": {
+          "locked": 0.0008856377420767189
+        },
+        "constrained_ei": 1.2205211094089794,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 1.2205211094089794
+      },
+      "adaptive": {
+        "eligible": true,
+        "failure": null,
+        "reasons": [],
+        "objectives": {
+          "drop_mv": 23.353509598763367,
+          "temp_c": 14.76979968139113,
+          "dfm": 0,
+          "edits": 44,
+          "overloads": 0
+        },
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 13.664950222488045,
+                    "layer_2": 14.840688156489731
+                  },
+                  "drop_mv": 23.360517947638783
+                },
+                {
+                  "cells_per_layer": 702,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 13.58554150393122,
+                    "layer_2": 14.76979968139113
+                  },
+                  "drop_mv": 23.35350959876284,
+                  "max_delta_c": 0.07940871855682552,
+                  "drop_relative": 0.0003000983148294563
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 23.353509598763367,
+            "temp_c": 14.76979968139113,
+            "element_violations": [],
+            "ipc_peak_c": 14.169495458651186,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.10451636904761905,
+                "peak_rise_c": 13.58554150393122,
+                "hotspot_mil": [
+                  483.984375,
+                  872.8571428571428
+                ],
+                "mean_rise_c": 3.229228144600188
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.046558779761904756,
+                "peak_rise_c": 14.76979968139113,
+                "hotspot_mil": [
+                  564.6484375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.29764027842651
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ],
+        "rank": 0,
+        "crowding": "boundary"
+      },
+      "file_verified": true,
       "corners": [
         {
           "name": "nominal",
           "verified": true,
           "within_limits": true,
           "dfm": 0,
-          "drop_mv": 22.560773917007282,
-          "temp_c": 4.843948901069726,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 13.664950222488045,
+                  "layer_2": 14.840688156489731
+                },
+                "drop_mv": 23.360517947638783
+              },
+              {
+                "cells_per_layer": 702,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 13.58554150393122,
+                  "layer_2": 14.76979968139113
+                },
+                "drop_mv": 23.35350959876284,
+                "max_delta_c": 0.07940871855682552,
+                "drop_relative": 0.0003000983148294563
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 23.353509598763367,
+          "temp_c": 14.76979968139113,
           "element_violations": [],
-          "ipc_peak_c": 14.189561913233552,
+          "ipc_peak_c": 14.169495458651186,
           "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10451636904761905,
+              "peak_rise_c": 13.58554150393122,
+              "hotspot_mil": [
+                483.984375,
+                872.8571428571428
+              ],
+              "mean_rise_c": 3.229228144600188
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.046558779761904756,
+              "peak_rise_c": 14.76979968139113,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.29764027842651
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         },
@@ -700,11 +899,79 @@
           "verified": true,
           "within_limits": true,
           "dfm": 0,
-          "drop_mv": 27.925074103825054,
-          "temp_c": 6.619503344348663,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 18.972766151382505,
+                  "layer_2": 20.664976966633073
+                },
+                "drop_mv": 29.301254360431816
+              },
+              {
+                "cells_per_layer": 702,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 18.856613609286097,
+                  "layer_2": 20.559484450257376
+                },
+                "drop_mv": 29.288749474695322,
+                "max_delta_c": 0.11615254209640824,
+                "drop_relative": 0.0004269518487737981
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 29.288749474694953,
+          "temp_c": 20.559484450257376,
           "element_violations": [],
-          "ipc_peak_c": 19.129154167196134,
+          "ipc_peak_c": 19.091748231548625,
           "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10177083333333332,
+              "peak_rise_c": 18.856613609286097,
+              "hotspot_mil": [
+                472.4609375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 4.451868623482637
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.04653273809523809,
+              "peak_rise_c": 20.559484450257376,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 4.552353830391603
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         },
@@ -713,49 +980,115 @@
           "verified": true,
           "within_limits": true,
           "dfm": 0,
-          "drop_mv": 22.26970771150505,
-          "temp_c": 4.769128594968681,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 13.493461600969411,
+                  "layer_2": 14.633175902405783
+                },
+                "drop_mv": 23.04901216981949
+              },
+              {
+                "cells_per_layer": 702,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 13.415318947799042,
+                  "layer_2": 14.562281073980326
+                },
+                "drop_mv": 23.042086368194827,
+                "max_delta_c": 0.07814265317036906,
+                "drop_relative": 0.00030057181081588223
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 23.042086368194603,
+          "temp_c": 14.562281073980326,
           "element_violations": [],
-          "ipc_peak_c": 13.891665131096145,
+          "ipc_peak_c": 13.872264646368333,
           "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10452380952380952,
+              "peak_rise_c": 13.415318947799042,
+              "hotspot_mil": [
+                483.984375,
+                872.8571428571428
+              ],
+              "mean_rise_c": 3.186826649567893
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.04664062499999999,
+              "peak_rise_c": 14.562281073980326,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.253004814786594
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         }
       ],
       "geometry_cache": [
         {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
           "layers_reused": 0
         },
         {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
           "layers_reused": 0
         },
         {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
           "layers_reused": 0
         }
       ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
-      },
       "objectives": {
-        "drop_mv": 27.925074103825054,
-        "temp_c": 6.619503344348663,
+        "drop_mv": 29.288749474694953,
+        "temp_c": 20.559484450257376,
         "dfm": 0,
         "edits": 44,
         "overloads": 0
-      }
+      },
+      "uncertainty": {},
+      "pdn_verified": false
     },
     {
-      "id": "c06",
+      "id": "c05",
       "strategy": "add_parallel_layer_shunt",
       "parameters": {
         "track_ids": [
@@ -766,229 +1099,153 @@
       },
       "reasons": [
         "nominal: overload 135109eae606bfea L1 ipc_temp_rise_c",
-        "nominal: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c",
-        "peak_thin: overload 135109eae606bfea L1 ipc_temp_rise_c",
-        "peak_thin: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c",
-        "wide: overload 135109eae606bfea L1 ipc_temp_rise_c",
-        "wide: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c"
+        "nominal: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c"
       ],
       "eligible": false,
       "sha256": "43ba55ba52242e7f973f799d4c305b0138a8f33be6d296e258215befb6508699",
       "edits": 25,
       "lock_displacement_mm": 0,
       "geometry_sha256": "f74b2c5beaecc7bfd42d9ef7e2a45acf1930f293f9c7d8a39dc7db286cb9db81",
-      "round": 2,
-      "corners": [
-        {
-          "name": "nominal",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 27.07072422266421,
-          "temp_c": 6.373679037617343,
-          "element_violations": [
-            {
-              "element_id": "135109eae606bfea",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 58.84606067094104,
-              "limit": 30.0
-            },
-            {
-              "element_id": "2769bf1f1e2d931c",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 52.96835628100384,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 58.84606067094104,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
+      "round": 1,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 26.436057085865272,
+        "joule_w": 0.09252619980053087,
+        "prior_cost": 0.3829118380188937
+      },
+      "surrogate": {
+        "predicted_cost": 0.3829118380188937,
+        "expected_improvement": 2.4037273834612196,
+        "sigma": 0.35,
+        "failure_probability": 0.5056333026951261,
+        "failure_risks": {
+          "locked": 0.011266605390252234
         },
-        {
-          "name": "peak_thin",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 33.476504206179314,
-          "temp_c": 8.718806030803671,
-          "element_violations": [
-            {
-              "element_id": "135109eae606bfea",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 80.82843183510062,
-              "limit": 30.0
-            },
-            {
-              "element_id": "2769bf1f1e2d931c",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 72.75070839945809,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 80.82843183510062,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "wide",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 26.64849092621502,
-          "temp_c": 6.251035378144637,
-          "element_violations": [
-            {
-              "element_id": "135109eae606bfea",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 56.64063256459806,
-              "limit": 30.0
-            },
-            {
-              "element_id": "2769bf1f1e2d931c",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 50.927878574889284,
-              "limit": 30.0
-            }
-          ],
-          "ipc_peak_c": 56.64063256459806,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        }
-      ],
-      "geometry_cache": [
-        {
-          "items_reused": 31,
-          "items_rebuilt": 21,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 31,
-          "items_rebuilt": 21,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 31,
-          "items_rebuilt": 21,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        }
-      ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
-      }
-    },
-    {
-      "id": "c07",
-      "strategy": "widen_and_shunt",
-      "parameters": {
-        "track_ids": [
-          "c301000000000001"
+        "constrained_ei": 1.1883227677830093,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 1.1883227677830093
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 135109eae606bfea L1 ipc_temp_rise_c",
+          "nominal: overload 2769bf1f1e2d931c L1 ipc_temp_rise_c"
         ],
-        "target_width_mil": 43.81,
-        "shunt_width_mil": 53.01,
-        "vias_per_end": 4,
-        "tie_width_mil": 24
-      },
-      "reasons": [],
-      "eligible": true,
-      "sha256": "4545d49cd4438f22d2dbd4bd3441a715f21be651bfd757069cd1edf97957f93b",
-      "edits": 44,
-      "lock_displacement_mm": 0,
-      "geometry_sha256": "e43ab3b75c841550b4f6b3e51e9793f711ea12ef8ce8c902905366f64aa938a4",
-      "round": 3,
-      "corners": [
-        {
-          "name": "nominal",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 24.947203660342865,
-          "temp_c": 5.431298552565585,
-          "element_violations": [],
-          "ipc_peak_c": 13.256291560138784,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "peak_thin",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 30.980007640858176,
-          "temp_c": 7.447607323802359,
-          "element_violations": [],
-          "ipc_peak_c": 17.869860631378554,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        },
-        {
-          "name": "wide",
-          "verified": true,
-          "within_limits": true,
-          "dfm": 0,
-          "drop_mv": 24.58936656240418,
-          "temp_c": 5.338549743434468,
-          "element_violations": [],
-          "ipc_peak_c": 12.973551907348812,
-          "failure_code": null,
-          "pour_findings": [],
-          "impedance": 0
-        }
-      ],
-      "geometry_cache": [
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        },
-        {
-          "items_reused": 30,
-          "items_rebuilt": 30,
-          "contacts_reused": 4,
-          "layers_reused": 0
-        }
-      ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
-      },
-      "objectives": {
-        "drop_mv": 30.980007640858176,
-        "temp_c": 7.447607323802359,
-        "dfm": 0,
-        "edits": 44,
-        "overloads": 0
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 17.148032901819363,
+                    "layer_2": 18.07762706834557
+                  },
+                  "drop_mv": 28.208131557942057
+                },
+                {
+                  "cells_per_layer": 690,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 17.14157914937529,
+                    "layer_2": 18.01195468856794
+                  },
+                  "drop_mv": 28.201861770723532,
+                  "max_delta_c": 0.06567237977763085,
+                  "drop_relative": 0.00022231820258878656
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 28.20186177072337,
+            "temp_c": 18.01195468856794,
+            "element_violations": [
+              {
+                "element_id": "135109eae606bfea",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 58.749199857597176,
+                "limit": 30.0
+              },
+              {
+                "element_id": "2769bf1f1e2d931c",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 52.87594769175679,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 58.749199857597176,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09577008928571426,
+                "peak_rise_c": 17.14157914937529,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.881569692364673
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.04479910714285715,
+                "peak_rise_c": 18.01195468856794,
+                "hotspot_mil": [
+                  541.6015625,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 4.000322332620092
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
       }
     },
     {
-      "id": "c08",
+      "id": "c06",
       "strategy": "widen_trace_in_corridor",
       "parameters": {
         "track_ids": [
@@ -1004,11 +1261,12 @@
       "edits": 11,
       "lock_displacement_mm": 0,
       "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
-      "round": 3,
+      "round": 1,
+      "fidelity": "edit",
       "duplicate_of": "c01"
     },
     {
-      "id": "c09",
+      "id": "c07",
       "strategy": "add_parallel_layer_shunt",
       "parameters": {
         "track_ids": [
@@ -1019,46 +1277,426 @@
       },
       "reasons": [
         "nominal: overload a4edbfe0bdbab6e0 L1 ipc_temp_rise_c",
-        "nominal: overload eee46f7306e63fb2 L1 ipc_temp_rise_c",
-        "peak_thin: overload a4edbfe0bdbab6e0 L1 ipc_temp_rise_c",
-        "peak_thin: overload eee46f7306e63fb2 L1 ipc_temp_rise_c",
-        "wide: overload a4edbfe0bdbab6e0 L1 ipc_temp_rise_c",
-        "wide: overload eee46f7306e63fb2 L1 ipc_temp_rise_c"
+        "nominal: overload eee46f7306e63fb2 L1 ipc_temp_rise_c"
       ],
       "eligible": false,
       "sha256": "f44a5a19e9eccdc4423bf0d5b10eefbeb68ccde8f040b3eae5ce482abf80dacf",
       "edits": 25,
       "lock_displacement_mm": 0,
       "geometry_sha256": "8bf95062380d35eecfe0e5dc2bd500469f3cf060d0d226509b68a92b3f839694",
-      "round": 3,
+      "round": 1,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 20.797975389887924,
+        "joule_w": 0.07279291386460883,
+        "prior_cost": 0.31545883004031
+      },
+      "surrogate": {
+        "predicted_cost": 0.31545883004031,
+        "expected_improvement": 2.4711803914396833,
+        "sigma": 0.35,
+        "failure_probability": 0.50291100442455,
+        "failure_risks": {
+          "locked": 0.0058220088491000325
+        },
+        "constrained_ei": 1.2283965786664994,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 1.2283965786664994
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload a4edbfe0bdbab6e0 L1 ipc_temp_rise_c",
+          "nominal: overload eee46f7306e63fb2 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 13.278133155873636,
+                    "layer_2": 13.505944573680432
+                  },
+                  "drop_mv": 21.856729210583428
+                },
+                {
+                  "cells_per_layer": 690,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 13.314325310472448,
+                    "layer_2": 13.449671211160068
+                  },
+                  "drop_mv": 21.853287723219285,
+                  "max_delta_c": 0.056273362520364856,
+                  "drop_relative": 0.0001574814466239694
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 21.853287723219594,
+            "temp_c": 13.449671211160068,
+            "element_violations": [
+              {
+                "element_id": "a4edbfe0bdbab6e0",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 56.20302068134389,
+                "limit": 30.0
+              },
+              {
+                "element_id": "eee46f7306e63fb2",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 56.20573600008332,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 56.20573600008332,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09577008928571426,
+                "peak_rise_c": 13.314325310472448,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.0023515519019353
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.063671875,
+                "peak_rise_c": 13.449671211160068,
+                "hotspot_mil": [
+                  472.4609375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.105232962400365
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c08",
+      "strategy": "push_shove_corridor",
+      "parameters": {
+        "target_track_id": "c301000000000001",
+        "required_width_mil": 48.18943091822722
+      },
+      "reasons": [
+        "Blocked by locked track(s): ['c301000000000002', 'c301000000000003']"
+      ],
+      "eligible": false,
+      "round": 1,
+      "fidelity": "edit"
+    },
+    {
+      "id": "c09",
+      "strategy": "push_shove_corridor",
+      "parameters": {
+        "target_track_id": "c301000000000001",
+        "required_width_mil": 59.91
+      },
+      "reasons": [
+        "Blocked by locked track(s): ['c301000000000002', 'c301000000000003']"
+      ],
+      "eligible": false,
+      "round": 1,
+      "fidelity": "edit"
+    },
+    {
+      "id": "c10",
+      "strategy": "widen_trace_in_corridor",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 76.21
+      },
+      "reasons": [
+        "Equivalent geometry to c01"
+      ],
+      "eligible": false,
+      "sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
+      "edits": 11,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
+      "round": 1,
+      "fidelity": "edit",
+      "duplicate_of": "c01"
+    },
+    {
+      "id": "c11",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 51.65,
+        "shunt_width_mil": 50.33,
+        "vias_per_end": 3,
+        "tie_width_mil": 29.1
+      },
+      "reasons": [
+        "peak_thin: overload 92fdb42e8094f371 L1 ipc_temp_rise_c",
+        "peak_thin: overload ac95e67e7fc4e2d6 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "e4dd3f43fb9537e769d7b9edc9553f98fa8bd8fd69a0f24825fd42f3cee3675b",
+      "edits": 34,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "e251441b70895375b6af9f3d4f62ac46c058eed46603a41d6844771f47e06be6",
+      "round": 1,
+      "fidelity": "full",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 26.214330561401766,
+        "joule_w": 0.0917501569649064,
+        "prior_cost": 0.38590541855902166
+      },
+      "surrogate": {
+        "predicted_cost": 0.38590541855902166,
+        "expected_improvement": 2.4007338029211014,
+        "sigma": 0.35,
+        "failure_probability": 0.500588661672879,
+        "failure_risks": {
+          "locked": 0.001177323345758063
+        },
+        "constrained_ei": 1.1989536814839858,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 1.1989536814839858
+      },
+      "adaptive": {
+        "eligible": true,
+        "failure": null,
+        "reasons": [],
+        "objectives": {
+          "drop_mv": 27.919113094716508,
+          "temp_c": 17.759859900385976,
+          "dfm": 0,
+          "edits": 34,
+          "overloads": 0
+        },
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 16.635561185796355,
+                    "layer_2": 17.84425521460641
+                  },
+                  "drop_mv": 27.929511388564435
+                },
+                {
+                  "cells_per_layer": 693,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 16.54293791189892,
+                    "layer_2": 17.759859900385976
+                  },
+                  "drop_mv": 27.91911309471662,
+                  "max_delta_c": 0.09262327389743419,
+                  "drop_relative": 0.0003724435590965011
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 27.919113094716508,
+            "temp_c": 17.759859900385976,
+            "element_violations": [],
+            "ipc_peak_c": 28.32198747993509,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.10284598214285713,
+                "peak_rise_c": 16.54293791189892,
+                "hotspot_mil": [
+                  472.4609375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.8676143337745446
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.036231398809523814,
+                "peak_rise_c": 17.759859900385976,
+                "hotspot_mil": [
+                  564.6484375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.93525473334281
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ],
+        "rank": 1,
+        "crowding": 0.0
+      },
+      "file_verified": true,
       "corners": [
         {
           "name": "nominal",
           "verified": true,
           "within_limits": true,
           "dfm": 0,
-          "drop_mv": 21.170891198211805,
-          "temp_c": 4.72038484905639,
-          "element_violations": [
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 16.635561185796355,
+                  "layer_2": 17.84425521460641
+                },
+                "drop_mv": 27.929511388564435
+              },
+              {
+                "cells_per_layer": 693,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 16.54293791189892,
+                  "layer_2": 17.759859900385976
+                },
+                "drop_mv": 27.91911309471662,
+                "max_delta_c": 0.09262327389743419,
+                "drop_relative": 0.0003724435590965011
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 27.919113094716508,
+          "temp_c": 17.759859900385976,
+          "element_violations": [],
+          "ipc_peak_c": 28.32198747993509,
+          "failure_code": null,
+          "thermal_layers": [
             {
-              "element_id": "a4edbfe0bdbab6e0",
-              "kind": "VIA",
               "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 56.26216253175283,
-              "limit": 30.0
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10284598214285713,
+              "peak_rise_c": 16.54293791189892,
+              "hotspot_mil": [
+                472.4609375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.8676143337745446
             },
             {
-              "element_id": "eee46f7306e63fb2",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 56.2621625317553,
-              "limit": 30.0
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.036231398809523814,
+              "peak_rise_c": 17.759859900385976,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.93525473334281
             }
           ],
-          "ipc_peak_c": 56.2621625317553,
-          "failure_code": null,
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         },
@@ -1067,28 +1705,96 @@
           "verified": true,
           "within_limits": true,
           "dfm": 0,
-          "drop_mv": 25.92342406821757,
-          "temp_c": 6.380579963829071,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 23.199343956556696,
+                  "layer_2": 24.969731356535316
+                },
+                "drop_mv": 35.172934906694856
+              },
+              {
+                "cells_per_layer": 693,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 23.073441431249336,
+                  "layer_2": 24.858444846628366
+                },
+                "drop_mv": 35.155766523428774,
+                "max_delta_c": 0.12590252530736024,
+                "drop_relative": 0.000488351839936141
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 35.15576652342922,
+          "temp_c": 24.858444846628366,
           "element_violations": [
             {
-              "element_id": "a4edbfe0bdbab6e0",
+              "element_id": "92fdb42e8094f371",
               "kind": "VIA",
               "layer_id": 1,
               "field": "ipc_temp_rise_c",
-              "value": 77.15855741988773,
+              "value": 37.47361524945054,
               "limit": 30.0
             },
             {
-              "element_id": "eee46f7306e63fb2",
+              "element_id": "ac95e67e7fc4e2d6",
               "kind": "VIA",
               "layer_id": 1,
               "field": "ipc_temp_rise_c",
-              "value": 77.15855741989076,
+              "value": 32.826040180569265,
               "limit": 30.0
             }
           ],
-          "ipc_peak_c": 77.15855741989076,
+          "ipc_peak_c": 37.47361524945054,
           "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10015624999999999,
+              "peak_rise_c": 23.073441431249336,
+              "hotspot_mil": [
+                495.5078125,
+                861.6666666666665
+              ],
+              "mean_rise_c": 5.353733950181657
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.03616443452380953,
+              "peak_rise_c": 24.858444846628366,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 5.454181989927999
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         },
@@ -1097,55 +1803,2743 @@
           "verified": true,
           "within_limits": true,
           "dfm": 0,
-          "drop_mv": 20.903597783979322,
-          "temp_c": 4.648496261824421,
-          "element_violations": [
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 16.370002044585537,
+                  "layer_2": 17.470371024530927
+                },
+                "drop_mv": 27.49806044412837
+              },
+              {
+                "cells_per_layer": 693,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 16.283213280279142,
+                  "layer_2": 17.39047517443493
+                },
+                "drop_mv": 27.488064866980675,
+                "max_delta_c": 0.08678876430639448,
+                "drop_relative": 0.0003636333512768253
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 27.488064866981077,
+          "temp_c": 17.39047517443493,
+          "element_violations": [],
+          "ipc_peak_c": 27.815096743359355,
+          "failure_code": null,
+          "thermal_layers": [
             {
-              "element_id": "a4edbfe0bdbab6e0",
-              "kind": "VIA",
               "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 54.222853060732135,
-              "limit": 30.0
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.1029203869047619,
+              "peak_rise_c": 16.283213280279142,
+              "hotspot_mil": [
+                483.984375,
+                872.8571428571428
+              ],
+              "mean_rise_c": 3.8090654210359456
             },
             {
-              "element_id": "eee46f7306e63fb2",
-              "kind": "VIA",
-              "layer_id": 1,
-              "field": "ipc_temp_rise_c",
-              "value": 54.22285306073049,
-              "limit": 30.0
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.03919642857142857,
+              "peak_rise_c": 17.39047517443493,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.8733337417835485
             }
           ],
-          "ipc_peak_c": 54.222853060732135,
-          "failure_code": null,
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
           "pour_findings": [],
           "impedance": 0
         }
       ],
       "geometry_cache": [
         {
-          "items_reused": 31,
-          "items_rebuilt": 21,
-          "contacts_reused": 4,
+          "items_reused": 0,
+          "items_rebuilt": 52,
+          "contacts_reused": 0,
           "layers_reused": 0
         },
         {
-          "items_reused": 31,
-          "items_rebuilt": 21,
-          "contacts_reused": 4,
+          "items_reused": 0,
+          "items_rebuilt": 52,
+          "contacts_reused": 0,
           "layers_reused": 0
         },
         {
-          "items_reused": 31,
-          "items_rebuilt": 21,
-          "contacts_reused": 4,
+          "items_reused": 0,
+          "items_rebuilt": 52,
+          "contacts_reused": 0,
           "layers_reused": 0
         }
       ],
-      "rail_cache": {
-        "hits": 0,
-        "misses": 3
+      "uncertainty": {},
+      "pdn_verified": false
+    },
+    {
+      "id": "c12",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 59.47,
+        "vias_per_end": 4
+      },
+      "reasons": [
+        "peak_thin: overload 2ca54dc251a4d582 L1 ipc_temp_rise_c",
+        "peak_thin: overload aa1cf7126b9c0da6 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "5262bf6e59b11e93d37b21957ff2b5851367a20d598b3d249339b21b30310558",
+      "edits": 31,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "fb9dd49cdefe0f974586f7fab148494562ae8ddaa7e9412fe88107a936984cec",
+      "round": 1,
+      "fidelity": "full",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 25.594693488564246,
+        "joule_w": 0.08958142720997395,
+        "prior_cost": 0.37688089802503466
+      },
+      "surrogate": {
+        "predicted_cost": 0.37688089802503466,
+        "expected_improvement": 2.40975832345506,
+        "sigma": 0.35,
+        "failure_probability": 0.5040333656870937,
+        "failure_risks": {
+          "locked": 0.008066731374187255
+        },
+        "constrained_ei": 1.1951597251915183,
+        "observations": 2,
+        "regression_samples": 0,
+        "acquisition": 1.1951597251915183
+      },
+      "adaptive": {
+        "eligible": true,
+        "failure": null,
+        "reasons": [],
+        "objectives": {
+          "drop_mv": 27.22494995572866,
+          "temp_c": 17.367308791951235,
+          "dfm": 0,
+          "edits": 31,
+          "overloads": 0
+        },
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 16.089301576890133,
+                    "layer_2": 17.449832186457677
+                  },
+                  "drop_mv": 27.234076217529548
+                },
+                {
+                  "cells_per_layer": 699,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 15.943406555038452,
+                    "layer_2": 17.367308791951235
+                  },
+                  "drop_mv": 27.224949955728537,
+                  "max_delta_c": 0.1458950218516808,
+                  "drop_relative": 0.0003352168439557032
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 27.22494995572866,
+            "temp_c": 17.367308791951235,
+            "element_violations": [],
+            "ipc_peak_c": 27.56853841615872,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.0974739583333333,
+                "peak_rise_c": 15.943406555038452,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.750944247052057
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.04647693452380952,
+                "peak_rise_c": 17.367308791951235,
+                "hotspot_mil": [
+                  564.6484375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.8579192273240035
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ],
+        "rank": 0,
+        "crowding": "boundary"
+      },
+      "file_verified": true,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 16.089301576890133,
+                  "layer_2": 17.449832186457677
+                },
+                "drop_mv": 27.234076217529548
+              },
+              {
+                "cells_per_layer": 699,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 15.943406555038452,
+                  "layer_2": 17.367308791951235
+                },
+                "drop_mv": 27.224949955728537,
+                "max_delta_c": 0.1458950218516808,
+                "drop_relative": 0.0003352168439557032
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 27.22494995572866,
+          "temp_c": 17.367308791951235,
+          "element_violations": [],
+          "ipc_peak_c": 27.56853841615872,
+          "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.0974739583333333,
+              "peak_rise_c": 15.943406555038452,
+              "hotspot_mil": [
+                149.8046875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.750944247052057
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.04647693452380952,
+              "peak_rise_c": 17.367308791951235,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.8579192273240035
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 22.36242551713843,
+                  "layer_2": 24.5229208541932
+                },
+                "drop_mv": 34.34811783221565
+              },
+              {
+                "cells_per_layer": 699,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 22.11424150255279,
+                  "layer_2": 24.40422001241022
+                },
+                "drop_mv": 34.33149377854223,
+                "max_delta_c": 0.24818401458563955,
+                "drop_relative": 0.00048422168230291866
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 34.3314937785415,
+          "temp_c": 24.40422001241022,
+          "element_violations": [
+            {
+              "element_id": "2ca54dc251a4d582",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 38.44510588294309,
+              "limit": 30.0
+            },
+            {
+              "element_id": "aa1cf7126b9c0da6",
+              "kind": "VIA",
+              "layer_id": 1,
+              "field": "ipc_temp_rise_c",
+              "value": 38.45040735252589,
+              "limit": 30.0
+            }
+          ],
+          "ipc_peak_c": 38.45040735252589,
+          "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.09484747023809523,
+              "peak_rise_c": 22.11424150255279,
+              "hotspot_mil": [
+                149.8046875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 5.198603754617192
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.04364583333333334,
+              "peak_rise_c": 24.40422001241022,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 5.355906516396621
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 15.820328172628624,
+                  "layer_2": 17.15401958486278
+                },
+                "drop_mv": 26.790312703993635
+              },
+              {
+                "cells_per_layer": 699,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 15.667874079390378,
+                  "layer_2": 17.072528119336575
+                },
+                "drop_mv": 26.781337676081407,
+                "max_delta_c": 0.1524540932382461,
+                "drop_relative": 0.000335122465531068
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 26.781337676080597,
+          "temp_c": 17.072528119336575,
+          "element_violations": [],
+          "ipc_peak_c": 26.388310239967065,
+          "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.09772321428571426,
+              "peak_rise_c": 15.667874079390378,
+              "hotspot_mil": [
+                149.8046875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.6909067551974717
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.04648809523809523,
+              "peak_rise_c": 17.072528119336575,
+              "hotspot_mil": [
+                564.6484375,
+                861.6666666666665
+              ],
+              "mean_rise_c": 3.793975397748647
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        }
+      ],
+      "uncertainty": {},
+      "pdn_verified": false
+    },
+    {
+      "id": "c13",
+      "strategy": "push_shove_corridor",
+      "parameters": {
+        "target_track_id": "c301000000000001",
+        "required_width_mil": 44.62
+      },
+      "reasons": [
+        "Blocked by locked track(s): ['c301000000000002', 'c301000000000003']"
+      ],
+      "eligible": false,
+      "round": 2,
+      "fidelity": "edit"
+    },
+    {
+      "id": "c14",
+      "strategy": "push_shove_corridor",
+      "parameters": {
+        "target_track_id": "c301000000000001",
+        "required_width_mil": 40.29
+      },
+      "reasons": [
+        "Blocked by locked track(s): ['c301000000000002', 'c301000000000003']"
+      ],
+      "eligible": false,
+      "round": 2,
+      "fidelity": "edit"
+    },
+    {
+      "id": "c15",
+      "strategy": "push_shove_corridor",
+      "parameters": {
+        "target_track_id": "c301000000000001",
+        "required_width_mil": 39.32
+      },
+      "reasons": [
+        "Blocked by locked track(s): ['c301000000000002', 'c301000000000003']"
+      ],
+      "eligible": false,
+      "round": 2,
+      "fidelity": "edit"
+    },
+    {
+      "id": "c16",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 47.34,
+        "vias_per_end": 1
+      },
+      "reasons": [
+        "nominal: overload 10bd457f9c8bc6e1 L1 ipc_temp_rise_c",
+        "nominal: overload d893cf6e51c57640 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "23652b39eafbd4addc638502d907aa8a842f9656a776a205547c7a5590a78217",
+      "edits": 13,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "99f3d891f447b2b22de98441a0805f56910145e9a4d8d6af61a36e3afc2393a5",
+      "round": 2,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 34.917890563914256,
+        "joule_w": 0.12221261697370076,
+        "prior_cost": 0.4684450564117227
+      },
+      "surrogate": {
+        "predicted_cost": 0.5102316934293287,
+        "expected_improvement": 0.059825545888746556,
+        "sigma": 0.08952867932507236,
+        "failure_probability": 0.8370185152111818,
+        "failure_risks": {
+          "locked": 0.026226055940494156,
+          "overload": 0.6555734905635655
+        },
+        "constrained_ei": 0.009750456297249497,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.009750456297249497
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 10bd457f9c8bc6e1 L1 ipc_temp_rise_c",
+          "nominal: overload d893cf6e51c57640 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 24.414803380728365,
+                    "layer_2": 24.55493342155449
+                  },
+                  "drop_mv": 38.13922934358673
+                },
+                {
+                  "cells_per_layer": 681,
+                  "min_pitch_mm": 0.5684761904761911,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 24.702838582883018,
+                    "layer_2": 24.578981664784177
+                  },
+                  "drop_mv": 38.135090722134045,
+                  "max_delta_c": 0.28803520215465284,
+                  "drop_relative": 0.00010852528142224393
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 38.13509072213428,
+            "temp_c": 24.702838582883018,
+            "element_violations": [
+              {
+                "element_id": "10bd457f9c8bc6e1",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 196.55655655437448,
+                "limit": 30.0
+              },
+              {
+                "element_id": "d893cf6e51c57640",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 196.55655655437465,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 196.55655655437465,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09426711309523807,
+                "peak_rise_c": 24.702838582883018,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 5.257811185094868
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.03184151785714285,
+                "peak_rise_c": 24.578981664784177,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 5.400232240495801
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c17",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 94.46,
+        "vias_per_end": 2
+      },
+      "reasons": [
+        "nominal: overload 0cd596353e44d074 L1 ipc_temp_rise_c",
+        "nominal: overload 9b0a11334b5746ed L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "6b2d98dcc55fa8e9f2ee23bd137a12ef82836dba733b16e63cc3a55bb71b13fc",
+      "edits": 19,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "dcfd4ee7adefeaceb613c02c083b0bc2a4857861b172ad3cb4cc39fa474ceb98",
+      "round": 2,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 21.210208308486855,
+        "joule_w": 0.07423572907970216,
+        "prior_cost": 0.31661265969836394
+      },
+      "surrogate": {
+        "predicted_cost": 0.36357737460620543,
+        "expected_improvement": 0.18756324272929378,
+        "sigma": 0.06044641900193542,
+        "failure_probability": 0.8539783267679336,
+        "failure_risks": {
+          "locked": 0.0057582866778177035,
+          "overload": 0.7108357101092446
+        },
+        "constrained_ei": 0.027388298540163693,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.027388298540163693
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 0cd596353e44d074 L1 ipc_temp_rise_c",
+          "nominal: overload 9b0a11334b5746ed L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 13.876646786851959,
+                    "layer_2": 13.833059846236969
+                  },
+                  "drop_mv": 22.3123325683895
+                },
+                {
+                  "cells_per_layer": 684,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 14.017458488513117,
+                    "layer_2": 13.885175485856315
+                  },
+                  "drop_mv": 22.312516111747943,
+                  "max_delta_c": 0.14081170166115875,
+                  "drop_relative": 8.226026931398706e-06
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 22.312516111748337,
+            "temp_c": 14.017458488513117,
+            "element_violations": [
+              {
+                "element_id": "0cd596353e44d074",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 103.4125350358325,
+                "limit": 30.0
+              },
+              {
+                "element_id": "9b0a11334b5746ed",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 105.10024340963557,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 105.10024340963557,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09507068452380948,
+                "peak_rise_c": 14.017458488513117,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.065238042727984
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.06743675595238094,
+                "peak_rise_c": 13.885175485856315,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.170692202881131
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c18",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 84.56,
+        "shunt_width_mil": 36.04,
+        "vias_per_end": 5,
+        "tie_width_mil": 29.31
+      },
+      "reasons": [],
+      "eligible": true,
+      "sha256": "45ecce564ef3b1bac963d9fcd851ace39efbc02651fced0966b88e1c8f3dd574",
+      "edits": 44,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "3d44d963ac54fe86a7fc900c808f201cfeef7b82bba52b359321d81d427d9b1e",
+      "round": 2,
+      "fidelity": "full",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 31.459652616327105,
+        "joule_w": 0.1101087841571317,
+        "prior_cost": 0.4507248068843381
+      },
+      "surrogate": {
+        "predicted_cost": 0.610720806271817,
+        "expected_improvement": 0.013557907017136595,
+        "sigma": 0.0895465938739686,
+        "failure_probability": 0.5030736830298226,
+        "failure_risks": {
+          "locked": 0.0004061941806463675,
+          "overload": 0.2999292337076022
+        },
+        "constrained_ei": 0.006737280799849813,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.006737280799849813
+      },
+      "adaptive": {
+        "eligible": true,
+        "failure": null,
+        "reasons": [],
+        "objectives": {
+          "drop_mv": 33.94663944010823,
+          "temp_c": 21.867310307859217,
+          "dfm": 0,
+          "edits": 44,
+          "overloads": 0
+        },
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 20.54731177177093,
+                    "layer_2": 21.965942474926862
+                  },
+                  "drop_mv": 33.96058984763844
+                },
+                {
+                  "cells_per_layer": 702,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 20.448769753957745,
+                    "layer_2": 21.867310307859217
+                  },
+                  "drop_mv": 33.9466394401082,
+                  "max_delta_c": 0.09863216706764533,
+                  "drop_relative": 0.00041095106202930487
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 33.94663944010823,
+            "temp_c": 21.867310307859217,
+            "element_violations": [],
+            "ipc_peak_c": 12.269969339036205,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.10488839285714287,
+                "peak_rise_c": 20.448769753957745,
+                "hotspot_mil": [
+                  518.5546875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 4.710834462810339
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.029553571428571443,
+                "peak_rise_c": 21.867310307859217,
+                "hotspot_mil": [
+                  587.6953125,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 4.77661529682909
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ],
+        "rank": 0,
+        "crowding": 0.0
+      },
+      "file_verified": true,
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 20.54731177177093,
+                  "layer_2": 21.965942474926862
+                },
+                "drop_mv": 33.96058984763844
+              },
+              {
+                "cells_per_layer": 702,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 20.448769753957745,
+                  "layer_2": 21.867310307859217
+                },
+                "drop_mv": 33.9466394401082,
+                "max_delta_c": 0.09863216706764533,
+                "drop_relative": 0.00041095106202930487
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 33.94663944010823,
+          "temp_c": 21.867310307859217,
+          "element_violations": [],
+          "ipc_peak_c": 12.269969339036205,
+          "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10488839285714287,
+              "peak_rise_c": 20.448769753957745,
+              "hotspot_mil": [
+                518.5546875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 4.710834462810339
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.029553571428571443,
+              "peak_rise_c": 21.867310307859217,
+              "hotspot_mil": [
+                587.6953125,
+                861.6666666666665
+              ],
+              "mean_rise_c": 4.77661529682909
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": false,
+          "dfm": 0,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": true,
+                "rises_c": {
+                  "layer_1": 29.175504411728337,
+                  "layer_2": 31.225615758674135
+                },
+                "drop_mv": 43.41514512270551
+              },
+              {
+                "cells_per_layer": 702,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": true,
+                "rises_c": {
+                  "layer_1": 29.030755973738792,
+                  "layer_2": 31.08624397914903
+                },
+                "drop_mv": 43.39065526706762,
+                "max_delta_c": 0.14474843798954495,
+                "drop_relative": 0.0005644039134038081
+              },
+              {
+                "cells_per_layer": 726,
+                "min_pitch_mm": 0.2842380952380941,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": true,
+                "rises_c": {
+                  "layer_1": 29.01228159772763,
+                  "layer_2": 31.06479130376755
+                },
+                "drop_mv": 43.390379821325375,
+                "max_delta_c": 0.021452675381482322,
+                "drop_relative": 6.348083224464899e-06
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": true
+          },
+          "drop_mv": 43.3903798213251,
+          "temp_c": 31.06479130376755,
+          "element_violations": [],
+          "ipc_peak_c": 16.617071273326264,
+          "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10226934523809522,
+              "peak_rise_c": 29.01228159772763,
+              "hotspot_mil": [
+                483.984375,
+                872.8571428571428
+              ],
+              "mean_rise_c": 6.621333287377594
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.029553571428571443,
+              "peak_rise_c": 31.06479130376755,
+              "hotspot_mil": [
+                581.93359375,
+                856.0714285714284
+              ],
+              "mean_rise_c": 6.718144815191346
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
+          "pour_findings": [],
+          "impedance": 0
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "dfm": 0,
+          "feedback": null,
+          "thermal_convergence": {
+            "converged": true,
+            "levels": [
+              {
+                "cells_per_layer": 672,
+                "min_pitch_mm": 1.1369523809523794,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 20.156900454051797,
+                  "layer_2": 21.51688146913427
+                },
+                "drop_mv": 33.29343898762589
+              },
+              {
+                "cells_per_layer": 702,
+                "min_pitch_mm": 0.5684761904761882,
+                "required_pitch_mm": null,
+                "sources_resolved": true,
+                "near_limit": false,
+                "rises_c": {
+                  "layer_1": 20.05375612288667,
+                  "layer_2": 21.413604196256493
+                },
+                "drop_mv": 33.27933404428265,
+                "max_delta_c": 0.10327727287777577,
+                "drop_relative": 0.0004238349038016471
+              }
+            ],
+            "relative": 0.03,
+            "absolute_c": 0.1,
+            "near_limit_fraction": 0.05,
+            "fixed_electrical_cells": 0,
+            "near_limit_refined": false
+          },
+          "drop_mv": 33.279334044282294,
+          "temp_c": 21.413604196256493,
+          "element_violations": [],
+          "ipc_peak_c": 12.019804569013669,
+          "failure_code": null,
+          "thermal_layers": [
+            {
+              "layer_id": 1,
+              "z_mm": 0.027500000000000004,
+              "copper_fraction": 0.10498511904761905,
+              "peak_rise_c": 20.05375612288667,
+              "hotspot_mil": [
+                518.5546875,
+                861.6666666666665
+              ],
+              "mean_rise_c": 4.619172409161448
+            },
+            {
+              "layer_id": 2,
+              "z_mm": 1.5725,
+              "copper_fraction": 0.029613095238095247,
+              "peak_rise_c": 21.413604196256493,
+              "hotspot_mil": [
+                587.6953125,
+                861.6666666666665
+              ],
+              "mean_rise_c": 4.681777993791111
+            }
+          ],
+          "devices": [],
+          "transient": {},
+          "crowding": {
+            "verified": false,
+            "peak_a_mm2": null,
+            "reason": "1D branch averages only, no resolved 2D sheet"
+          },
+          "pour_findings": [],
+          "impedance": 0
+        }
+      ],
+      "geometry_cache": [
+        {
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        },
+        {
+          "items_reused": 0,
+          "items_rebuilt": 60,
+          "contacts_reused": 0,
+          "layers_reused": 0
+        }
+      ],
+      "objectives": {
+        "drop_mv": 43.3903798213251,
+        "temp_c": 31.06479130376755,
+        "dfm": 0,
+        "edits": 44,
+        "overloads": 0
+      },
+      "uncertainty": {},
+      "pdn_verified": false
+    },
+    {
+      "id": "c19",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 82.16,
+        "vias_per_end": 2
+      },
+      "reasons": [
+        "nominal: overload 39a6e67242ae8876 L1 ipc_temp_rise_c",
+        "nominal: overload e269232fd538ce74 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "88422bfdae45c0cba1af302bc9a8e8f1b915fcaddd031c2dbe0b865d2323b54d",
+      "edits": 19,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "f5d2c066f47617f4b23cf2d5bef1f76c4c859ff74dab382a6184b6ba95686dc6",
+      "round": 2,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 23.18624229289945,
+        "joule_w": 0.08115184802514945,
+        "prior_cost": 0.3406536794454549
+      },
+      "surrogate": {
+        "predicted_cost": 0.4012883094846715,
+        "expected_improvement": 0.14991707200859872,
+        "sigma": 0.05735997853732619,
+        "failure_probability": 0.8567772873387856,
+        "failure_risks": {
+          "locked": 0.0075004309957888825,
+          "overload": 0.7148499742767068
+        },
+        "constrained_ei": 0.021471529727298124,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.021471529727298124
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 39a6e67242ae8876 L1 ipc_temp_rise_c",
+          "nominal: overload e269232fd538ce74 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 15.314715471922337,
+                    "layer_2": 15.343852876868885
+                  },
+                  "drop_mv": 24.516562918200282
+                },
+                {
+                  "cells_per_layer": 684,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 15.457232116721086,
+                    "layer_2": 15.392890023502684
+                  },
+                  "drop_mv": 24.515739877326162,
+                  "max_delta_c": 0.14251664479874826,
+                  "drop_relative": 3.357193697758865e-05
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 24.51573987732658,
+            "temp_c": 15.457232116721086,
+            "element_violations": [
+              {
+                "element_id": "39a6e67242ae8876",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 117.11658638167147,
+                "limit": 30.0
+              },
+              {
+                "element_id": "e269232fd538ce74",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 102.20804609716525,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 117.11658638167147,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09507068452380948,
+                "peak_rise_c": 15.457232116721086,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.369642443340468
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.057485119047619014,
+                "peak_rise_c": 15.392890023502684,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.4820475690654704
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c20",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 66.06,
+        "vias_per_end": 2
+      },
+      "reasons": [
+        "nominal: overload 06b5a47a60537eea L1 ipc_temp_rise_c",
+        "nominal: overload 577475f6b423e445 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "fc635ff2fb9cac3b9c7ee01cbd4e10ccac5a514d351296817fd7d0d90ced5550",
+      "edits": 19,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "e967bd81c36c26edc1b478ac0e8974e985efa8c36fda1cdfc47bc9467dad8484",
+      "round": 2,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 26.530545635644387,
+        "joule_w": 0.09285690972475141,
+        "prior_cost": 0.38006918268610373
+      },
+      "surrogate": {
+        "predicted_cost": 0.4607650084145125,
+        "expected_improvement": 0.09179445099977854,
+        "sigma": 0.05755077055070579,
+        "failure_probability": 0.858357877592548,
+        "failure_risks": {
+          "locked": 0.011133324394343414,
+          "overload": 0.7145357502476123
+        },
+        "constrained_ei": 0.013001960864835486,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.013001960864835486
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 06b5a47a60537eea L1 ipc_temp_rise_c",
+          "nominal: overload 577475f6b423e445 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 17.686549415943837,
+                    "layer_2": 17.975561984662296
+                  },
+                  "drop_mv": 28.315939432809053
+                },
+                {
+                  "cells_per_layer": 687,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 17.836575674935972,
+                    "layer_2": 17.923306788362797
+                  },
+                  "drop_mv": 28.31266568860082,
+                  "max_delta_c": 0.15002625899213484,
+                  "drop_relative": 0.00011562825783483063
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 28.312665688600802,
+            "temp_c": 17.923306788362797,
+            "element_violations": [
+              {
+                "element_id": "06b5a47a60537eea",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 110.76055810977626,
+                "limit": 30.0
+              },
+              {
+                "element_id": "577475f6b423e445",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 96.591833356376,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 110.76055810977626,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09499627976190472,
+                "peak_rise_c": 17.836575674935972,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.896297059455894
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.04755208333333333,
+                "peak_rise_c": 17.923306788362797,
+                "hotspot_mil": [
+                  380.2734375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 4.016562584750831
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c21",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 66.05,
+        "vias_per_end": 2
+      },
+      "reasons": [
+        "nominal: overload 34684a7ab68e23f9 L1 ipc_temp_rise_c",
+        "nominal: overload 6a69d2e1eeb9c61a L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "5851a6f995c3f038731470aac4fcb0044239147b0cd482f45d541664100988f3",
+      "edits": 19,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "524d1aa1cc48bddfb444798c2b7f1ff2d96839bfa761138411706968e23a6325",
+      "round": 2,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 26.533065689120505,
+        "joule_w": 0.09286572991192017,
+        "prior_cost": 0.38009830554395935
+      },
+      "surrogate": {
+        "predicted_cost": 0.46080711788245066,
+        "expected_improvement": 0.09175505329644276,
+        "sigma": 0.057552997331784546,
+        "failure_probability": 0.8583578732316944,
+        "failure_risks": {
+          "locked": 0.011136289164159723,
+          "overload": 0.7145328477655655
+        },
+        "constrained_ei": 0.012996380890647382,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.012996380890647382
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 34684a7ab68e23f9 L1 ipc_temp_rise_c",
+          "nominal: overload 6a69d2e1eeb9c61a L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 17.68819426531996,
+                    "layer_2": 17.97741230689261
+                  },
+                  "drop_mv": 28.318808043928676
+                },
+                {
+                  "cells_per_layer": 687,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 17.838197664939802,
+                    "layer_2": 17.925146525426406
+                  },
+                  "drop_mv": 28.31553253191429,
+                  "max_delta_c": 0.1500033996198411,
+                  "drop_relative": 0.00011567898328223185
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 28.315532531914656,
+            "temp_c": 17.925146525426406,
+            "element_violations": [
+              {
+                "element_id": "34684a7ab68e23f9",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 110.75586677840789,
+                "limit": 30.0
+              },
+              {
+                "element_id": "6a69d2e1eeb9c61a",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 96.5876936929402,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 110.75586677840789,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09499627976190472,
+                "peak_rise_c": 17.838197664939802,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.8966932632209073
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.04755208333333333,
+                "peak_rise_c": 17.925146525426406,
+                "hotspot_mil": [
+                  380.2734375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 4.016967609984028
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c22",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 44.69,
+        "vias_per_end": 2
+      },
+      "reasons": [
+        "Not promoted from coarse fidelity"
+      ],
+      "eligible": false,
+      "sha256": "5fde84fc2525b43d20dbaabfb5b655afc000f7ca18423f2c9e9ffc3d70128949",
+      "edits": 19,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "9c8e5512e47184079e13ce928e84b163bf2da19e9895efd8e5d18f0a12d713b8",
+      "round": 2,
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 34.038040247919454,
+        "joule_w": 0.11913314086771382,
+        "prior_cost": 0.4632710862440049
+      },
+      "surrogate": {
+        "predicted_cost": 0.5709481686994797,
+        "expected_improvement": 0.0191385888146842,
+        "sigma": 0.07003135257423847,
+        "failure_probability": 0.8538016584213843,
+        "failure_risks": {
+          "locked": 0.021295614828594593,
+          "overload": 0.6952655709357715
+        },
+        "constrained_ei": 0.002798029944861873,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.002798029944861873
+      }
+    },
+    {
+      "id": "c23",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 44.84,
+        "shunt_width_mil": 33.65,
+        "vias_per_end": 5,
+        "tie_width_mil": 21.26
+      },
+      "reasons": [
+        "Not promoted from coarse fidelity"
+      ],
+      "eligible": false,
+      "sha256": "16a5cce151a993260aaa3d1aabf8dacd2c7162ca53ec39d8e1f84c5dcb53bff2",
+      "edits": 44,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "1441543287573d7e4ed9f89ccff86dcd217b50b0e0d6b0d487491e234d6c1eee",
+      "round": 2,
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 32.930734207614165,
+        "joule_w": 0.11525756972664132,
+        "prior_cost": 0.46668130905522615
+      },
+      "surrogate": {
+        "predicted_cost": 0.6401069478379341,
+        "expected_improvement": 0.0040017720466396026,
+        "sigma": 0.07332997137424016,
+        "failure_probability": 0.5032749625011226,
+        "failure_risks": {
+          "locked": 0.0015774604714748769,
+          "overload": 0.3157119328614504
+        },
+        "constrained_ei": 0.001987780369929016,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.001987780369929016
+      }
+    },
+    {
+      "id": "c24",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 59.32,
+        "shunt_width_mil": 59.63,
+        "vias_per_end": 3,
+        "tie_width_mil": 21.16
+      },
+      "reasons": [
+        "Not promoted from coarse fidelity"
+      ],
+      "eligible": false,
+      "sha256": "11c406f72608afcfa33dde2c5bece22ed2e56ae8f88cf7997d92ddf7955d859a",
+      "edits": 34,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "79bcabca516347d6653d48f21a799de80a9c50e148a09c76c43b27a6d418513b",
+      "round": 2,
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 23.708502191912117,
+        "joule_w": 0.08297975767168608,
+        "prior_cost": 0.35640955858531004
+      },
+      "surrogate": {
+        "predicted_cost": 0.5804127519640956,
+        "expected_improvement": 0.004922415955443597,
+        "sigma": 0.038384236363136655,
+        "failure_probability": 0.525469015529062,
+        "failure_risks": {
+          "locked": 0.001023450129420059,
+          "overload": 0.35645292505833215
+        },
+        "constrained_ei": 0.0023358388893121025,
+        "observations": 11,
+        "regression_samples": 6,
+        "acquisition": 0.0023358388893121025
+      }
+    },
+    {
+      "id": "c25",
+      "strategy": "push_shove_corridor",
+      "parameters": {
+        "target_track_id": "c301000000000001",
+        "required_width_mil": 39.03
+      },
+      "reasons": [
+        "Blocked by locked track(s): ['c301000000000002', 'c301000000000003']"
+      ],
+      "eligible": false,
+      "round": 3,
+      "fidelity": "edit"
+    },
+    {
+      "id": "c26",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 49.98,
+        "vias_per_end": 1
+      },
+      "reasons": [
+        "Not promoted from coarse fidelity"
+      ],
+      "eligible": false,
+      "sha256": "807a07cc0b16f0dac7c30da8f3795112857207bb2ad88e8f9aae216d9374dad1",
+      "edits": 13,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "a977e11e155bd97a2777064a649df5214839e172fc6482d7547ea5bb7e35bb41",
+      "round": 3,
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 33.83372418481123,
+        "joule_w": 0.11841803464684027,
+        "prior_cost": 0.4569571726786705
+      },
+      "surrogate": {
+        "predicted_cost": 0.5575927693084689,
+        "expected_improvement": 0.011217734661541103,
+        "sigma": 0.035639980584324535,
+        "failure_probability": 0.9324643483374943,
+        "failure_risks": {
+          "electrothermal": 0.000589818872375023,
+          "locked": 0.012494431426974257,
+          "overload": 0.8550881572955985
+        },
+        "constrained_ei": 0.0007575970205442568,
+        "observations": 18,
+        "regression_samples": 12,
+        "acquisition": 0.0007575970205442568
+      }
+    },
+    {
+      "id": "c27",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 41.2,
+        "shunt_width_mil": 64.17,
+        "vias_per_end": 2,
+        "tie_width_mil": 27.95
+      },
+      "reasons": [
+        "nominal: overload 1a07f28a1105910c L1 ipc_temp_rise_c",
+        "nominal: overload fd623021428099f6 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "fccd2be5a24b416508d99024a9e10e90c601fa319b9371011eeb25d62da167f1",
+      "edits": 24,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "6a61a4d77322bd0ce2dc8813be343e5b8b47552390b446eb0b2d285b614ff124",
+      "round": 3,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 23.700795425886767,
+        "joule_w": 0.08295278399060049,
+        "prior_cost": 0.35011282889366674
+      },
+      "surrogate": {
+        "predicted_cost": 0.5215730110138315,
+        "expected_improvement": 0.035168309972634024,
+        "sigma": 0.04087625617740734,
+        "failure_probability": 0.6272955394134844,
+        "failure_risks": {
+          "electrothermal": 0.12906222208899137,
+          "locked": 0.001714160630374382,
+          "overload": 0.3525429667053031
+        },
+        "constrained_ei": 0.013107385998089941,
+        "observations": 18,
+        "regression_samples": 12,
+        "acquisition": 0.013107385998089941
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 1a07f28a1105910c L1 ipc_temp_rise_c",
+          "nominal: overload fd623021428099f6 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 15.307547126514372,
+                    "layer_2": 15.7513372078492
+                  },
+                  "drop_mv": 25.09090158630193
+                },
+                {
+                  "cells_per_layer": 687,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 15.335500422270906,
+                    "layer_2": 15.71072249597513
+                  },
+                  "drop_mv": 25.08779916463775,
+                  "max_delta_c": 0.04061471187407051,
+                  "drop_relative": 0.00012366256776124464
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 25.08779916463766,
+            "temp_c": 15.71072249597513,
+            "element_violations": [
+              {
+                "element_id": "1a07f28a1105910c",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 68.3910737974087,
+                "limit": 30.0
+              },
+              {
+                "element_id": "fd623021428099f6",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 56.56348662462973,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 68.3910737974087,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.10140997023809521,
+                "peak_rise_c": 15.335500422270906,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.471438406943873
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.044988839285714274,
+                "peak_rise_c": 15.71072249597513,
+                "hotspot_mil": [
+                  472.4609375,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.540131459179874
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c28",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 74.69,
+        "vias_per_end": 2
+      },
+      "reasons": [
+        "nominal: overload 23e87ab9df0ff6a4 L1 ipc_temp_rise_c",
+        "nominal: overload 86bd18a2db0ef8c1 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "aaba580d2fed815d7f7b8b273972d1d748e628c767174194f845ed76370a12e9",
+      "edits": 19,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "928c87659a8ded8880cd0939fe3c5e21263a4706805cd53b06c684b7f88a4d33",
+      "round": 3,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 24.578888552950318,
+        "joule_w": 0.08602610993532334,
+        "prior_cost": 0.357256393527227
+      },
+      "surrogate": {
+        "predicted_cost": 0.45730845757191885,
+        "expected_improvement": 0.09381618148192696,
+        "sigma": 0.021080354785586477,
+        "failure_probability": 0.938030833486184,
+        "failure_risks": {
+          "electrothermal": 0.0006763086943587135,
+          "locked": 0.0048539517485114625,
+          "overload": 0.8744022726083762
+        },
+        "constrained_ei": 0.005813710571943914,
+        "observations": 18,
+        "regression_samples": 12,
+        "acquisition": 0.005813710571943914
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 23e87ab9df0ff6a4 L1 ipc_temp_rise_c",
+          "nominal: overload 86bd18a2db0ef8c1 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 16.382449447660175,
+                    "layer_2": 16.515717401848146
+                  },
+                  "drop_mv": 26.100714303885503
+                },
+                {
+                  "cells_per_layer": 684,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 16.550858460491668,
+                    "layer_2": 16.565150152713233
+                  },
+                  "drop_mv": 26.099838674429297,
+                  "max_delta_c": 0.1684090128314928,
+                  "drop_relative": 3.354922868028192e-05
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 26.099838674429776,
+            "temp_c": 16.565150152713233,
+            "element_violations": [
+              {
+                "element_id": "23e87ab9df0ff6a4",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 114.43110597947182,
+                "limit": 30.0
+              },
+              {
+                "element_id": "86bd18a2db0ef8c1",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 99.8334450723673,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 114.43110597947182,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09507068452380948,
+                "peak_rise_c": 16.550858460491668,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.5904113284554384
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.05113095238095236,
+                "peak_rise_c": 16.565150152713233,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.7040046208824795
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c29",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 45.55,
+        "shunt_width_mil": 45.57,
+        "vias_per_end": 5,
+        "tie_width_mil": 18.07
+      },
+      "reasons": [
+        "Not promoted from coarse fidelity"
+      ],
+      "eligible": false,
+      "sha256": "8d85fd18384ed0294a317122a844b4864cee04fb5cf3f6e723f58bc640cc0a95",
+      "edits": 38,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "5fba875cdb124449b2761e3b742957204278e092aaede109bf6fbdc5c8fd25c8",
+      "round": 3,
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 27.329287672893443,
+        "joule_w": 0.0956525068551238,
+        "prior_cost": 0.40110800737522745
+      },
+      "surrogate": {
+        "predicted_cost": 0.6228008682407554,
+        "expected_improvement": 0.0006058938000209247,
+        "sigma": 0.04028551800888339,
+        "failure_probability": 0.6237557690920386,
+        "failure_risks": {
+          "electrothermal": 0.21659424203255917,
+          "locked": 0.0010623146969308793,
+          "overload": 0.2717058450013461
+        },
+        "constrained_ei": 0.000227964046800775,
+        "observations": 18,
+        "regression_samples": 12,
+        "acquisition": 0.000227964046800775
+      }
+    },
+    {
+      "id": "c30",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 45.42,
+        "shunt_width_mil": 52.17,
+        "vias_per_end": 2,
+        "tie_width_mil": 28.3
+      },
+      "reasons": [
+        "Not promoted from coarse fidelity"
+      ],
+      "eligible": false,
+      "sha256": "4cf6ac820e1f240e07cd2d1052ec93737132c107804631353f77a70b6c937099",
+      "edits": 24,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "debbe0013f078e9a822469c5ea568e01fa9a24fadf95f0f038333413ebc90b38",
+      "round": 3,
+      "fidelity": "coarse",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 26.733483254968604,
+        "joule_w": 0.09356719139239304,
+        "prior_cost": 0.385704354091436
+      },
+      "surrogate": {
+        "predicted_cost": 0.5814888449930019,
+        "expected_improvement": 0.003474504706671595,
+        "sigma": 0.03406057899869368,
+        "failure_probability": 0.6333342440285854,
+        "failure_risks": {
+          "electrothermal": 0.14312956619256387,
+          "locked": 0.002057225195192004,
+          "overload": 0.34572672324596093
+        },
+        "constrained_ei": 0.0012739818948979788,
+        "observations": 18,
+        "regression_samples": 12,
+        "acquisition": 0.0012739818948979788
+      }
+    },
+    {
+      "id": "c31",
+      "strategy": "widen_and_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "target_width_mil": 36.42,
+        "shunt_width_mil": 65.23,
+        "vias_per_end": 3,
+        "tie_width_mil": 29.53
+      },
+      "reasons": [
+        "nominal: overload a93d9a570cbfdb98 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "3143a5d5768b496b05f63418149a6142939c981e1bf34b515207517616498515",
+      "edits": 34,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "b0277f7a7a0d52f818c26ee71d418b7211a3a03ae4efd3071bd6407e7d4f785a",
+      "round": 3,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 22.257138490786588,
+        "joule_w": 0.07789998471774912,
+        "prior_cost": 0.33891918293589707
+      },
+      "surrogate": {
+        "predicted_cost": 0.5205862463379176,
+        "expected_improvement": 0.03286187045756841,
+        "sigma": 0.02961141606180913,
+        "failure_probability": 0.6206991704007561,
+        "failure_risks": {
+          "electrothermal": 0.14679989729044357,
+          "locked": 0.0012902431057743712,
+          "overload": 0.33941059504824495
+        },
+        "constrained_ei": 0.012464534726738584,
+        "observations": 18,
+        "regression_samples": 12,
+        "acquisition": 0.012464534726738584
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload a93d9a570cbfdb98 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 13.969249217400607,
+                    "layer_2": 14.824574798538453
+                  },
+                  "drop_mv": 23.475613568035378
+                },
+                {
+                  "cells_per_layer": 690,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 13.854578426975678,
+                    "layer_2": 14.7573208137122
+                  },
+                  "drop_mv": 23.469077706403066,
+                  "max_delta_c": 0.11467079042492934,
+                  "drop_relative": 0.00027848821815986834
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 23.469077706403496,
+            "temp_c": 14.7573208137122,
+            "element_violations": [
+              {
+                "element_id": "a93d9a570cbfdb98",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 31.88619292869487,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 31.88619292869487,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.10293526785714287,
+                "peak_rise_c": 13.854578426975678,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.246443193914075
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.04562127976190476,
+                "peak_rise_c": 14.7573208137122,
+                "hotspot_mil": [
+                  541.6015625,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.3127243501197445
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "c32",
+      "strategy": "add_parallel_layer_shunt",
+      "parameters": {
+        "track_ids": [
+          "c301000000000001"
+        ],
+        "shunt_width_mil": 69.81,
+        "vias_per_end": 3
+      },
+      "reasons": [
+        "nominal: overload 8c2f27fcab79f2ff L1 ipc_temp_rise_c",
+        "nominal: overload debd4423e0db6278 L1 ipc_temp_rise_c"
+      ],
+      "eligible": false,
+      "sha256": "183d4ea75064e579cb557c7c58810d7f8e0b8f6d0e9f17e4e5b8852c7fadd1ad",
+      "edits": 25,
+      "lock_displacement_mm": 0,
+      "geometry_sha256": "1524089bbf7a5753fb92f63d8c82072f24bf0c49ad004feb1775d1599ffd6953",
+      "round": 3,
+      "fidelity": "adaptive",
+      "coarse": {
+        "model": "isothermal_dc",
+        "temperature_c": 25.0,
+        "step_mil": 40.0,
+        "verified": false,
+        "cells": 0,
+        "mesh_converged": null,
+        "reason": null,
+        "code": null,
+        "drop_mv": 24.21913783132368,
+        "joule_w": 0.08476698240963382,
+        "prior_cost": 0.3569291074630609
+      },
+      "surrogate": {
+        "predicted_cost": 0.5163678971047553,
+        "expected_improvement": 0.03487271196207577,
+        "sigma": 0.01674866981566863,
+        "failure_probability": 0.9366784100300101,
+        "failure_risks": {
+          "electrothermal": 0.0009331310870715933,
+          "locked": 0.004207020836748964,
+          "overload": 0.8728732421359369
+        },
+        "constrained_ei": 0.0022081955680041234,
+        "observations": 18,
+        "regression_samples": 12,
+        "acquisition": 0.0022081955680041234
+      },
+      "adaptive": {
+        "eligible": false,
+        "failure": "overload",
+        "reasons": [
+          "nominal: overload 8c2f27fcab79f2ff L1 ipc_temp_rise_c",
+          "nominal: overload debd4423e0db6278 L1 ipc_temp_rise_c"
+        ],
+        "objectives": null,
+        "corners": [
+          {
+            "name": "nominal",
+            "verified": true,
+            "within_limits": true,
+            "dfm": 0,
+            "feedback": null,
+            "thermal_convergence": {
+              "converged": true,
+              "levels": [
+                {
+                  "cells_per_layer": 672,
+                  "min_pitch_mm": 1.1369523809523794,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 15.688120302308642,
+                    "layer_2": 16.342841261665836
+                  },
+                  "drop_mv": 25.69391862553998
+                },
+                {
+                  "cells_per_layer": 690,
+                  "min_pitch_mm": 0.5684761904761882,
+                  "required_pitch_mm": null,
+                  "sources_resolved": true,
+                  "near_limit": false,
+                  "rises_c": {
+                    "layer_1": 15.705921296430333,
+                    "layer_2": 16.274870170943952
+                  },
+                  "drop_mv": 25.688349396176072,
+                  "max_delta_c": 0.06797109072188334,
+                  "drop_relative": 0.000216799813721622
+                }
+              ],
+              "relative": 0.06,
+              "absolute_c": 0.2,
+              "near_limit_fraction": 0.05,
+              "fixed_electrical_cells": 0,
+              "near_limit_refined": false
+            },
+            "drop_mv": 25.68834939617659,
+            "temp_c": 16.274870170943952,
+            "element_violations": [
+              {
+                "element_id": "8c2f27fcab79f2ff",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 54.86094198842641,
+                "limit": 30.0
+              },
+              {
+                "element_id": "debd4423e0db6278",
+                "kind": "VIA",
+                "layer_id": 1,
+                "field": "ipc_temp_rise_c",
+                "value": 60.96249603936721,
+                "limit": 30.0
+              }
+            ],
+            "ipc_peak_c": 60.96249603936721,
+            "failure_code": null,
+            "thermal_layers": [
+              {
+                "layer_id": 1,
+                "z_mm": 0.027500000000000004,
+                "copper_fraction": 0.09577008928571426,
+                "peak_rise_c": 15.705921296430333,
+                "hotspot_mil": [
+                  149.8046875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.5339350060909074
+              },
+              {
+                "layer_id": 2,
+                "z_mm": 1.5725,
+                "copper_fraction": 0.05093005952380953,
+                "peak_rise_c": 16.274870170943952,
+                "hotspot_mil": [
+                  518.5546875,
+                  861.6666666666665
+                ],
+                "mean_rise_c": 3.6454773989057885
+              }
+            ],
+            "devices": [],
+            "transient": {},
+            "crowding": {
+              "verified": false,
+              "peak_a_mm2": null,
+              "reason": "1D branch averages only, no resolved 2D sheet"
+            },
+            "pour_findings": [],
+            "impedance": 0
+          }
+        ]
       }
     }
   ],
@@ -1156,8 +4550,7 @@
   },
   "pareto": [
     "original",
-    "c01",
-    "c05"
+    "c04"
   ],
   "pdn": {
     "verified": false,
@@ -1181,7 +4574,7 @@
     "meets_target": null,
     "initial_frequency_points": 301,
     "frequency_converged": false,
-    "model": "RL traces and barrels, equipotential planes, estimated package ESR/ESL, no mutual inductance",
+    "model": "Coupled traces and barrels, equipotential planes, frequency-dependent losses, package RLC",
     "vrm_r_ohm": 0.015,
     "vrm_l_h": 2.5e-07,
     "relative_permittivity": 4.5
@@ -1193,14 +4586,14 @@
     "active_load_indices": [
       0
     ],
-    "adjoint_residual": 0.0,
+    "adjoint_residual": 1.1102230246251565e-16,
     "reciprocity_relative": 0.0,
     "tracks": [
       {
         "element_id": "c301000000000001",
         "layer_id": 1,
         "width_mil": 10.0,
-        "d_drop_mv_per_mil": -26.12199631549073
+        "d_drop_mv_per_mil": -28.177778892461948
       }
     ],
     "via_segments": []
@@ -1237,26 +4630,33 @@
       "pdn": null
     },
     "failed": [],
-    "official_drc": "not_requested"
+    "official_drc": "not_requested",
+    "signed_off": false
   },
   "search_rounds": [
     {
       "round": 1,
-      "attempted": 3,
+      "attempted": 12,
+      "coarse": 8,
+      "adaptive": 6,
       "solved": 3,
-      "rejected": 1
+      "rejected": 11
     },
     {
       "round": 2,
-      "attempted": 3,
-      "solved": 3,
-      "rejected": 1
+      "attempted": 12,
+      "coarse": 9,
+      "adaptive": 6,
+      "solved": 1,
+      "rejected": 11
     },
     {
       "round": 3,
-      "attempted": 3,
-      "solved": 2,
-      "rejected": 2
+      "attempted": 8,
+      "coarse": 7,
+      "adaptive": 4,
+      "solved": 0,
+      "rejected": 8
     }
   ],
   "verified_corners": [
@@ -1265,11 +4665,79 @@
       "verified": true,
       "within_limits": true,
       "dfm": 0,
-      "drop_mv": 22.560773917007282,
-      "temp_c": 4.843948901069726,
+      "feedback": null,
+      "thermal_convergence": {
+        "converged": true,
+        "levels": [
+          {
+            "cells_per_layer": 672,
+            "min_pitch_mm": 1.1369523809523794,
+            "required_pitch_mm": null,
+            "sources_resolved": true,
+            "near_limit": false,
+            "rises_c": {
+              "layer_1": 13.664950222488045,
+              "layer_2": 14.840688156489731
+            },
+            "drop_mv": 23.360517947638783
+          },
+          {
+            "cells_per_layer": 702,
+            "min_pitch_mm": 0.5684761904761882,
+            "required_pitch_mm": null,
+            "sources_resolved": true,
+            "near_limit": false,
+            "rises_c": {
+              "layer_1": 13.58554150393122,
+              "layer_2": 14.76979968139113
+            },
+            "drop_mv": 23.35350959876284,
+            "max_delta_c": 0.07940871855682552,
+            "drop_relative": 0.0003000983148294563
+          }
+        ],
+        "relative": 0.03,
+        "absolute_c": 0.1,
+        "near_limit_fraction": 0.05,
+        "fixed_electrical_cells": 0,
+        "near_limit_refined": false
+      },
+      "drop_mv": 23.353509598763367,
+      "temp_c": 14.76979968139113,
       "element_violations": [],
-      "ipc_peak_c": 14.189561913233552,
+      "ipc_peak_c": 14.169495458651186,
       "failure_code": null,
+      "thermal_layers": [
+        {
+          "layer_id": 1,
+          "z_mm": 0.027500000000000004,
+          "copper_fraction": 0.10451636904761905,
+          "peak_rise_c": 13.58554150393122,
+          "hotspot_mil": [
+            483.984375,
+            872.8571428571428
+          ],
+          "mean_rise_c": 3.229228144600188
+        },
+        {
+          "layer_id": 2,
+          "z_mm": 1.5725,
+          "copper_fraction": 0.046558779761904756,
+          "peak_rise_c": 14.76979968139113,
+          "hotspot_mil": [
+            564.6484375,
+            861.6666666666665
+          ],
+          "mean_rise_c": 3.29764027842651
+        }
+      ],
+      "devices": [],
+      "transient": {},
+      "crowding": {
+        "verified": false,
+        "peak_a_mm2": null,
+        "reason": "1D branch averages only, no resolved 2D sheet"
+      },
       "pour_findings": [],
       "impedance": 0
     },
@@ -1278,11 +4746,79 @@
       "verified": true,
       "within_limits": true,
       "dfm": 0,
-      "drop_mv": 27.925074103825054,
-      "temp_c": 6.619503344348663,
+      "feedback": null,
+      "thermal_convergence": {
+        "converged": true,
+        "levels": [
+          {
+            "cells_per_layer": 672,
+            "min_pitch_mm": 1.1369523809523794,
+            "required_pitch_mm": null,
+            "sources_resolved": true,
+            "near_limit": false,
+            "rises_c": {
+              "layer_1": 18.972766151382505,
+              "layer_2": 20.664976966633073
+            },
+            "drop_mv": 29.301254360431816
+          },
+          {
+            "cells_per_layer": 702,
+            "min_pitch_mm": 0.5684761904761882,
+            "required_pitch_mm": null,
+            "sources_resolved": true,
+            "near_limit": false,
+            "rises_c": {
+              "layer_1": 18.856613609286097,
+              "layer_2": 20.559484450257376
+            },
+            "drop_mv": 29.288749474695322,
+            "max_delta_c": 0.11615254209640824,
+            "drop_relative": 0.0004269518487737981
+          }
+        ],
+        "relative": 0.03,
+        "absolute_c": 0.1,
+        "near_limit_fraction": 0.05,
+        "fixed_electrical_cells": 0,
+        "near_limit_refined": false
+      },
+      "drop_mv": 29.288749474694953,
+      "temp_c": 20.559484450257376,
       "element_violations": [],
-      "ipc_peak_c": 19.129154167196134,
+      "ipc_peak_c": 19.091748231548625,
       "failure_code": null,
+      "thermal_layers": [
+        {
+          "layer_id": 1,
+          "z_mm": 0.027500000000000004,
+          "copper_fraction": 0.10177083333333332,
+          "peak_rise_c": 18.856613609286097,
+          "hotspot_mil": [
+            472.4609375,
+            861.6666666666665
+          ],
+          "mean_rise_c": 4.451868623482637
+        },
+        {
+          "layer_id": 2,
+          "z_mm": 1.5725,
+          "copper_fraction": 0.04653273809523809,
+          "peak_rise_c": 20.559484450257376,
+          "hotspot_mil": [
+            564.6484375,
+            861.6666666666665
+          ],
+          "mean_rise_c": 4.552353830391603
+        }
+      ],
+      "devices": [],
+      "transient": {},
+      "crowding": {
+        "verified": false,
+        "peak_a_mm2": null,
+        "reason": "1D branch averages only, no resolved 2D sheet"
+      },
       "pour_findings": [],
       "impedance": 0
     },
@@ -1291,15 +4827,107 @@
       "verified": true,
       "within_limits": true,
       "dfm": 0,
-      "drop_mv": 22.26970771150505,
-      "temp_c": 4.769128594968681,
+      "feedback": null,
+      "thermal_convergence": {
+        "converged": true,
+        "levels": [
+          {
+            "cells_per_layer": 672,
+            "min_pitch_mm": 1.1369523809523794,
+            "required_pitch_mm": null,
+            "sources_resolved": true,
+            "near_limit": false,
+            "rises_c": {
+              "layer_1": 13.493461600969411,
+              "layer_2": 14.633175902405783
+            },
+            "drop_mv": 23.04901216981949
+          },
+          {
+            "cells_per_layer": 702,
+            "min_pitch_mm": 0.5684761904761882,
+            "required_pitch_mm": null,
+            "sources_resolved": true,
+            "near_limit": false,
+            "rises_c": {
+              "layer_1": 13.415318947799042,
+              "layer_2": 14.562281073980326
+            },
+            "drop_mv": 23.042086368194827,
+            "max_delta_c": 0.07814265317036906,
+            "drop_relative": 0.00030057181081588223
+          }
+        ],
+        "relative": 0.03,
+        "absolute_c": 0.1,
+        "near_limit_fraction": 0.05,
+        "fixed_electrical_cells": 0,
+        "near_limit_refined": false
+      },
+      "drop_mv": 23.042086368194603,
+      "temp_c": 14.562281073980326,
       "element_violations": [],
-      "ipc_peak_c": 13.891665131096145,
+      "ipc_peak_c": 13.872264646368333,
       "failure_code": null,
+      "thermal_layers": [
+        {
+          "layer_id": 1,
+          "z_mm": 0.027500000000000004,
+          "copper_fraction": 0.10452380952380952,
+          "peak_rise_c": 13.415318947799042,
+          "hotspot_mil": [
+            483.984375,
+            872.8571428571428
+          ],
+          "mean_rise_c": 3.186826649567893
+        },
+        {
+          "layer_id": 2,
+          "z_mm": 1.5725,
+          "copper_fraction": 0.04664062499999999,
+          "peak_rise_c": 14.562281073980326,
+          "hotspot_mil": [
+            564.6484375,
+            861.6666666666665
+          ],
+          "mean_rise_c": 3.253004814786594
+        }
+      ],
+      "devices": [],
+      "transient": {},
+      "crowding": {
+        "verified": false,
+        "peak_a_mm2": null,
+        "reason": "1D branch averages only, no resolved 2D sheet"
+      },
       "pour_findings": [],
       "impedance": 0
     }
   ],
   "official_drc": "not_requested",
-  "all_corners_within_limits": true
+  "official": {
+    "status": "not_requested",
+    "requested": false
+  },
+  "uncertainty": {},
+  "sampling_draws": [],
+  "all_corners_within_limits": true,
+  "exploration": {
+    "method": "hybrid",
+    "seed": 15,
+    "retrieved": [],
+    "attempted": 32,
+    "coarse": 24,
+    "adaptive": 16,
+    "full": 4,
+    "failures": {
+      "locked": 6,
+      "overload": 14,
+      "electrothermal": 1
+    },
+    "generated_offspring": 60,
+    "skipped_locked": 4,
+    "screen_factor": 4,
+    "promotion_factor": 2
+  }
 }

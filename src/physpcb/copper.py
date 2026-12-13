@@ -169,6 +169,9 @@ class CopperModel:
     def rail_key(self, net_name: str) -> tuple:
         return self.layers, tuple(key for key in self._keys if key[2] == net_name)
 
+    def board_key(self) -> tuple:
+        return self.layers, self._keys
+
     def __init__(self, project: PcbProjectModel, *, _previous: CopperModel | None = None):
         self.layers, records = _sources(project)
         self._keys = tuple(key for key, _ in records)

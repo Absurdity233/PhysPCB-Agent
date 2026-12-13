@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121619">
+  <title>三维物理工作台 · PhysPCB</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./workbench.js"></script>
+</head>
+<body>
+<header>
+  <a class="home" href="/" title="返回本地工作台" aria-label="返回本地工作台">
+    <i data-lucide="arrow-left"></i><i data-lucide="circuit-board"></i><strong>PhysPCB</strong>
+  </a>
+  <span id="title">三维物理工作台</span>
+  <div class="selection">
+    <select id="candidate" aria-label="优化候选" disabled><option>当前工程</option></select>
+    <i data-lucide="chevron-down"></i>
+  </div>
+  <button id="compare" aria-pressed="false" title="同步对照原板" disabled><i data-lucide="columns-2"></i><span>同步对比</span></button>
+  <button id="panel" title="显示或隐藏参数面板" aria-label="参数面板" aria-controls="sidebar"><i data-lucide="sliders-horizontal"></i></button>
+</header>
+<main>
+  <section id="workspace" aria-label="三维电路板">
+    <div class="bar">
+      <div class="mode">
+        <button data-mode="pcb" aria-pressed="true"><i data-lucide="box"></i>实体</button>
+        <button data-mode="heat" aria-pressed="false" disabled><i data-lucide="thermometer"></i>温度</button>
+        <button data-mode="flow" aria-pressed="false" disabled><i data-lucide="zap"></i>电流</button>
+      </div>
+      <div class="quick">
+        <button id="separate" aria-pressed="false" title="分离全部铜层"><i data-lucide="layers"></i><span>爆炸</span></button>
+        <button id="slice" aria-pressed="false" title="沿 X 轴剖切"><i data-lucide="scissors"></i><span>剖切</span></button>
+        <button id="reset" title="重置视角" aria-label="重置视角"><i data-lucide="rotate-ccw"></i></button>
+      </div>
+    </div>
+    <div id="canvas-box">
+      <canvas id="pcb" aria-label="电路板三维场景"></canvas>
+      <div class="side" id="original" hidden></div>
+      <div class="side" id="selected" hidden></div>
+      <button id="marker" title="定位测点" hidden><i data-lucide="crosshair"></i><span></span></button>
+      <div id="reading" hidden>
+        <div class="row"><strong id="part"></strong><button aria-label="关闭测点" id="dismiss"><i data-lucide="x"></i></button></div>
+        <div id="coords"></div>
+        <div id="detail"></div>
+        <div id="reason"></div>
+      </div>
+      <div class="camera">
+        <button id="plus" title="放大" aria-label="放大"><i data-lucide="plus"></i></button>
+        <button id="minus" title="缩小" aria-label="缩小"><i data-lucide="minus"></i></button>
+        <button id="top" title="顶视图" aria-label="顶视图"><i data-lucide="square"></i></button>
+        <button id="fit" title="适应窗口" aria-label="适应窗口"><i data-lucide="scan"></i></button>
+      </div>
+      <canvas id="axes" width="156" height="156" aria-hidden="true"></canvas>
+      <div id="legend" hidden><span id="legend-title"></span><span id="low"></span><div></div><span id="high"></span></div>
+      <div id="scale"></div>
+      <div id="loading" role="status"><div></div><span>正在读取工程与物理场…</span><button id="retry" hidden>重试</button></div>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <footer>
+      <button id="play" aria-label="播放瞬态" title="播放或暂停瞬态" disabled><i data-lucide="play"></i></button>
+      <div id="time"><b id="instant">稳态</b><span id="phase"></span></div>
+      <input type="range" id="frame" aria-label="瞬态时间轴" min="0" value="0" disabled>
+      <select id="speed" aria-label="播放倍速" disabled>
+        <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option>
+      </select>
+      <button id="steady" title="稳态温度场" aria-pressed="true" disabled>稳态</button>
+    </footer>
+  </section>
+  <aside id="sidebar" aria-label="物理参数">
+    <section>
+      <h2><i data-lucide="activity"></i>物理指标<span id="net"></span></h2>
+      <dl id="metrics"></dl>
+      <button id="hotspot" disabled><i data-lucide="locate-fixed"></i>板面热点<b></b></button>
+      <button id="junction" hidden></button>
+    </section>
+    <section>
+      <h2><i data-lucide="layers"></i>图层<span id="layer-count"></span></h2>
+      <div class="slider"><label for="spread">层间展开</label><input type="range" id="spread" min="0" max="100" value="0"><output id="spread-value">0%</output></div>
+      <div class="slider"><label for="cut">剖切位置</label><input type="range" id="cut" min="0" max="100" value="100"><output id="cut-value">全部</output></div>
+      <div id="layers"></div>
+    </section>
+    <section id="scatter" hidden>
+      <h2><i data-lucide="chart-scatter"></i>Pareto 前沿<span id="count"></span></h2>
+      <div class="row">
+        <label>Y<select id="vertical" aria-label="纵轴指标"></select></label>
+        <label>X<select id="horizontal" aria-label="横轴指标"></select></label>
+      </div>
+      <div id="plot"></div>
+      <div class="keys"><span>前沿</span><span>其余</span><span>不通过</span><span>当前</span></div>
+    </section>
+    <section id="feedback" hidden>
+      <h2><i data-lucide="zap"></i>稳态电热耦合<span id="convergence"></span></h2>
+      <div id="losses"></div>
+    </section>
+    <section id="violations" hidden>
+      <h2><i data-lucide="triangle-alert"></i>违规与提醒<span></span></h2>
+      <div></div>
+    </section>
+    <small id="sha"></small>
+  </aside>
+</main>
+</body>
+</html>

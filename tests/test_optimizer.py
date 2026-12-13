@@ -18,7 +18,7 @@ def test_parallel_search_matches_serial_and_protects_files(tmp_path, capsys):
     config = load_project_config(SRC, CONFIG)
     src_hashes = optimizer._hashes(SRC)
     out = tmp_path / "parallel"
-    assert cli.main(["optimize", str(SRC), "--config", str(CONFIG), "--out", str(out)]) == 0
+    assert cli.main(["optimize", str(SRC), "--config", str(CONFIG), "--out", str(out), "--no-verify-cli"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data == json.loads((out / "optimization.json").read_text(encoding="utf-8"))
     assert data["status"] == "IMPROVED" and data["selected"] in data["pareto"]
@@ -31,7 +31,7 @@ def test_parallel_search_matches_serial_and_protects_files(tmp_path, capsys):
     assert optimizer._hashes(out / "original") == src_hashes == optimizer._hashes(SRC)
     assert optimizer._hashes(out / "best") == data["best_files"]
     serial = replace(config, optimization=replace(config.optimization, workers=1))
-    repeat = optimizer.optimize_project(SRC, tmp_path / "serial", serial)
+    repeat = optimizer.optimize_project(SRC, tmp_path / "serial", serial, verify_cli=False)
     assert repeat["best_sha256"] == data["best_sha256"]
     assert repeat["verified_corners"] == data["verified_corners"]
     assert repeat["pareto"] == data["pareto"]
@@ -47,7 +47,7 @@ def test_mcp_config_and_unavailable_pdn_are_fail_closed(tmp_path):
     body["optimization"] = {"require_pdn": True, "corners": [{"name": "half", "current_scale": 0.5}]}
     custom = tmp_path / "plan.json"
     custom.write_text(json.dumps(body), encoding="utf-8")
-    result = mcp_server.call_tool("heal_pcb", dict(project_path=str(SRC), optimize=True,
+    result = mcp_server.call_tool("heal_pcb", dict(project_path=str(SRC), optimize=True, verify_cli=False,
                                   config_path=str(custom), output_dir=str(tmp_path / "mcp")))
     data = json.loads(result["content"][0]["text"])
     assert data["status"] == "UNVERIFIED"
@@ -66,11 +66,11 @@ def test_fault_in_worker_does_not_remove_original_or_other_options(tmp_path, mon
         return dispatch(tx, name, params)
 
     monkeypatch.setattr(optimizer, "_dispatch_operator", simulate)
-    result = optimizer.optimize_project(SRC, tmp_path / "error", config)
+    result = optimizer.optimize_project(SRC, tmp_path / "error", config, verify_cli=False)
     assert "test worker fault" in result["candidates"][1]["reasons"][0]
     assert "c01" not in result["pareto"] and result["status"] == "IMPROVED"
     config.lock.locked_nets = ["VBUS_PWR"]
-    unchanged = optimizer.optimize_project(SRC, tmp_path / "locked", config)
+    unchanged = optimizer.optimize_project(SRC, tmp_path / "locked", config, verify_cli=False)
     assert unchanged["status"] == "UNCHANGED"
     assert unchanged["original_sha256"] == unchanged["best_sha256"]
 

@@ -326,7 +326,34 @@ def _solver_section(result: HealingRunResult) -> str:
                 details.append(f"等温 {fmt(data, 'isothermal_c')} °C，未求解温升")
             elif stats.get("thermal_boundary") == "fixed_source":
                 details.append(f"缺少有效板框，供电端固定为 {fmt(data, 'ambient_c')} °C")
-            elif stats.get("thermal_boundary") == "lumped_substrate":
+            elif stats.get("thermal_boundary") == "layered_3d":
+                field = stats["thermal_3d"]
+                details.append(f"分层热网每层 {field['cells_per_layer']} 单元，{field['barrels']} 个金属化孔")
+                for layer in field["layers"]:
+                    details.append(f"L{layer['layer_id']} 峰值温升 {layer['peak_rise_c']:.2f} °C")
+                for dev in field["devices"]:
+                    details.append(f"{dev['designator']} 耗散 {dev['power_w']:.3g} W，结温 {dev['junction_c']:.2f} °C")
+            if data.get("transient"):
+                pulse = data["transient"]
+                details.append(f"瞬态 {len(pulse['steps'])} 步，最大压降 {pulse['max_drop_mv']:.3f} mV，峰值温升 {pulse['peak_rise_c']:.3f} °C")
+            feedback = data.get("feedback", {})
+            if feedback:
+                tones = feedback.get("spectrum", [])
+                joint = feedback.get("converged") and feedback.get("frequency_converged")
+                details.append("电热与频域联合收敛" if joint else "电热与频域联合收敛未验证")
+                if tones:
+                    details.append(f"{len(tones)} 个工作频点，板内交流损耗 "
+                                   f"{sum(tone['board_w'] for tone in tones)*1000:.4g} mW")
+                    for tone in tones:
+                        details.append(f"{tone['frequency_hz']/1e6:g} MHz，板内损耗 {tone['board_w']*1000:.4g} mW")
+                else:
+                    details.append("无工作频谱，扫频激励未计入热源")
+            if data.get("crowding"):
+                crowd = data["crowding"]
+                details.append(f"铜面局部电流密度 {crowd['peak_a_mm2']:.2f} A/mm²" if crowd["verified"] else "铜面局部电流密度未验证")
+            for item in data.get("element_violations", []):
+                details.append(f"{item['element_id']} {item['field']} 超限或证据不足")
+            if stats.get("thermal_boundary") == "lumped_substrate":
                 details.append(
                     f"环境 {fmt(data, 'ambient_c')} °C，板材等效导热系数 {fmt(data, 'substrate_k_w_mk')} W/(m·K)，"
                     f"双面各按 {fmt(data, 'convection_w_m2k')} W/(m²·K) 对流散热"

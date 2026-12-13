@@ -55,7 +55,7 @@ def _laplacian(n, a, b, weight):
                        (np.r_[a, b, a, b], np.r_[a, b, b, a])), shape=(n, n)).tocsc()
 
 
-def _assemble(project, sheets, branches, node_count, oz, step, max_cells):
+def _assemble(project, sheets, branches, node_count, oz, step, max_cells, focus):
     # One physical nodal network per connected rail. A via segment is stamped
     # exactly once, between its two physical copper midplanes.
     resistances = []
@@ -90,9 +90,12 @@ def _assemble(project, sheets, branches, node_count, oz, step, max_cells):
     areas = [exposed]
     offset = node_count
     sheet_counts = []
-    for layer, geom, contacts in sheets:
+    mesh_data = []
+    for index, (layer, geom, contacts) in enumerate(sheets):
         mesh = build_mesh(geom, [shape for _, shape in contacts], step_mil=step,
-                          refinement=1, max_cells=max_cells - (offset - node_count))
+                          refinement=1, max_cells=max_cells - (offset - node_count),
+                          focus_points=focus[index] if index < len(focus) else ())
+        mesh_data.append((layer, mesh, contacts, geom))
         count = len(mesh.areas)
         sheet_counts.append({"layer": layer, "cells": count, "area_mil2": float(mesh.areas.sum())})
         areas.append(mesh.areas * MIL_TO_M**2)
@@ -116,12 +119,12 @@ def _assemble(project, sheets, branches, node_count, oz, step, max_cells):
         raise ValueError("Invalid electrical network")
     if connected_components(_laplacian(offset, a, b, 1 / resistance), directed=False, return_labels=False) != 1:
         raise ValueError("Mesh disconnected a required terminal")
-    return a, b, resistance, area, sheet_counts
+    return a, b, resistance, area, sheet_counts, mesh_data
 
 
 def _level(project, sheets, branches, node_count, oz, step, source, loads, heat,
-           isothermal_c, max_iterations, max_cells):
-    a, b, r20, area, counts = _assemble(project, sheets, branches, node_count, oz, step, max_cells)
+           isothermal_c, max_iterations, max_cells, locations, layered, focus, operating):
+    a, b, r20, area, counts, mesh_data = _assemble(project, sheets, branches, node_count, oz, step, max_cells, focus)
     n = len(area)
     injected = np.zeros(n)
     extra_heat = np.zeros(n)
@@ -140,13 +143,27 @@ def _level(project, sheets, branches, node_count, oz, step, source, loads, heat,
     estimate = board is None or not board.is_valid or board.area <= 0
     board_area = 0 if estimate else board.area * MIL_TO_M**2
     h_board = 2 * H_FACE * board_area
-    if isothermal_c is None:
+    if layered:
+        from physpcb.physics.thermal_3d import CoupledField
+        import physpcb.field_capture as capture
+        field = CoupledField(layered, locations, branches, mesh_data, a, b, extra_heat)
+        if operating is not None:
+            operating.bind(field, locations, branches, mesh_data, extra_heat)
+        if not operating or not operating.index:
+            capture.bind(field, branches, locations, mesh_data)
+        result = field.steady(r20, injected, source, max_iterations)
+        v, temp, r, currents, power, G, it, delta, thermal_error, rejection = result
+        capture.steady(field, currents)
+    elif isothermal_c is None:
         to_board = np.zeros(n) if estimate else area * K_FR4 / (0.5e-3 * project.board_thickness_mm)
         # Solve temperatures relative to the single board node. Absolute
         # board rise follows from the sum of all applied and dissipated heat.
         thermal = _laplacian(n, a, b, K_CU * RHO_CU_20C / r20) + diags(to_board)
         solve_heat = factorized(thermal[keep][:, keep].tocsc() if estimate else thermal.tocsc())
-    for it in range(1, max_iterations + 1):
+    for iteration in range(1, max_iterations + 1):
+        if layered:
+            break
+        it = iteration
         absolute = (AMBIENT_C + (temp[a] + temp[b]) / 2) if isothermal_c is None else isothermal_c
         r = r20 * (1 + ALPHA_CU * (absolute - 20.0))
         if not np.isfinite(r).all() or r.min() <= 0:
@@ -197,13 +214,17 @@ def _level(project, sheets, branches, node_count, oz, step, source, loads, heat,
                  spreading_model=None if estimate or isothermal_c is not None else "45deg_trace_radial_via")
     if isothermal_c is None:
         stats["heat_rejected_w"] = rejection
+    if layered:
+        stats.update(field.summary())
+    from physpcb.physics.crowding import evaluate_crowding
+    stats["crowding"] = evaluate_crowding(project, mesh_data, branches, currents, oz, step)
     for key in ("kcl_relative", "electrical_energy_relative", "thermal_energy_relative"):
         if not stats[key] <= LIMITS[key]:
             raise ValueError(f"{key} residual exceeds tolerance: {stats[key]:g}")
     for i, br in enumerate(branches):
         br.update(current_a=float(abs(currents[i])), dv_mv=float(abs(currents[i]*r[i])*1000),
                   dt_c=float(max(temp[a[i]], temp[b[i]])), r_ohm=float(r[i]))
-    return v, stats, G
+    return v, stats, G, (field if layered else None)
 
 
 def _series_reduction(branches, protected, n):
@@ -245,8 +266,80 @@ def _series_reduction(branches, protected, n):
     return nodes, remap, runs
 
 
+def _thermal_refine(project, copper, oz, thermal_model, diagnostics, result, reevaluate,
+                    max_rise_c, max_drop_mv):
+    """Hold electrical faces fixed while refining localized thermal control volumes."""
+    from physpcb.physics.thermal_3d import LayeredBoard
+
+    mesh = thermal_model.get("mesh", {})
+    absolute_c = mesh.get("absolute_c", 0.1)
+    relative = mesh.get("relative", 0.03)
+    margin = mesh.get("near_limit_fraction", 0.05)
+    levels = []
+    proof = dict(converged=False, levels=levels, relative=relative, absolute_c=absolute_c,
+                 near_limit_fraction=margin, fixed_electrical_cells=result[1]["cells"])
+    diagnostics["thermal_convergence"] = proof
+    focus = []
+    last = {}
+    for level in range(mesh.get("max_levels", 7)):
+        if level:
+            board = LayeredBoard(project, copper, oz, thermal_model, refinement=level, hotspots=focus,
+                                 operating_heat=field.operating.focus if field.operating else ())
+            result = reevaluate(board)
+        _, stats, _, field = result
+        spatial = stats["thermal_3d"]
+        if not level:
+            focus = [sheet["hotspot_mil"] for sheet in spatial["layers"]]
+        rise = {f"layer_{s['layer_id']}": s["peak_rise_c"] for s in spatial["layers"]}
+        rise.update({d["designator"]: d["junction_c"]-field.board.ambient for d in spatial["devices"]})
+        targets = [(stats["drop_mv"], max_drop_mv), (stats["temperature_rise_c"], max_rise_c)]
+        targets.extend((d["junction_c"],d.get("max_junction_c")) for d in spatial["devices"])
+        close = any(limit and abs(value-limit) <= margin * limit for value, limit in targets)
+        required = field.board.required_pitch()
+        # Both in-plane axes must resolve each designated thermal landing.
+        resolved = required is None or max(spatial["pitch_mm"]) / 2**level <= required + 1e-12
+        entry = dict(cells_per_layer=spatial["cells_per_layer"], min_pitch_mm=spatial["min_pitch_mm"],
+                     required_pitch_mm=required, sources_resolved=resolved, near_limit=close,
+                     rises_c=rise, drop_mv=stats["drop_mv"])
+        if level:
+            diffs = {k:abs(v-last[k]) for k,v in rise.items()}
+            entry["max_delta_c"] = max(diffs.values())
+            entry["drop_relative"] = abs(stats["drop_mv"]-levels[-1]["drop_mv"])/max(1e-9,stats["drop_mv"])
+            # Recheck with a smaller error allowance when a measured change
+            # could flip either the electrical or thermal pass/fail decision.
+            margin_crossing = any(
+                limit is not None and abs(value-limit) <=
+                (abs(stats["drop_mv"] - levels[-1]["drop_mv"]) if i == 0 else max(diffs.values()))
+                for i, (value, limit) in enumerate(targets)
+            )
+            close = close or margin_crossing
+            entry["near_limit"] = close
+            tol_scale = 0.5 if close else 1.0
+            ready = (resolved and (not close or level >= 2) and not margin_crossing and
+                     entry["cells_per_layer"] > levels[-1]["cells_per_layer"] and
+                     entry["drop_relative"] <= 0.02*tol_scale and
+                     all(diffs[k] <= tol_scale * max(absolute_c, relative*abs(v)) for k,v in rise.items()))
+            if ready:
+                levels.append(entry)
+                proof.update(converged=True, near_limit_refined=any(e["near_limit"] for e in levels))
+                spatial.update(field.board.temperatures(field.temp))
+                dissipation = field.mapping.T @ field.dc_powers
+                board = field.board
+                diagnostics["dc_heat"] = [
+                    dict(layer_id=board.layers[j//board.n], xy=board.centers[j%board.n].tolist(),
+                         power_w=float(dissipation[j]))
+                    for j in np.flatnonzero(dissipation > 0)
+                ]
+                return result
+        levels.append(entry)
+        last = rise
+    raise ValueError("Thermal spatial convergence not demonstrated within mesh budget")
+
+
 def solve_network(project, sheets, branches, node_count, oz, source, loads, heat, diagnostics,
-                  *, step_mil=None, max_levels=3, max_cells=60000, max_iterations=40, isothermal_c=None):
+                  *, locations, copper, thermal_model, step_mil=None, max_levels=3, max_cells=60000,
+                  max_iterations=40, isothermal_c=None, element_limits=None, max_rise_c=None, max_drop_mv=None,
+                  operating=None):
     if any(type(value) is not int or value < 1 for value in (max_levels, max_iterations, max_cells)):
         raise ValueError("Solver budgets must be positive integers")
     for value in (step_mil, isothermal_c):
@@ -261,6 +354,14 @@ def solve_network(project, sheets, branches, node_count, oz, source, loads, heat
     heat = {remap[k]: value for k, value in heat.items()}
     sheets = [(lid, geom, [(remap[node], shape) for node, shape in ports]) for lid, geom, ports in sheets]
     reduced = [run for run, _ in runs]
+    for run, parts in runs:
+        run["segments"] = [(br["start_xy"], br["end_xy"]) for br, _ in parts]
+        run["flow_segments"] = [(br["element_id"], br["start_xy"], br["end_xy"]) if br["v"] == end else
+                                (br["element_id"], br["end_xy"], br["start_xy"]) for br, end in parts]
+    layered = None
+    if isothermal_c is None and (operating or thermal_model or (len(copper.layers) >= 4 and project.board_outline)):
+        from physpcb.physics.thermal_3d import LayeredBoard
+        layered = LayeredBoard(project, copper, oz, thermal_model)
     if step_mil is None:
         area = sum(geom.area for _, geom, _ in sheets)
         step_mil = max(1.0, math.sqrt(area / 1750))
@@ -269,16 +370,31 @@ def solve_network(project, sheets, branches, node_count, oz, source, loads, heat
                        levels=[], verified=False)
     previous = None
     for level in range(max_levels):
-        v, stats, G = _level(project, sheets, reduced, len(nodes), oz, step_mil / 2**level,
-                             source, loads, heat, isothermal_c, max_iterations, max_cells)
+        focus = previous["crowding"].get("focus_mil", []) if previous else []
+        v, stats, G, field = _level(project, sheets, reduced, len(nodes), oz, step_mil / 2**level,
+                                   source, loads, heat, isothermal_c, max_iterations, max_cells,
+                                   [locations[i] for i in nodes], layered, focus, operating)
         diagnostics["levels"].append(stats)
         if previous is not None:
-            for key, field, floor in (("mesh_drop_relative", "drop_mv", 1e-8),
+            for key, metric, floor in (("mesh_drop_relative", "drop_mv", 1e-8),
                                       ("mesh_temperature_relative", "temperature_rise_c", 0.01)):
-                stats[key] = abs(stats[field] - previous[field]) / max(abs(stats[field]), floor)
+                stats[key] = abs(stats[metric] - previous[metric]) / max(abs(stats[metric]), floor)
         if not sheets or (previous and stats["cells"] > previous["cells"] and
                           stats["mesh_drop_relative"] <= LIMITS["mesh_drop_relative"] and
                           stats["mesh_temperature_relative"] <= LIMITS["mesh_temperature_relative"]):
+            if layered:
+                def reevaluate(board):
+                    return _level(project, sheets, reduced, len(nodes), oz, step_mil / 2**level,
+                                  source, loads, heat, isothermal_c, max_iterations, max_cells,
+                                  [locations[i] for i in nodes], board, focus, operating)
+
+                electrical_stats = stats
+                v, stats, G, field = _thermal_refine(project, copper, oz, thermal_model, diagnostics,
+                                                     (v, stats, G, field), reevaluate, max_rise_c, max_drop_mv)
+                for key in ("mesh_drop_relative", "mesh_temperature_relative"):
+                    if key in electrical_stats:
+                        stats[key] = electrical_stats[key]
+                diagnostics["levels"][-1] = stats
             diagnostics.update(stats, verified=True, mesh_converged=True if sheets else None)
             restored = np.zeros(node_count)
             restored[nodes] = v[:len(nodes)]
@@ -293,6 +409,12 @@ def solve_network(project, sheets, branches, node_count, oz, source, loads, heat
             diagnostics["adjoint"] = drop_sensitivity(
                 G, v, source, loads, ((run, [part for part, _ in parts]) for run, parts in runs),
             )
+            from physpcb.physics.crowding import finalize_crowding
+            diagnostics["crowding"] = finalize_crowding(project, branches, oz, diagnostics["levels"])
+            if field and operating is not None:
+                operating.accept(field, diagnostics)
+            if field and thermal_model.get("waveform") and not getattr(operating, "preparing", False):
+                diagnostics["transient"] = field.transient(max_iterations, runs=runs, oz=oz, element_limits=element_limits)
             return restored
         previous = stats
     raise ValueError("Mesh convergence not established within refinement budget")

@@ -308,6 +308,10 @@ def solve_ir_drop(
     solver_options: dict | None = None,
 ) -> IrDropReport:
     """Solve traces, barrels and finite-volume sheets with one electrothermal model."""
+    if (spec.pdn_model and (solver_options or {}).get("isothermal_c") is None and
+            "operating" not in (solver_options or {})):
+        from physpcb.physics.feedback import solve_rails
+        return solve_rails(project, spec, solve_ir_drop, copper, lock, solver_options=solver_options)
     normalized = normalize_tracks(project, spec.net_name)
     if normalized is not project:
         project = normalized
@@ -726,7 +730,10 @@ def solve_ir_drop(
     from physpcb.physics.multiphysics import solve_network
     try:
         relative = solve_network(project, sheets, raw_branches, len(node_list), copper_oz, src_node,
-                                 load_injections, heat_nodes, diagnostics, **(solver_options or {}))
+                                 load_injections, heat_nodes, diagnostics, locations=node_list, copper=model,
+                                 thermal_model=spec.thermal_model, element_limits=spec.element_limits,
+                                 max_rise_c=spec.max_temp_rise_c, max_drop_mv=spec.max_drop_mv,
+                                 **(solver_options or {}))
     except (ArithmeticError, ValueError, RuntimeError, MatrixRankWarning) as exc:
         return unverified_report("POWER_SOLVE_INCOMPLETE", str(exc))
     voltages = spec.nominal_voltage_v + relative

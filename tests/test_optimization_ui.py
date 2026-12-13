@@ -16,7 +16,7 @@ def test_workbench_optimize_and_download_only_selected_snapshot(tmp_path):
     assert "/api/optimize" in web_ui.WORKBENCH_HTML
     assert "离线结果，未签核" in web_ui.WORKBENCH_HTML
     code, result = web_ui.dispatch_api("POST", "/api/optimize", {
-        "project_path": str(PROJECT), "config_path": str(CONFIG),
+        "project_path": str(PROJECT), "config_path": str(CONFIG), "verify_cli": False,
     }, workspace_root=tmp_path)
     assert code == 200, result
     run = tmp_path / "tmp_out/ui_runs" / result["run_id"]
@@ -34,14 +34,16 @@ def test_workbench_optimize_and_download_only_selected_snapshot(tmp_path):
         assert bundle.read("optimization.html") == Path(result["report_path"]).read_bytes()
 
 
-def test_workbench_rejects_missing_config_and_official_drc(tmp_path):
+def test_workbench_rejects_missing_config_and_missing_official_drc(tmp_path, monkeypatch):
     args = {"project_path": str(PROJECT)}
     code, result = web_ui.dispatch_api("POST", "/api/optimize", args, workspace_root=tmp_path)
     assert code == 400 and "配置" in result["error"]
     args.update(config_path=str(CONFIG), verify_cli=True)
+    from types import SimpleNamespace
+    monkeypatch.setattr("physpcb.agent.saved_optimization.LcedaBridge", lambda: SimpleNamespace(available=False))
     code, result = web_ui.dispatch_api("POST", "/api/optimize", args, workspace_root=tmp_path)
-    assert code == 400 and "官方 DRC" in result["error"]
-    assert not (tmp_path / "tmp_out").exists()
+    assert code == 200 and result["official_drc"] == "unverified"
+    assert not result["delivery"]["signed_off"]
 
 
 def test_workbench_never_replaces_an_existing_run(tmp_path, monkeypatch):

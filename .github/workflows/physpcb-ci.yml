@@ -26,6 +26,13 @@ jobs:
       - name: Run 20/20 analytical, 2D EM & 9-mutation physics selftest
         run: physpcb selftest
 
+      - name: Cross-check board temperatures and PDN circuits
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ngspice
+          python scripts/validate_thermal.py
+          python scripts/validate_spice.py
+
       - name: Run full unit & E2E physics test suite
         run: pytest -v
 

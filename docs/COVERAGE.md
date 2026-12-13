@@ -1,22 +1,37 @@
-# PhysPCB-Agent 能力覆盖与诚实工程边界（`COVERAGE`）
+# 能力覆盖与验证边界
 
-> 借鉴形式化硬件验证工程规范：**能算出来的用确定性数学与官方 CLI 算死，算不出来的绝不靠大模型拍脑袋编造，明确留给人工签核。**
+判断一块板能否交付，先区分文件检查、模型计算和实际测量。按下表核对证据，再查看[当前版本的事实账本](FACTS.md)与[验收表](目标验收表.md)。
 
-| 档位 | 能力维度 | 具体覆盖范围 | 物理/技术依据与代码位置 |
-| :---: | :--- | :--- | :--- |
-| 🟢 **确定性证明** | `.eprj3`/`.epcb2` V3 格式合法性 | 多 `DOCHEAD` 折叠、递增 `ticket`、`|\n` 追加事务与 $O(1)$ 回滚 | 本机 `lceda-pro format validate` 字节级零错误校验（[tx_engine.py](../src/physpcb/tx_engine.py)） |
-| 🟢 **确定性证明** | 机械约束锁与不可动器件保护 | 定位孔、指定接插件/器件 `(x, y, angle)` 位移严格 `= 0.00 mm` | 事务前后快照欧氏距离门禁，违例即 $O(1)$ 回滚（[tx_engine.py](../src/physpcb/tx_engine.py)） |
-| 🟢 **确定性证明** | 2.5D 压降、4 层内电层、覆铜跨桥与瞬态热 PDE | 走线/过孔节点导纳矩阵 $G\cdot V=I$、多层内电层扩散电阻桥接；**2.5D 混合节点-有限差分（Hybrid Nodal-FDM）覆铜跨桥 PDE** + **Crank-Nicolson 2D 瞬态脉冲热 PDE** | `scipy.sparse.linalg.spsolve`/`splu` + `20/20` 解析/场解/3D回流与 9 类变异自证（含跨桥缩颈 `-58.0%` 与脉冲温升曲线）（[ir_drop.py](../src/physpcb/physics/ir_drop.py)、[pour_fdm.py](../src/physpcb/physics/pour_fdm.py)） |
-| 🟢 **确定性证明** | 第一性原理 2D 截面静电场解与蚀刻公差预算 | 2D 非均匀网格变介电常数拉普拉斯 FVM（无经验系数）交叉校验微带/带状线/CPWG/奇偶模差分；16 套嘉立创叠层 `±0.02mm` 蚀刻灵敏度 | `ANA_09` / `ANA_10`（场解偏差 `0.59%–1.95%`），集成至 MCP `solve_2d_field_impedance` / `analyze_etch_tolerance`（[field_2d_em.py](../src/physpcb/physics/field_2d_em.py)、[impedance.py](../src/physpcb/physics/impedance.py)） |
-| 🟢 **确定性证明** | PEEC 频域 PDN 阻抗谱与反谐振抑制对比 | FastHenry2 风格 Grover 矩形走线自感 + 过孔柱电感 + 10 kHz–500 MHz 多电容并行 RLC + 优化前后双曲线 Bode 对比（dB 压低量化） | 解析双电容反谐振频率误差 `< 1.3%`（`ANA_07`），集成至 MCP `analyze_pdn_impedance`、报告与 `physpcb ui`（[pdn_peec.py](../src/physpcb/physics/pdn_peec.py)） |
-| 🟢 **确定性证明** | 奇偶模平行串扰、趋肤深度与 PNS 45° 局部推挤 | 奇偶模互易 $\sqrt{Z_{\text{even}}Z_{\text{odd}}}=Z_0$、NEXT/FEXT、100MHz 趋肤与 1GHz 插损 + **KiCad PNS 风格 45° 局部推挤避让（严保起止端点连通）** | `ANA_08` / `MUT_07` / `MUT_08` 闭环自证（串扰推离至 `< -24 dB` 且 0 碰撞），集成至 MCP `analyze_crosstalk_si`（[crosstalk_si.py](../src/physpcb/physics/crosstalk_si.py)、[operators.py](../src/physpcb/operators.py)） |
-| 🟢 **确定性证明** | 3D 过孔缝合地孤岛、测地回流与洋葱皮微创差异 | 多层地平面 3D 过孔缝合连通分量检出悬空孤岛（`GND_FLOATING_ISLAND`）、8 邻域 C 形割槽 Dijkstra 测地回流路径与电感增量、改版前后洋葱皮原铜未动占比与显微放大 | `ANA_11` / `MUT_09` 闭环自证（2.21× 绕行路径 / `93.6%` 原铜未动实测）（[loop_return.py](../src/physpcb/physics/loop_return.py)、[diff_visual.py](../src/physpcb/diff_visual.py)） |
-| 🟢 **确定性证明** | 3D 机械限高包络与外壳 Keepout 干涉 | 基于 `3D Model Title` 与器件旋转封装计算顶/底层 Z 向包络及精确干涉体积（`mm³`） | 纯 Python Shapely 2D 交集 × 越限高度精确积分，已集成至 MCP `check_3d_clearance`（[mech_3d.py](../src/physpcb/physics/mech_3d.py)） |
-| 🟢 **确定性证明** | 异网间距、`FILL` 避障、IPC-2221B 高压域与板边 | Shapely `STRtree` 全板几何核验（含静态铜填充区 `FILL` 解析、全钻孔 `Hole vs Hole`、铺铜 SMD 焊盘呼吸走廊、24V/48V/220V IPC-2221B 高压间距）+ PNS 推挤 / 45° A* + 官方 CLI DRC | 离线几何与本机 `eda.pcb_Drc.checkDetailed` 8/8 全 0 误差双口径互验（[dfm_geom.py](../src/physpcb/physics/dfm_geom.py)、[operators.py](../src/physpcb/operators.py)、[lceda_bridge.py](../src/physpcb/lceda_bridge.py)） |
-| 🟢 **确定性证明** | 物理极限无解硬锁拦截 | 超出 IPC-2152 载流上限且同时锁死加宽/换层时 0 字节拒止 | 返回 `REJECTED_INFEASIBLE` + SHA-256 不变 + 3 套工程折中（[ir_drop.py](../src/physpcb/physics/ir_drop.py)） |
-| 🟢 **确定性证明** | 签核证书防篡改与证据溯源 | 输入/输出 `.epcb2` SHA-256、事务日志哈希链、证书自签摘要 | `physpcb verify-cert` 独立离线验真（[certificate.py](../src/physpcb/certificate.py)） |
-| 🟡 **模型近似 / 需人工复核** | 稳态铜箔温升估算 | IPC-2152 经验公式 + 2D 稳态热传导 PDE（自由对流 $h=14\text{ W/m}^2\text{K}$） | 未计入密闭金属外壳风道或外置散热器，真实结温 $T_j$ 需实板热成像复核 |
-| 🟡 **模型近似 / 需人工复核** | 受控阻抗计算（外层微带 + 内层带状线） | 嘉立创真实板厂叠层 + Hammerstad-Jensen 微带 / **IPC-2141 内层带状线**与边缘耦合差分模型 | 准静态模型精度约 ±3–5%，极高频（> 5 GHz）或复杂过孔反焊盘需 3D 场解/TDR 实测 |
-| 🟡 **模型近似 / 需人工复核** | `.esch2` 自动推导负载电流 | 常见芯片规则表 + 限流电阻欧姆定律反算（显式标明置信度与公式） | 非标/未知 IC 仍推荐在 `case_spec.json` 显式给定峰值工况电流 |
-| 🔴 **明确非目标（不做）** | 全板从零自动布局布线 | 不做替代资深 Layout 工程师的全板大挪移（遵循最小扰动精修原则） | 与官方从零生成 Demo 及社区画板 Agent 互补，定位为其下游物理精修与签核闭环 |
-| 🔴 **明确非目标（不做）** | 3D 全波电磁仿真 / IBIS-AMI 眼图 | 不试图在纯 Python 中替代 HFSS / SIwave 全波 3D 求解器 | 签核证书 `human_signoff_required` 中显式保留给硬件工程师实测确认 |
+## 1. 可以从工程和运行记录直接核对的项目
+
+| 检查 | 可以确认 | 仍需留意 |
+| --- | --- | --- |
+| [V3 解析与沙盒事务](../src/physpcb/tx_engine.py) | 按 PCB UUID 选择文档，折叠追加记录，回滚到检查点，并比较 SHA-256 | 字节截断只适用于本次追加的记录。官方软件重新保存的工程在独立副本内复验。 |
+| [锁区与拓扑](../tests/test_topology_protection.py) | 比较受保护器件的位置和角度、原有接点连通性及新增异网接触 | 原板已有断路可能继续存在。检查拓扑差异中的未验证几何，尤其是未铺铜区域。 |
+| [离线 DFM](../src/physpcb/physics/dfm_geom.py) | 核对走线、孔环、焊盘、静态填充和实际覆铜的间距，检查板边、丝印及适用的高压间距规则 | 规则集和官方 DRC 有差异。离线违规数为零时，仍要核对官方连接和网表错误。 |
+| [官方保存复验](../src/physpcb/agent/saved_optimization.py) | 对优化结果重铺铜并保存，重新解析、复算必检工况、打开工程复查 DRC，检查文件变化 | 以 `delivery.signed_off` 判断本次优化是否通过官方复验。显式离线运行只报告 `delivery.offline_passed`。 |
+| [自愈证书](../src/physpcb/certificate.py) | `physpcb verify-cert` 重算证书摘要，提供 PCB 文件时还会比对输出指纹 | SHA-256 用于检查内容一致性，不能验证签发者身份，也不代表物理指标达标。 |
+
+## 2. 依赖输入和模型假设的计算
+
+| 能力 | 已覆盖的计算 | 解释结果时的边界 |
+| --- | --- | --- |
+| [直流与电流拥挤](../src/physpcb/physics/multiphysics.py) | 一维走线、分段孔壁和二维铜面联合求解，检查网格变化、电流与功率守恒 | 电源、负载和层号必须可解析。端点缺铜、断路或未收敛时保留未验证状态。IPC 载流筛查与热网求解温升分列。 |
+| [分层导热](../src/physpcb/physics/thermal_3d.py) | 铜层与 FR-4 导热、孔壁、封装热阻、散热焊盘、导热垫、散热器及局部强制对流 | 铜层按中面离散，部分层距由板厚估算。结温依赖器件功率、热阻、散热边界与安装条件。 |
+| [瞬态与周期稳态](../src/physpcb/physics/transient.py) | 自适应时间步、峰温与出现时间、支路峰值电流、RMS、I²t 和周期热循环 | 以配置的负载波形和脉冲额定值为准。热循环摆幅可用于筛查风险，不能直接换算寿命。 |
+| [频域与电热反馈](../src/physpcb/physics/feedback.py) | 多电源共享回流，更新铜电阻、电容有效容量与 ESR。稳态复扫 100 kHz 至 100 MHz，检查阻抗曲线与峰频变化 | 1 A RMS 扫频激励仅用于阻抗辨识。交流热源取自工作频谱，排除板外电源损耗。瞬态按工作频点准稳态计算，启动跌落另行求解。 |
+| [阻抗](../src/physpcb/physics/field_2d_em.py)、[串扰](../src/physpcb/physics/crosstalk_si.py)与[回流](../src/physpcb/physics/loop_return.py) | 叠层截面静电场、蚀刻灵敏度、平行走线耦合、地孤岛和参考平面绕行 | 截面和路径近似适合定位风险。高速连接器、过孔转换和复杂回流需要进一步场解或量测。 |
+| [多工况优化](../src/physpcb/agent/exploration.py)与[公差抽样](../src/physpcb/physics/uncertainty.py) | 对候选分级筛选，按统一最终精度复验。支持 Monte Carlo、Latin Hypercube 和分位数统计 | 代理模型预测用于安排求解顺序。P95、P99 受输入分布和样本数影响，不能据此承诺量产良率或全局最优。 |
+| [机械检查](../src/physpcb/physics/mech_3d.py)与[三维工作台](../src/physpcb/scene.py) | 显示板框、实际铜几何、器件包络和热场，按限高区域计算干涉体积 | 封装尺寸可能来自估计。铜面电流箭头经过抽样，热图经过投影，数值核对应读取原始求解结果。 |
+
+### 独立验证覆盖范围
+
+[交叉验证数据](multiphysics-validation.json)记录了等温铜箔与贯通孔的直流对照、板材导热的四面体有限元对照，以及合成等效电路的 ngspice 对照。SPICE 对照关闭了趋肤、邻近和介质损耗。上述算例无法单独证明整板的绝对温度或高频损耗精度。
+
+同一四层板在[基准工况](../cases/case5_official_4layer_ai_board/case_spec.json)、[器件脉冲工况](physpcb.transient.json)和[工作频谱工况](physpcb.coupled.json)下使用不同热源。比较改版前后结果时，应固定端点、负载、散热边界、器件曲线及求解精度。
+
+## 3. 需要工程师确认的事项
+
+- 从原理图推导的负载电流只作为起点。请核对实际供电端、回流端、工作电流频谱、去耦器件曲线及限制值。
+- 关键设计需对照实板压降、温升和阻抗测试。三维全波电磁、IBIS-AMI 眼图和完整机壳流体仿真超出当前范围。
+- 项目针对已有 PCB 的局部修改。原理图变更、器件替代、机械装配与最终投产决定仍由工程师审核。

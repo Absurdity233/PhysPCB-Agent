@@ -142,14 +142,18 @@ def build_mesh(
     step_mil: float,
     refinement: int = 1,
     max_cells: int = 50_000,
+    focus_points: Sequence[tuple[float, float]] = (),
 ) -> Mesh:
-    """Build a read-only mesh. Refinement is local to boundaries and contacts."""
-    return _cached_mesh(geom, tuple(contacts), step_mil, refinement, max_cells)
+    """Refine boundary, landing and previous-level high-current neighborhoods."""
+    focus = tuple(tuple(xy) for xy in focus_points)
+    if any(len(xy) != 2 or not all(map(math.isfinite, xy)) for xy in focus):
+        raise ValueError("Invalid hot-spot location")
+    return _cached_mesh(geom, tuple(contacts), step_mil, refinement, max_cells, focus)
 
 
 @lru_cache(maxsize=3)
 def _cached_mesh(geom: BaseGeometry, contacts: tuple[BaseGeometry, ...],
-                 step_mil: float, refinement: int, max_cells: int) -> Mesh:
+                 step_mil: float, refinement: int, max_cells: int, focus: tuple) -> Mesh:
     if (not math.isfinite(step_mil) or step_mil <= 0
             or not isinstance(max_cells, (int, np.integer)) or max_cells < 1
             or not isinstance(refinement, (int, np.integer)) or refinement < 0):
@@ -166,13 +170,24 @@ def _cached_mesh(geom: BaseGeometry, contacts: tuple[BaseGeometry, ...],
     internal = geom.boundary.difference(geom.envelope.boundary)
     shp.prepare(internal)
     terminals = shp.STRtree(contacts)
-    # Spend at most two extra levels around compact contacts (especially
-    # plated lands) to aim for at least four samples across their diameter.
+    # Resolve a 4 mil current probe with a target of four cells across it.
+    # Bound levels to prevent pathological refinement on very large sheets.
+    spots = shp.STRtree([shp.Point(xy).buffer(6) for xy in focus])
+    focus_depth = min(6, max(0, math.ceil(math.log2(step_mil / 2)))) if focus else 0
+    # A landing's outer diameter can be much larger than its annulus width.
+    # Resolve the actual wall around the bore in addition to the outer envelope.
     contact_bounds = shp.bounds(contacts)
     contact_sizes = np.max(contact_bounds[:, 2:] - contact_bounds[:, :2], axis=1)
+    rings = []
+    if refinement:
+        for pad in contacts:
+            if pad.geom_type == "Polygon" and len(pad.interiors):
+                rings.append(pad)
+    ring_tree = shp.STRtree(rings)
+    ring_depth = min(6, max(0, math.ceil(math.log2(step_mil / 2)))) if rings else 0
     leaves = []
     count = 0
-    for level in range(refinement + (3 if refinement else 1)):
+    for level in range(max(refinement + (3 if refinement else 1), focus_depth + 1, ring_depth + 1)):
         cells, source, split = _clip(geom, bounds)
         if count + len(cells) > max_cells:
             raise ValueError("Adaptive finite-volume grid exceeds cell budget")
@@ -191,6 +206,15 @@ def _cached_mesh(geom: BaseGeometry, contacts: tuple[BaseGeometry, ...],
                 split = np.isin(group, group[ids])
             else:
                 split[ids] = True
+        if level < focus_depth or level < ring_depth:
+            if level < focus_depth:
+                split[spots.query(cells, predicate="intersects")[0]] = True
+            if level < ring_depth:
+                split[ring_tree.query(cells, predicate="intersects")[0]] = True
+            # Include every connected piece clipped from the same parent box.
+            _, siblings = np.unique(source, axis=0, return_inverse=True)
+            siblings = siblings.reshape(-1)
+            split = np.isin(siblings, siblings[split])
         if not np.any(split):
             leaves.append(cells)
             break

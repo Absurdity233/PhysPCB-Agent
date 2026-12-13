@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -114,10 +114,25 @@ def _power_spec(value: Any) -> PowerSpec:
     for key, rule in limits.items():
         _text(key, "element_limits selector")
         rule = _object(rule, key)
-        if not rule or rule.keys() - {"max_current_a", "max_temp_rise_c", "max_current_density_a_mm2"}:
+        if not rule or rule.keys() - {"max_current_a", "max_temp_rise_c", "max_current_density_a_mm2",
+                                      "max_pulse_current_a", "max_pulse_current_density_a_mm2",
+                                      "max_pulse_duration_s", "max_i2t_a2s"}:
             raise ValueError(f"Invalid element limits for {key}")
         limits[key] = {name: _number(value, name, strict=True) for name, value in rule.items()}
+        pulses = [k for k in ("current_a", "current_density_a_mm2") if "max_pulse_" + k in rule]
+        if bool(pulses) != ("max_pulse_duration_s" in rule) or any(
+                "max_" + k not in rule or rule["max_pulse_" + k] < rule["max_" + k] for k in pulses):
+            raise ValueError(f"Pair pulse ratings with duration and continuous ratings for {key}")
+        if (pulses or "max_i2t_a2s" in rule) and not (isinstance(obj.get("thermal_model"), dict)
+                                                   and obj["thermal_model"].get("waveform")):
+            raise ValueError("Pulse ratings require a waveform")
     obj["element_limits"] = limits
+    if "thermal_model" in obj:
+        from physpcb.physics.thermal_3d import validate_thermal_model
+        obj["thermal_model"] = validate_thermal_model(obj["thermal_model"])
+    if "pdn_model" in obj:
+        from physpcb.physics.pdn_materials import validate_pdn_model
+        obj["pdn_model"] = validate_pdn_model(obj["pdn_model"])
     if "source_xy" in obj:
         obj["source_xy"] = _pair(obj["source_xy"], "power_spec.source_xy")
     if unknown := obj.keys() - {f.name for f in fields(PowerSpec)}:
@@ -156,6 +171,14 @@ class ProjectConfig:
     pour_source_xy: tuple[float, float] | None = None
     pour_loads: list[dict[str, Any]] | None = None
     optimization: SearchOptions = field(default_factory=SearchOptions)
+
+    def with_search(self, method):
+        if method is None:
+            return self
+        if method not in ("hybrid", "bayesian", "nsga2"):
+            raise ValueError("Unknown optimization method")
+        params = dict(self.optimization.exploration, method=method)
+        return replace(self, optimization=replace(self.optimization, exploration=params))
 
     @property
     def runtime_options(self) -> dict[str, Any]:

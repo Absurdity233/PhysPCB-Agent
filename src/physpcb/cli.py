@@ -108,8 +108,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     search = sub.add_parser("optimize", help="Search sandbox PCB variants across operating and manufacturing corners")
     search.add_argument("path")
     search.add_argument("--config", help="Shared project configuration with explicit power terminals")
+    search.add_argument("--search", choices=("hybrid", "bayesian", "nsga2"), help="Multi-fidelity search strategy")
+    search.add_argument("--experience", action="append", default=[], metavar="FILE",
+                        help="Retrieve repair strategies from a prior experience.json (repeatable)")
     search.add_argument("--out", required=True, help="New directory for candidates, protected snapshots and reports")
     search.add_argument("--strict", action="store_true", help="Fail unless every required offline delivery check passes")
+    search.add_argument("--verify-cli", action=argparse.BooleanOptionalAction, default=True,
+                        help="Repour and recheck the saved winner using JLCEDA Pro (default enabled)")
     search.set_defaults(net=None)
 
     p_heal = sub.add_parser("heal", help="Run closed-loop transactional PCB physical healing")
@@ -239,11 +244,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         from physpcb.agent.optimizer import optimize_project
         config = _read_project_config(parser, args)
         try:
-            result = optimize_project(args.path, args.out, config)
+            result = optimize_project(args.path, args.out, config.with_search(args.search), verify_cli=args.verify_cli,
+                                      experience_paths=args.experience)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
-        return int(result["status"] == "UNVERIFIED" or (args.strict and not result["delivery"]["offline_passed"]))
+        return int(result["status"] == "UNVERIFIED" or (args.strict and not result["delivery"]["offline_passed"])
+                   or (args.verify_cli and not result["delivery"]["signed_off"]))
 
     if args.cmd == "heal":
         config = _read_project_config(parser, args)

@@ -60,6 +60,13 @@ def test_pdn_saved_four_layer_revision_reads_actual_tracks(tmp_path):
     assert not report["meets_target"]
     assert report["after"]["decaps_f"]["C5"] == pytest.approx(1e-6)
     assert report["after"]["plane_cap_pf"] > 0
+    em = report["after"]["electromagnetics"]
+    losses = em["peak_power"]
+    assert em["mutual_pair_count"] > 0
+    assert losses["frequency_hz"] == report["after"]["peak_freq_hz"]
+    assert losses["rms_a"] == 1.0
+    assert all(losses[k] > 0 for k in ("copper_dc_w", "proximity_w", "skin_w", "dielectric_w"))
+    assert losses["balance_relative"] < 1e-6
     assert len(report["after"]["port_peaks_mohm"]) == 3
     assert len(report["after_mohm"]) == len(report["before_mohm"]) == len(report["frequency_hz"])
     assert max(report["after_mohm"]) == report["after_peak_mohm"]
@@ -88,6 +95,7 @@ def test_single_port_sweep_matches_series_parallel_solution():
     # The supply pair runs 50 mil to a 100 nF 0402 capacitor, then another
     # 150 mil to the port. Solve by impedance reduction independent of MNA.
     board, spec = _board()
+    spec.pdn_model = dict(skin=False, proximity=False, mutual=False, loss_tangent=0)
     curves, details = _extract(board, spec)
     jw = 2j * np.pi * np.array(details["frequency_hz"])
 
@@ -190,6 +198,7 @@ def test_return_pad_config_validates_forms_and_matches_case5():
 
 def test_adaptive_frequency_grid_recovers_missed_antiresonance():
     board, spec = _board()
+    spec.pdn_model = dict(skin=False, proximity=False, mutual=False, loss_tangent=0)
     board.components["C1"].value = "47nF"
     spec.loads[0]["current_a"] = 0.006
     report = compare_pdn(board, board, spec, reparse=False)

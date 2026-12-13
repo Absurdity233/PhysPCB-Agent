@@ -62,6 +62,7 @@ from physpcb.physics.loop_return import LoopReturnReport, analyze_loop_and_retur
 from physpcb.physics.pdn_peec import PdnImpedanceReport, analyze_pdn_peec
 from physpcb.physics.pour_fdm import PourFdmResult, solve_pour_fdm_2d, unverified_pour_fdm
 from physpcb.physics.element_limits import check_elements, element_regressions
+from physpcb.physics.feedback import solve_rails
 from physpcb.schematic import SchematicInferenceReport, infer_power_loads_from_project
 from physpcb.tx_engine import HardwareTransactionManager, sha256_file
 
@@ -308,8 +309,14 @@ def analyze_project(
 ) -> FullAnalysisSnapshot:
     copper = copper or CopperModel(project)
     solve = rail_cache.solve if rail_cache is not None else solve_ir_drop
-    ir = solve(project, power_spec, lock=lock, copper=copper)
+    ir = solve_rails(project, power_spec, solve, copper, lock)
     ir.diagnostics["element_violations"] = check_elements(ir, power_spec)
+    for rail in ir.diagnostics.get("feedback", {}).get("rails", []):
+        if rail["net_name"] != power_spec.net_name:
+            ir.diagnostics["element_violations"].extend(rail["violations"])
+        if not rail["within_limits"]:
+            ir.diagnostics["element_violations"].append(dict(element_id=rail["net_name"], kind="RAIL",
+                layer_id=None, field="rail_limits", value=rail["loop_bound_mv"], limit=None))
     lr = analyze_loop_and_return(project, copper=copper)
     dfm = analyze_dfm_geometry(
         project, min_clearance_mil=min_clearance_mil, min_edge_clearance_mil=min_edge_clearance_mil, copper=copper,

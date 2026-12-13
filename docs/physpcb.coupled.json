@@ -1,0 +1,48 @@
+{
+  "pcb_uuid": "66ca923537ac7ac5",
+  "stackup_code": "JLC04161H-7628",
+  "power_spec": {
+    "net_name": "5V",
+    "source_designator": "F1",
+    "source_pin": "2",
+    "source_return": {"designator": "J1", "pin": "B1A12"},
+    "loads": [
+      {"designator": "U2", "pin": "28", "return_pad": {"designator": "U2", "pin": "1"}, "current_a": 1},
+      {"designator": "U3", "pin": "28", "return_pad": {"designator": "U3", "pin": "1"}, "current_a": 1},
+      {"designator": "U4", "pin": "1", "return_pad": {"designator": "U4", "pin": "2"}, "current_a": 0.5}
+    ],
+    "max_drop_mv": 50,
+    "max_temp_rise_c": 25,
+    "thermal_model": {
+      "grid_mm": 2.0,
+      "ambient_c": 25,
+      "devices": [
+        {"designator": "U4", "power_w": 0.2, "theta_jb_k_w": 35, "capacity_j_k": 0.05,
+         "pad_ids": ["c2681afc21d29eef:e4"], "max_junction_c": 85},
+        {"designator": "C5", "power_w": 0, "theta_jb_k_w": 60, "capacity_j_k": 0.002}
+      ],
+      "waveform": {
+        "segments": [
+          {"duration_s": 0.04, "current_scale": 1.8, "power_scale": 2, "spectrum_scale": 1.5, "steps": 2},
+          {"duration_s": 1, "current_scale": 1, "power_scale": 1, "steps": 3},
+          {"duration_s": 0.6, "current_scale": 0, "power_scale": 0, "steps": 3}
+        ]
+      }
+    },
+    "pdn_model": {
+      "spectrum": [
+        {"port": 0, "frequency_hz": 1000000, "rms_a": 0.16},
+        {"port": 1, "frequency_hz": 1000000, "rms_a": 0.08, "phase_deg": 60},
+        {"port": 2, "frequency_hz": 5000000, "rms_a": 0.05}
+      ],
+      "capacitors": {
+        "C5": {
+          "esr_ohm": 0.03,
+          "esr_temperature_curve": [[0, 0.90], [25, 1], [125, 1.5]],
+          "temperature_curve": [[0, 1.02], [25, 1], [125, 0.85]]
+        }
+      }
+    }
+  },
+  "lock": {"locked_designators": ["J1","U1","U2","U3","U4"]}
+}

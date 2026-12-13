@@ -2,11 +2,9 @@
 name: physpcb-agent
 description: >-
   Physics-aware PCB self-healing and transactional verification agent for JLCEDA Pro
-  (.eprj3 + lceda-pro CLI). Runs 2D nodal IR-Drop & IPC-2152 thermal analysis,
-  2D irregular copper-pour FDM current-crowding PDE, JLCPCB stackup controlled
-  impedance (Hammerstad-Jensen 50/90/100/120 Ohm), decoupling loop & split-plane
-  return checks, 45-degree A* obstacle-aware micro-routing, and O(1) append-only
-  rollback repairs verified by official `lceda-pro format validate` and `PCB_Drc.checkDetailed`.
+  (.eprj3 + lceda-pro CLI). Use to inspect existing layouts, solve IR drop and
+  layered electrothermal feedback, evaluate PDN impedance and working spectra,
+  optimize repairs across manufacturing corners, or verify saved boards.
   Trigger on: "physpcb", "铜场智修", "IR-Drop", "PCB物理自愈", "压降热力图",
   "嘉立创阻抗修正", "铜皮缩颈", "eprj3精修", "PCB DFM自动修复".
 ---
@@ -18,22 +16,35 @@ Trae, Codex, Google Antigravity, or JLCEDA Dedicated Agent) to analyze and safel
 self-heal JLCEDA Pro `.eprj3` PCB projects without breaking locked mounting holes
 or connectors.
 
-## Capabilities
+## Select the board and operating point
 
-1. **Deterministic 9-Engine Physics, EM & Thermal Audit**:
-   - `physpcb inspect <project_dir>`: Parse V3 `.eprj3` (`.epcb2` + `.esch2`), stackup thickness, copper weight, and auditable schematic load current derivations.
-   - `physpcb analyze <project_dir> --net <NET> --load-a <AMPS> --stackup JLC04161H-7628`: Solve 2D/4-layer IR-Drop, IPC-2152 steady & Crank-Nicolson 2D transient pulse thermal PDE, 2.5D irregular pour FDM crowding, first-principles 2D cross-section Laplace FVM electrostatic impedance, PEEC frequency-domain PDN anti-resonance impedance (10 kHz–500 MHz), odd/even-mode crosstalk (NEXT/FEXT) + skin/FR-4 loss, 16-preset JLCPCB microstrip/stripline/CPWG impedance & ±0.02mm etch tolerance, 3D via-stitched GND floating islands & geodesic return path, IPC-2221B HV clearance, 3D keepout interference, and Shapely DFM/FILL geometry.
-   - `physpcb selftest`: Run `20/20` closed-form analytical, 2D EM field, 3D return path & 9-fault mutation self-proof in seconds.
-2. **Transactional Closed-Loop Healing (`O(1)` Rollback)**:
-   - `physpcb heal <project_dir> --out <out_dir> --net <NET> --load-a <AMPS> [--verify-cli]`:
-     Applies Tier 1–3 collision-free repair operators (corridor widening, KiCad PNS-style 45° push-and-shove corridor/crosstalk separation, via arrays, opposite-layer parallel shunt, 2.5D pour neck bridging, 45° A* obstacle reroute, impedance width retuning, silkscreen/edge cleanup, decoupling cap relocation), validates via official `lceda-pro format validate` and `PCB_Drc.checkDetailed`, and emits an offline multi-view curtain HTML report.
-3. **MCP Server Mode (13 Tools)**:
-   - Run `physpcb mcp` to expose 13 JSON-RPC 2.0 tools (`inspect_project`, `analyze_physics`, `analyze_pdn_impedance`, `analyze_crosstalk_si`, `solve_2d_field_impedance`, `analyze_etch_tolerance`, `check_3d_clearance`, `heal_pcb`, `validate_format`, `selftest_physics`, `verify_certificate`, `provider_status`, `doctor_cli`) downstream of any schematic/PCB generator agent. See `AGENTS.md` for full architecture routing.
-4. **Cross-Vendor Benchmark**:
-   - `physpcb eval --cases cases --providers <vendor1,vendor2>`: Reproduce `evals/MODEL_MATRIX.md` across 14 built-in global, domestic, and local Ollama vendors using environment-only API keys.
+1. Run `physpcb inspect <project_dir> --net <NET>`. For a multi-board project, select the intended document with `--pcb-uuid <UUID>`. Check `power_pads` before assigning terminals.
+2. Use the project's `physpcb.json` or pass `--config <file>` to analyze, heal, or optimize. Match the PCB UUID, supply, individual load currents, return pads, locks and limits. Resolve ambiguous terminals before editing. Project configuration takes precedence over the CLI's fallback net and current.
+3. Run `physpcb analyze <project_dir> --config <file>`. Read `power_connectivity_verified`, `power_endpoints`, `solver_diagnostics` and `findings`. An unverified field has no usable pass result, even if the command exits successfully.
+
+For layered transient analysis, set `power_spec.thermal_model.waveform`. Supply measured or design RMS tones in `power_spec.pdn_model.spectrum` for AC heating. The 1 A impedance probe adds no heat. Treat component curves and spectra in the repository's `docs/physpcb.coupled.json` as illustrative assumptions.
+
+## Choose a repair workflow
+
+Use a fresh output directory outside the input project. Run `physpcb doctor` to check the local EDA bridge.
+
+| Goal | Command | Evidence |
+|---|---|---|
+| Apply transactional repairs | `physpcb heal <project_dir> --config <file> --out <dir> --verify-cli` | Inspect `status`, `cli_verification`, `phys-report.html` and `signoff-certificate.json`. Omitting `--verify-cli` skips official DRC. |
+| Rank candidates offline | `physpcb optimize <project_dir> --config <file> --search hybrid --out <dir> --no-verify-cli --strict` | Inspect `optimization.json` and `optimization.html`. Only fully evaluated variants enter the Pareto front. Check `delivery.offline_passed`. |
+| Verify the selected design | `physpcb optimize <project_dir> --config <file> --search hybrid --out <dir> --strict` | Official repour, save and verification run by default. Only report a signed-off design when `delivery.signed_off` is true. Read `best_project` and `best_sha256` from this run. |
+| Check a healing certificate | `physpcb verify-cert <certificate> --epcb2 <output_board>` | Verify the certificate and board fingerprint. Check the recorded engineering and DRC outcomes separately. |
+
+Search modes include `hybrid`, `bayesian` and `nsga2`. Use repeatable `--experience <experience.json>` to import strategies from prior runs. Recheck each trial under the current project's constraints.
+
+## Other entry points
+
+- `physpcb ui` opens the local workbench for WebGL 2 layered views, thermal playback and synchronized candidate comparison.
+- `physpcb mcp` serves 13 JSON-RPC tools over stdio. See `AGENTS.md` for the full list. For optimization, call `heal_pcb` with `project_path`, `output_dir`, `config_path`, `optimize=true` and `search="hybrid"`. Omit `profile`. Set `verify_cli=false` for offline runs.
+- From the repository root, run `physpcb selftest` and `physpcb eval --cases cases --baseline-only --strict --runs tmp_out/bench --matrix-out tmp_out/matrix.md` for deterministic checks. Use `--providers <vendor1,vendor2>` in place of `--baseline-only` for an authorized provider evaluation.
 
 ## Safety & Verification Rules
 
-- Never mutate the original project directly; always operate inside a sandbox copy created by `HardwareTransactionManager.create_sandbox`.
-- Never fabricate physics numbers or skip failed DRC gates; on any clearance or mechanical-lock violation (`> 0.00 mm`), rollback immediately and report exact coordinates.
+- Never mutate the original project directly. Use `HardwareTransactionManager.create_sandbox` for all project edits. Check `verify_lock_integrity` and require zero movement of locked components.
+- Never fabricate physics numbers or skip failed DRC gates. Roll back a trial that introduces a clearance violation or moves a locked component and report the affected coordinates.
 - Never print, log, or write LLM API keys to disk.

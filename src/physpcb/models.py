@@ -249,6 +249,8 @@ class PowerSpec:
     # A load names its corresponding ground pad via loads[i]["return_pad"].
     source_return: Optional[Dict[str, Any]] = None
     element_limits: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    thermal_model: Dict[str, Any] = field(default_factory=dict)
+    pdn_model: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

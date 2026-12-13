@@ -12,7 +12,9 @@ who prefer interactive visual controls over typing CLI commands:
 
 from __future__ import annotations
 
+import gzip
 import io
+import mimetypes
 import json
 import threading
 import time
@@ -23,7 +25,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from physpcb import __version__
 from physpcb.agent.evaluator import load_benchmark_cases
@@ -67,11 +69,16 @@ def build_delivery_zip_bytes(run_dir: Path) -> bytes:
     """Bundle a healing run or only the selected optimization snapshot and evidence."""
     buf = io.BytesIO()
     optimized = run_dir.name.startswith("opt_")
+    selected = "best/"
+    if optimized and (run_dir / "optimization.json").is_file():
+        manifest = json.loads((run_dir / "optimization.json").read_text(encoding="utf-8"))
+        if manifest.get("delivery", {}).get("signed_off"):
+            selected = "official_saved/"
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(run_dir.rglob("*")):
             if p.is_file():
                 rel = p.relative_to(run_dir).as_posix()
-                if optimized and not (rel.startswith("best/") or rel in {"optimization.html", "optimization.json"}):
+                if optimized and not (rel.startswith(selected) or rel in {"optimization.html", "optimization.json", "experience.json"}):
                     continue
                 zf.write(p, arcname=rel)
     return buf.getvalue()
@@ -256,24 +263,43 @@ def dispatch_api(
             },
         }
 
-    if method == "POST" and path == "/api/optimize":
+    if method == "POST" and path in ("/api/optimize", "/api/viewer"):
         project_path = str(payload.get("project_path", "")).strip()
         project = Path(project_path).resolve()
         if not project_path or not project.is_dir():
             return HTTPStatus.BAD_REQUEST, {"error": "请选择 .eprj3 工程目录"}
-        if payload.get("verify_cli"):
-            return HTTPStatus.BAD_REQUEST, {"error": "自主优化仅支持离线计算，请取消勾选官方 DRC"}
         config_path = payload.get("config_path")
         if config_path is None and project == (root / "cases/case3_narrow_corridor_rollback/project").resolve():
             if not (project / "physpcb.json").exists():
                 config_path = root / "docs/physpcb.case3.json"
-        run_id = f"opt_{time.time_ns()}"
+        viewing = path == "/api/viewer"
+        if viewing and not config_path and project == (root / "cases/case5_official_4layer_ai_board/project").resolve():
+            if not (project / "physpcb.json").exists():
+                config_path = root / "docs/physpcb.transient.json"
+        run_id = ("view_" if viewing else "opt_") + str(time.time_ns())
         out_dir = root / "tmp_out" / "ui_runs" / run_id
         try:
             config = load_project_config(project, config_path)
             if config is None:
-                return HTTPStatus.BAD_REQUEST, {"error": "自主优化需要工程配置文件，请指定路径或选择内置 Case 3"}
-            result = optimize_project(project, out_dir, config)
+                return HTTPStatus.BAD_REQUEST, {"error": "请指定工程配置文件或选择内置 Case 3"}
+            inputs = config.path.read_bytes()
+            if viewing:
+                from physpcb.tx_engine import HardwareTransactionManager, sha256_file
+                out_dir.mkdir(exist_ok=False, parents=True)
+                tx = HardwareTransactionManager.create_sandbox(project, out_dir / "original",
+                                                               lock=config.lock, pcb_uuid=config.pcb_uuid)
+                checkpoint = tx.begin("viewer")
+                ok, movement, _ = tx.verify_lock_integrity(checkpoint)
+                if not ok or movement:
+                    raise ValueError("锁区校验失败")
+                meta = dict(title=project.name, sha256=sha256_file(tx.epcb2_path))
+                (out_dir / "viewer.json").write_text(json.dumps(meta), encoding="utf-8")
+                (out_dir / "viewer-config.json").write_bytes(inputs)
+                return HTTPStatus.OK, {"run_id": run_id, "viewer_url": f"/viewer/?run={run_id}"}
+            config = config.with_search(payload.get("search"))
+            result = optimize_project(project, out_dir, config, verify_cli=payload.get("verify_cli", True),
+                                      experience_paths=payload.get("experience_paths", []))
+            (out_dir / "viewer-config.json").write_bytes(inputs)
         except FileExistsError:
             return HTTPStatus.CONFLICT, {"error": "输出目录已存在，已保留上次优化结果"}
         except (OSError, ValueError, RuntimeError) as exc:
@@ -281,6 +307,7 @@ def dispatch_api(
         return HTTPStatus.OK, {
             **result, "run_id": run_id,
             "report_url": f"/reports/{run_id}/optimization.html",
+            "viewer_url": f"/viewer/?run={run_id}",
             "zip_url": f"/api/download-zip/{run_id}",
         }
 
@@ -470,9 +497,18 @@ WORKBENCH_HTML = """<!DOCTYPE html>
         <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="chkCli" type="checkbox" style="width:auto;" /> 开启本机 JLCEDA CLI 重铺铜 &amp; 官方 DRC</label>
         <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="chkProbe" type="checkbox" style="width:auto;" /> 演示首轮碰撞 DRC 回滚反思</label>
       </div>
+      <div class="row2">
+        <div><label for="searchMethod">候选搜索方法</label>
+          <select id="searchMethod"><option value="">跟随工程配置</option><option value="hybrid">贝叶斯 + NSGA-II</option>
+          <option value="bayesian">受约束贝叶斯</option><option value="nsga2">NSGA-II</option></select></div>
+        <div><label for="experiencePath">历史经验文件（可选）</label><input id="experiencePath" placeholder="experience.json" /></div>
+      </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn sec" id="btnViewer" onclick="openViewer()">三维物理工作台</button>
+        <a class="btn sec" style="text-decoration:none" href="/viewer/" target="_blank" rel="noopener">四层板瞬态示例</a>
         <button class="btn" id="btnHeal" onclick="runHeal()">开始多物理场自愈并生成签核证书</button>
-        <button class="btn sec" id="btnOptimize" onclick="runOptimize()">自主优化（离线 Pareto 搜索）</button>
+        <label><input id="optOfficial" type="checkbox" checked style="width:auto;" /> 优化后自动重铺铜并复验</label>
+        <button class="btn sec" id="btnOptimize" onclick="runOptimize()">自主优化</button>
         <button class="btn sec" id="btnEm" onclick="runEmAudit()">⚡ 频域 PDN &amp; 串扰深度体检</button>
         <button class="btn sec" id="btnSelf" onclick="runSelftest()">运行 20/20 解析解 + 2D场解 + 变异自证</button>
       </div>
@@ -605,6 +641,22 @@ function previewReport(url) {
   document.getElementById('reportLink').href = url;
   document.getElementById('reportFrame').src = url;
 }
+async function openViewer() {
+  const button = document.getElementById('btnViewer');
+  button.disabled = true;
+  try {
+    const body = { project_path: document.getElementById('projPath').value,
+      config_path: document.getElementById('projectConfig').value.trim() || undefined };
+    const response = await fetch('/api/viewer', {method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    location.assign(data.viewer_url);
+  } catch(error) {
+    document.getElementById('healOut').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 async function runOptimize() {
   const out = document.getElementById('healOut');
   const btn = document.getElementById('btnOptimize');
@@ -616,7 +668,9 @@ async function runOptimize() {
     const body = {
       project_path: document.getElementById('projPath').value,
       config_path: document.getElementById('projectConfig').value.trim() || undefined,
-      verify_cli: document.getElementById('chkCli').checked,
+      verify_cli: document.getElementById('optOfficial').checked,
+      search: document.getElementById('searchMethod').value || undefined,
+      experience_paths: [document.getElementById('experiencePath').value.trim()].filter(Boolean),
     };
     const r = await fetch('/api/optimize', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     const d = await r.json();
@@ -633,17 +687,20 @@ async function runOptimize() {
         <div class="kpi"><div class="k">电热达标工况</div><div class="v">${within.length} / ${d.verified_corners.length}</div></div>
         <div class="kpi"><div class="k">最大压降 (mV)</div><div class="v">${worst('drop_mv')}</div></div>
         <div class="kpi"><div class="k">峰值温升 (°C)</div><div class="v">${worst('temp_c')}</div></div>
-        <div class="kpi"><div class="k">官方 DRC</div><div class="v">未请求</div></div>
+        <div class="kpi"><div class="k">官方保存复验</div><div class="v">${({passed:'通过',failed:'失败',unverified:'未验证',not_requested:'未请求'})[d.official_drc]}</div></div>
       </div>
       <div class="sub" id="optSelection"></div>
+      <a class="btn sec" style="display:inline-block;text-decoration:none" id="optViewer" target="_blank" rel="noopener">三维对比与 Pareto 前沿</a>
       <a class="btn" style="display:inline-block;text-decoration:none" id="optZip" download>下载优化 ZIP（工程、报告和数据）</a>
       <button class="btn sec" id="copyBest">复制工程路径</button>
       <button class="btn sec" id="openBest">在嘉立创 EDA 中打开</button>`;
     document.getElementById('optSelection').textContent = '选中方案 ' + d.selected + ' · ' +
       (d.pdn.verified ? 'PDN ' + d.pdn.after_peak_mohm.toFixed(2) + ' mΩ，目标 ' +
         d.pdn.target_mohm.toFixed(2) + ' mΩ' : 'PDN 未验证') + ' · ' +
-      (d.delivery.offline_passed ? '离线检查通过' : '离线检查未通过 ' + d.delivery.failed.join('、')) + ' · 离线结果，未签核';
+      (d.delivery.offline_passed ? '离线检查通过' : '离线检查未通过 ' + d.delivery.failed.join('、')) +
+      (d.delivery.signed_off ? ' · 保存复验通过' : ' · 离线结果，未签核');
     document.getElementById('optZip').href = d.zip_url;
+    document.getElementById('optViewer').href = d.viewer_url;
     document.getElementById('copyBest').onclick = async event => {
       const button = event.currentTarget;
       await navigator.clipboard.writeText(d.best_project);
@@ -759,6 +816,41 @@ def serve_ui(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = 
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path == "/viewer/data":
+                from physpcb.scene import viewer_data
+                query = parse_qs(parsed.query)
+                try:
+                    data = viewer_data(root, query.get("run", [""])[0], query.get("candidate", [""])[0])
+                    if data["original"] is data["board"]:
+                        data["original"] = None
+                    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+                except (ValueError, OSError, RuntimeError, KeyError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self.send_response(HTTPStatus.OK)
+                if "gzip" in self.headers.get("Accept-Encoding", ""):
+                    raw = gzip.compress(raw, compresslevel=2)
+                    self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            if parsed.path.startswith("/viewer/"):
+                base = Path(__file__).resolve().parent / "viewer"
+                target = (base / (parsed.path[len("/viewer/"):] or "index.html")).resolve()
+                if target.parent != base or not target.is_file():
+                    self.send_error(HTTPStatus.NOT_FOUND)
+                    return
+                raw = target.read_bytes()
+                mime = "text/javascript" if target.suffix == ".js" else mimetypes.guess_type(target.name)[0]
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", (mime or "application/octet-stream") + "; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             if parsed.path in ("/", "/index.html"):
                 raw = WORKBENCH_HTML.encode("utf-8")
                 self.send_response(HTTPStatus.OK)

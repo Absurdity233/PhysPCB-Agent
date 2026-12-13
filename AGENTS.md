@@ -1,23 +1,31 @@
-# AGENTS.md — PhysPCB-Agent（铜场智修）编码与调用总地图
+# PhysPCB-Agent（铜场智修）v1.5 开发与调用指南
 
-> 本文件供所有 AI Coding / Hardware Agent（Claude Code、Cursor、Codex、Trae、Google Antigravity、DeepSeek Harness 等）在进入本仓库时**第一眼阅读**，快速定位物理内核、修复算子、13 工具 MCP 路由与工程安全铁律。
+> 进入仓库后先阅读本文件。下方按求解、修改、复验和交付列出源码入口。调用示例见 `SKILL.md`，实跑数据见 `docs/FACTS.md`。
 
 ---
 
 ## 一、 项目定位与架构地图
 
-`PhysPCB-Agent` 定位为所有 0→1 画板 Agent 与开源初版 `.eprj3` 工程的**下游“多物理场精修与事务级原地自愈终审引擎”**（不从零重画全板，严格执行最小扰动安全修改与 $O(1)$ 回滚）。
+`PhysPCB-Agent` 接收现有嘉立创 EDA 专业版 `.eprj3` 工程，对选定 PCB 做物理分析、局部修复与复验。所有工程修改都在沙盒副本中执行。
+
+1. 用 `physpcb inspect <工程目录> --pcb-uuid <UUID> --net <网络名>` 核对目标板和焊盘。单板工程可省略 `--pcb-uuid`。
+2. CLI、MCP 和工作台共用 `physpcb.json`。显式提供 PCB UUID、供电端、各负载电流、回流端、锁区和工程限值。用 `analyze` 的 `power_connectivity_verified`、`power_endpoints` 和 `solver_diagnostics` 核对求解依据。
+3. `heal` 通过 `--verify-cli` 请求官方复验。`optimize` 默认执行官方复验，用 `--no-verify-cli --strict` 可单独检查离线交付条件。输出目录应与输入工程分离，优化时使用全新目录。
+4. 查看 `optimization.json` 中的 `delivery.offline_passed` 和 `delivery.signed_off`。仅在后者为真时报告已签核，交付路径与哈希读取 `best_project` 和 `best_sha256`。出现 `IMPROVED` 或收到 HTML 报告时仍需检查这两项判定。
 
 ### 源码模块路由（`src/physpcb/`）
 
 | 层级 | 文件路径 | 核心职责 |
 | :--- | :--- | :--- |
-| **入口与多形态接口** | `cli.py`、`mcp_server.py` (13 Tools)、`web_ui.py` (`physpcb ui`) | CLI 命令分发、JSON-RPC 2.0 MCP 服务、零依赖本地中文可视化工作台 |
+| **入口与配置** | `cli.py`、`mcp_server.py`、`web_ui.py`、`project_config.py` | 命令行、JSON-RPC 2.0 MCP、本地中文工作台和共享工程配置 |
+| **三维工作台** | `field_capture.py`、`scene.py`、`viewer/` | 采集带方向的支路电流和分层温度，校验快照，使用本地 Three.js 与 WebGL 2 展示瞬态和 Pareto 对比 |
 | **数据模型与解析** | `models.py`、`parser.py`、`schematic.py` | V3 `.eprj3`/`.epcb2` 多 `DOCHEAD` 解析、旋转焊盘精确几何、`.esch2` 三源电流推导 |
 | **事务引擎与官方桥** | `tx_engine.py`、`lceda_bridge.py`、`certificate.py` | Append-Only 增量内存折叠事务、$O(1)$ 字节截断回滚、`lceda-pro` CLI 重铺铜与 DRC、SHA-256 防篡改证书 |
-| **物理内核（9 引擎）** | `physics/ir_drop.py` | 2D 节点导纳矩阵 $G\cdot V=I$、4 层内电层 2D 扩散电阻桥接、IPC-2152 载流温升 |
+| **铜几何与直流** | `copper.py`、`physics/normalization.py`、`physics/ir_drop.py`、`physics/multiphysics.py` | 去重同层铜，检查端点连通性，联立一维走线、分段孔壁和二维覆铜 FVM。IPC 载流筛查单独记录 |
+| **分层电热** | `physics/thermal_3d.py`、`physics/transient.py`、`physics/crowding.py`、`physics/element_limits.py` | 局部热网格加密、器件结温、脉冲与周期稳态、支路 RMS 与 I²t、局部电流密度和超限检查 |
+| **频域与热反馈** | `physics/feedback.py`、`physics/pdn_revision.py`、`physics/pdn_sweep.py`、`physics/pdn_materials.py`、`physics/pdn_transient.py` | 多电源共享回流、温度相关器件参数、工作频谱损耗、100 kHz 至 100 MHz 自适应复扫与负载阶跃验证 |
 | | `physics/pour_fdm.py` | 2.5D Hybrid Nodal-FDM 覆铜缩颈跨桥 PDE + Crank-Nicolson 2D 瞬态脉冲热 PDE |
-| | `physics/pdn_peec.py` | FastHenry2 风格 PEEC 部分电感 + 10kHz–500MHz PDN 反谐振扫频 + 优化前后双曲线 Bode 图 |
+| | `physics/pdn_peec.py` | 快速 PEEC 估算与去耦建议曲线。由 `physics/pdn_revision.py` 读取改版前后的工程文件并复算阻抗 |
 | | `physics/crosstalk_si.py` | openEMS/Wadell 奇偶模平行串扰 (NEXT/FEXT) + 100MHz 趋肤深度 + 1GHz FR-4 插损 |
 | | `physics/impedance.py` | 16 套嘉立创标准叠层、微带/带状线/椭圆积分 CPWG、板厂 `±0.02mm` 蚀刻公差灵敏度 |
 | | `physics/field_2d_em.py` | 第一性原理 2D 截面变介电常数拉普拉斯静电场 FVM 求解器（单端/带状线/CPWG/奇偶模差分） |
@@ -26,6 +34,8 @@
 | | `physics/dfm_geom.py`、`physics/mech_3d.py` | Shapely `STRtree` 全板间距/丝印/板边/IPC-2221B 高压域 + 3D 机械限高干涉体积 (`mm³`) |
 | | `physics/astar_router.py` | 45° 障碍感知微布线 A* 求解器 |
 | **分级物理修复算子** | `operators.py` | Tier 1 走廊加宽/阻抗调宽/丝印避让/回流过孔；Tier 1.5 KiCad PNS 45° 局部推挤；Tier 2 异层并联分流/覆铜跨桥/过孔阵列/45° A*；Tier 3 去耦电容 4 角度试摆 |
+| **候选搜索** | `agent/optimizer.py`、`agent/exploration.py`、`agent/search_model.py`、`agent/search_experience.py`、`agent/decoupling.py` | 受约束贝叶斯、NSGA-II、跨工程策略检索、去耦方案和多保真度筛选 |
+| **鲁棒性与签核** | `physics/corners.py`、`physics/uncertainty.py`、`agent/robustness.py`、`agent/saved_optimization.py` | 工况、公差抽样、保存后复算、文件一致性和官方 DRC 检查 |
 | **Agent 与评测自证** | `agent/runtime.py`、`agent/providers.py`、`agent/evaluator.py`、`selftest.py`、`report.py` | 三阶段显式推理闭环、14 厂商三协议适配、`runs_registry.json` 增量评测、`20/20` 解析+2D场解+3D回流+9类变异自证、多视图离线 HTML 报告 |
 
 ---
@@ -35,18 +45,22 @@
 | 工具名 | 用途 |
 | :--- | :--- |
 | `inspect_project` | 解析 `.eprj3`/`.epcb2` 统计元件/网络/走线/过孔/覆铜与 3D 高度包络 |
-| `analyze_physics` | 运行 IR-Drop、2.5D FDM、回路/跨分割、受控阻抗与 DFM 全量体检 |
-| `analyze_pdn_impedance` | 运行 PEEC 频域 PDN 扫频、反谐振检出与优化抑制对比 |
+| `analyze_physics` | 运行压降、回流、阻抗与 DFM 检查。按 `config_path` 配置启用覆铜、瞬态和工作频谱联算 |
+| `analyze_pdn_impedance` | 快速估算 PEEC 阻抗曲线、反谐振及去耦建议的潜在效果 |
 | `analyze_crosstalk_si` | 扫描同层平行耦合对 NEXT/FEXT、100MHz 趋肤与 1GHz FR-4 损耗 |
 | `solve_2d_field_impedance` | 运行第一性原理 2D 截面静电场拉普拉斯 FVM 交叉验证微带/带状线/CPWG/差分阻抗 |
 | `analyze_etch_tolerance` | 评估嘉立创 16 套标准叠层 `±0.02mm` 蚀刻公差引起的阻抗漂移与允许公差 |
 | `check_3d_clearance` | 计算器件 3D 包络与外壳 Keepout 精确干涉体积（`mm³`） |
-| `heal_pcb` | 在安全沙盒内运行多物理场闭环自愈并签发 HTML 报告与防篡改签核证书 |
+| `heal_pcb` | 默认在沙盒修复并出具报告与证书。指定 `optimize=true` 时运行多候选搜索，返回优化结果和独立交付判定 |
 | `selftest_physics` | 运行 `20/20` 解析解、2D 静电场交叉验证、3D 测地回流与 9 类变异自证 |
 | `verify_certificate` | 独立离线验真 `signoff-certificate.json` 与 `.epcb2` SHA-256 指纹 |
 | `validate_format` | 调用本机 `lceda-pro format validate` 做官方字节级格式校验 |
 | `provider_status` | 列出 14 家内置模型厂商配置状态（绝不输出任何 API Key） |
 | `doctor_cli` | 探测本机嘉立创 EDA 专业版 CLI 桥接状态 |
+
+MCP 优化请求需要 `project_path`、`output_dir` 和工程配置，省略 `profile`。可选 `search` 为 `hybrid`、`bayesian` 或 `nsga2`，`experience_paths` 接受历史 `experience.json` 路径数组。仅做离线优化时显式设置 `verify_cli=false`。
+
+工作频谱由 `power_spec.pdn_model.spectrum` 指定。1 A RMS 扫频探测激励不计入热源。瞬态按工作频点做准稳态联算，稳态另做全频段收敛验证。`docs/physpcb.coupled.json` 中的工作频谱和器件曲线为演示假设。
 
 ---
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 import math
@@ -13,6 +13,8 @@ from physpcb import __version__
 from physpcb.agent.runtime import _dispatch_operator, _new_findings, analyze_project
 from physpcb.copper import CopperModel
 from physpcb.physics.incremental import RailCache
+from physpcb.physics.uncertainty import draws
+from physpcb.agent.robustness import corner_pdn, design_config, verify_design
 from physpcb.physics.element_limits import element_regressions
 from physpcb.physics.ir_drop import ipc_min_width_mil
 from physpcb.topology import compare_topology
@@ -21,7 +23,8 @@ from physpcb.tx_engine import HardwareTransactionManager as Tx, candidate_ids, s
 
 def pareto_front(rows):
     """Minimize every dimension, ignoring rejected or incomplete evaluations."""
-    valid = [r for r in rows if r["eligible"] and r.get("objectives")]
+    valid = [r for r in rows if r["eligible"] and r.get("objectives") and r.get("fidelity", "full") == "full"
+             and r.get("file_verified", True) is True]
     if not valid:
         return []
     axes = valid[0]["objectives"].keys()
@@ -43,7 +46,7 @@ def _rank(row, spec):
     obj = row["objectives"]
     worst = max(obj["drop_mv"] / spec.max_drop_mv, obj["temp_c"] / spec.max_temp_rise_c)
     return (not all(c["within_limits"] and not c["element_violations"] for c in row["corners"]), obj["dfm"],
-            round(worst, 9), round(obj.get("pdn_mohm", 0), 8),
+            round(max(worst, obj.get("pdn_ratio", 0)), 9), round(obj.get("pdn_mohm", 0), 8),
             obj["edits"], row["id"] != "original", row["id"])
 
 
@@ -99,6 +102,10 @@ def _proposals(project, config, snap):
         for tid in reversed(active[:2]):
             target = round(project.tracks[tid].width * 1.5, 2)
             plans.insert(0, ("widen_trace_in_corridor", {"track_ids": [tid], "target_width_mil": target}))
+    if config.optimization.decoupling:
+        from physpcb.agent.decoupling import plans as decap_plans
+        variants = decap_plans(project, config, snap)
+        plans = [("decoupling", p) for p in variants] + plans
     return plans
 
 
@@ -114,7 +121,7 @@ def _assess(project, config, cache, row, baseline=None):
     row.update(corners=[], geometry_cache=[])
     models, snaps = [], []
     reasons = row["reasons"]
-    for i, corner in enumerate(config.optimization.corners):
+    for i, corner in enumerate(config.optimization.corners + draws(config.optimization)):
         board, demand, options = corner.apply(project, spec, config.runtime_options)
         copper = baseline.models[i].updated(board) if baseline and cache is not None else CopperModel(board)
         row["geometry_cache"].append(copper.cache_stats)
@@ -129,9 +136,14 @@ def _assess(project, config, cache, row, baseline=None):
         within = (verified and d["drop_mv"] <= spec.max_drop_mv and d["temperature_rise_c"] <= spec.max_temp_rise_c
                   and (pour is None or not pour.findings))
         metrics = dict(name=corner.name, verified=verified, within_limits=within, dfm=snap.dfm.total_violations,
+                       feedback=d.get("feedback"), thermal_convergence=d.get("thermal_convergence"),
                        drop_mv=d.get("drop_mv"), temp_c=d.get("temperature_rise_c"),
                        element_violations=d.get("element_violations", []), ipc_peak_c=d.get("ipc_peak_rise_c"),
                        failure_code=d.get("code"),
+                       thermal_layers=d.get("thermal_3d", {}).get("layers", []),
+                       devices=d.get("thermal_3d", {}).get("devices", []),
+                       transient={k:v for k,v in d.get("transient", {}).items() if k != "steps"},
+                       crowding={k:d.get("crowding", {}).get(k) for k in ("verified","peak_a_mm2","reason")},
                        pour_findings=[f.code for f in pour.findings] if pour else [],
                        impedance=len(snap.impedance.findings))
         if pour:
@@ -212,6 +224,7 @@ def _pdn_check(row, result, required):
                                   result.get("reason") or "Missing PDN evidence")
         elif row["eligible"]:
             row["objectives"]["pdn_mohm"] = result["after_peak_mohm"]
+            row["objectives"]["pdn_ratio"] = result["worst_ratio"]
 
 
 def _geometry_key(project):
@@ -263,7 +276,8 @@ def _refinements(rows, spec):
 def _delivery(row, pdn, require_pdn, topology):
     corners = row["corners"]
     checks = dict(
-        analysis=bool(row["eligible"] and corners and all(c["verified"] for c in corners)),
+        analysis=bool(row["eligible"] and corners and all(c["verified"] for c in corners)
+                      and row.get("fidelity", "full") == "full" and row.get("file_verified", True) is True),
         electrical=all(c["within_limits"] for c in corners),
         elements=all(not c["element_violations"] for c in corners),
         dfm=all(c["dfm"] == 0 for c in corners),
@@ -276,10 +290,15 @@ def _delivery(row, pdn, require_pdn, topology):
             "failed": [k for k, v in checks.items() if v is False], "official_drc": "not_requested"}
 
 
-def optimize_project(src, out, config):
+def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=()):
     """Compare independent, bounded edits. Only publish a freshly verified snapshot."""
     from physpcb.agent.optimization_report import render_optimization
-    from physpcb.physics.pdn_revision import compare_pdn
+    from physpcb.agent.search_experience import export, read_experience, signature
+
+    if experience_paths:
+        search_settings = dict(config.optimization.exploration)
+        search_settings["experience"] = [*search_settings.get("experience", []), *read_experience(experience_paths)]
+        config = replace(config, optimization=replace(config.optimization, exploration=search_settings))
 
     src, out = Path(src).resolve(), Path(out).resolve()
     if src.is_relative_to(out) or out.is_relative_to(src) or not src.is_dir():
@@ -291,13 +310,15 @@ def optimize_project(src, out, config):
     checkpoint = original.begin("original")
     if _hashes(original.project_dir) != source_map:
         raise ValueError("Original snapshot does not match the source")
+    if config.optimization.exploration and original.project.board_outline and not config.power_spec.thermal_model:
+        config = replace(config, power_spec=replace(config.power_spec, thermal_model={"ambient_c": 25.0}))
     spec, opts = config.power_spec, config.optimization
     cache = RailCache()
     origin = dict(id="original", strategy="original", reasons=[], edits=0, lock_displacement_mm=0,
                   sha256=sha256_file(original.epcb2_path))
     base = _assess(original.project, config, cache, origin)
-    pdn = compare_pdn(original.project, original.project, spec, reparse=False)
-    require_pdn = opts.require_pdn or pdn["verified"]
+    profile = signature(original.project, spec, base)
+    pdn, require_pdn = corner_pdn(original.project, original.project, config, base, base)
     _pdn_check(origin, pdn, require_pdn)
     # A sound nominal rail permits recovery from an open under etch tolerance.
     # Missing ports or required PDN evidence must never be inferred by the search.
@@ -330,11 +351,17 @@ def optimize_project(src, out, config):
                     raise ValueError(first.summary)
                 extra = first.records_appended
                 op = "add_parallel_layer_shunt"
-            result = _dispatch_operator(tx, op, params)
-            if not result.ok or not result.records_appended:
-                row["reasons"].append(result.summary)
-                return row, None
-            edits = result.records_appended + extra
+            if op == "decoupling":
+                from physpcb.agent.decoupling import apply_plan
+                edits = apply_plan(tx, params)
+                if not edits:
+                    raise ValueError("No decoupling edit")
+            else:
+                result = _dispatch_operator(tx, op, params)
+                if not result.ok or not result.records_appended:
+                    row["reasons"].append(result.summary)
+                    return row, None
+                edits = result.records_appended + extra
             if extra:
                 ties = [tid for tid, track in tx.project.tracks.items()
                         if tid not in original.project.tracks and track.net_name == spec.net_name
@@ -351,26 +378,64 @@ def optimize_project(src, out, config):
             row.update(sha256=sha256_file(tx.epcb2_path), edits=edits, lock_displacement_mm=0,
                        files=_hashes(tx.project_dir))
             row["geometry_sha256"] = _geometry_key(tx.project)
+            if op == "decoupling":
+                verify_design(tx.project, row)
+                bom = design_config(config, row).power_spec.pdn_model
+                row["geometry_sha256"] = hashlib.sha256((row["geometry_sha256"] +
+                    json.dumps(bom, sort_keys=True)).encode()).hexdigest()
             return row, tx.project
         except Exception as exc:
             row["reasons"].append(f"{type(exc).__name__}: {exc}")
         return row, None
 
-    def solve(item):
+    def solve(item, *, nominal=False):
         row, project = item
         try:
-            _assess(project, config, cache.fork(), row, base)
-            if row["eligible"] and require_pdn:
-                _pdn_check(row, compare_pdn(original.project, project, spec, reparse=False), True)
+            context = config
+            if nominal:
+                from physpcb.agent.exploration import adaptive_config
+                context = adaptive_config(config)
+            independent = bool(opts.exploration) and not nominal
+            if independent:
+                row.update(fidelity="full", file_verified=False)
+                reopened = Tx(out / "candidates" / row["id"], lock=config.lock, pcb_uuid=config.pcb_uuid)
+                _require_locks(reopened, checkpoint)
+                if (sha256_file(reopened.epcb2_path) != row["sha256"] or
+                        _hashes(reopened.project_dir) != row["files"]):
+                    raise ValueError("Candidate changed before independent analysis")
+                project = reopened.project
+                verify_design(project, row)
+            updated = design_config(context, row)
+            candidate = _assess(project, updated, None if independent else cache.fork(), row, base)
+            result, _ = corner_pdn(original.project, project, context, base, candidate, file_bound=independent,
+                                   after_config=updated, require=require_pdn)
+            _pdn_check(row, result, require_pdn)
+            if independent:
+                if _hashes(reopened.project_dir) != row["files"]:
+                    raise ValueError("Candidate changed during independent analysis")
+                row["file_verified"] = True
         except Exception as exc:
             # One bad candidate must not discard other verified snapshots.
             row["eligible"] = False
             row["reasons"].append(f"{type(exc).__name__}: {exc}")
         return row
 
+    def adaptive(item):
+        row, board = item
+        interim = dict(row, reasons=[], fidelity="adaptive")
+        return row, board, solve((interim, board), nominal=True)
+
     rows, seen, tried = [origin], {origin["geometry_sha256"]: "original"}, set()
     remaining, rounds = opts.max_candidates, []
+    exploration = None
     with ThreadPoolExecutor(max_workers=opts.workers) as pool:
+        if opts.exploration:
+            from physpcb.agent.exploration import Explorer
+            origin["fidelity"] = "full"
+            explorer = Explorer(config, profile, plans, origin)
+            evaluated, rounds, exploration = explorer.run(pool, evaluate, adaptive, solve, _refinements)
+            rows.extend(evaluated)
+            remaining = 0
         for generation in range(1, opts.max_rounds + 1):
             if not plans or not remaining:
                 break
@@ -416,23 +481,41 @@ def optimize_project(src, out, config):
     if (_hashes(best.project_dir) != selected_files or sha256_file(best.epcb2_path) != chosen["sha256"]
             or best.project.pcb_doc_uuid != config.pcb_uuid):
         raise ValueError("Candidate snapshot mismatch")
-    final = _assess(best.project, config, None, dict(reasons=[], edits=chosen["edits"]),
-                    base if chosen is not origin else None)
-    pdn = compare_pdn(original.project, best.project, spec)
-    _pdn_check(final.data, pdn, require_pdn)
+    updated = design_config(config, chosen)
+
+    def replay(project):
+        verify_design(project, chosen)
+        checked = _assess(project, updated, None, dict(reasons=[], edits=chosen["edits"]),
+                          base if chosen is not origin or project is not best.project else None)
+        result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
+                               after_config=updated, require=require_pdn)
+        _pdn_check(checked.data, result, require_pdn)
+        return checked, result
+
+    final, pdn = replay(best.project)
     if (chosen["eligible"] != final.data["eligible"] or chosen["corners"] != final.data["corners"]
             or chosen.get("objectives") != final.data.get("objectives")):
         raise ValueError("Final independent analysis differs from candidate, no result certified")
     if (_hashes(src) != source_map or _hashes(original.project_dir) != source_map
             or _hashes(best.project_dir) != selected_files):
         raise ValueError("A protected snapshot changed during final verification")
+    official = dict(status="not_requested", requested=False)
+    if verify_cli:
+        from physpcb.agent.saved_optimization import verify_optimization
+        official, saved = verify_optimization(best, checkpoint, config, bridge, replay, base, final)
+        if saved is not None:
+            final, pdn, best = saved
+    if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:
+        raise ValueError("Source files changed during official verification")
     for row in rows:
         row.pop("files", None)
     topology = compare_topology(base.models[0], final.models[0]).summary()
     delivery = _delivery(final.data, pdn, require_pdn, topology)
+    delivery.update(official_drc=official["status"], signed_off=bool(
+        delivery["offline_passed"] and official["status"] == "passed" and front))
     data = dict(version=__version__, pcb_uuid=config.pcb_uuid,
                 status="UNVERIFIED" if not front else "UNCHANGED" if chosen is origin else "IMPROVED",
-                original_sha256=origin["sha256"], best_sha256=chosen["sha256"],
+                original_sha256=origin["sha256"], best_sha256=sha256_file(best.epcb2_path),
                 original_files=source_map, best_files=_hashes(best.project_dir),
                 settings=asdict(opts), selected=chosen["id"], candidates=rows,
                 limits=dict(max_drop_mv=spec.max_drop_mv, max_temp_rise_c=spec.max_temp_rise_c,
@@ -440,9 +523,14 @@ def optimize_project(src, out, config):
                 pareto=[r["id"] for r in front], pdn=pdn,
                 adjoint=base.snapshots[0].ir_drop.diagnostics.get("adjoint", {}),
                 topology=topology, delivery=delivery, search_rounds=rounds,
-                verified_corners=final.data["corners"], official_drc="not_requested",
+                verified_corners=final.data["corners"], official_drc=official["status"], official=official,
+                uncertainty=final.data["uncertainty"], sampling_draws=[asdict(c) for c in draws(opts)],
                 all_corners_within_limits=bool(front) and all(s["within_limits"] for s in final.data["corners"]),
                 report_path=str(out / "optimization.html"), best_project=str(best.project_dir))
+    if exploration is not None:
+        data["exploration"] = exploration
+    experience = export(profile, chosen, delivery)
+    (out / "experience.json").write_text(json.dumps(experience, allow_nan=False, indent=2), encoding="utf-8")
     (out / "optimization.html").write_text(render_optimization(data), encoding="utf-8")
     (out / "optimization.json").write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2),
                                            encoding="utf-8")

@@ -1,7 +1,7 @@
 """Port-by-port small-signal verification on two independently extracted PCB states.
 
-The model uses equipotential copper islands, trace/barrel RL, layer overlap
-capacitance, and estimated package ESR/ESL. No hypothetical parts are added.
+The model uses equipotential copper islands, mutual partial inductances,
+frequency-dependent losses and explicitly identified decoupling branches.
 """
 from __future__ import annotations
 
@@ -10,8 +10,6 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import splu
 from shapely.errors import GEOSException
 from shapely.geometry import LineString, Point
 from shapely.ops import nearest_points
@@ -19,13 +17,14 @@ from shapely.ops import nearest_points
 from physpcb.copper import CopperModel
 from physpcb.models import PcbProjectModel, PowerSpec
 from physpcb.parser import discover_project_files, parse_epcb2
-from physpcb.physics.ir_drop import track_resistance_ohm, via_resistance_ohm
+from physpcb.physics.ir_drop import OZ_TO_M, VIA_PLATING_M, track_resistance_ohm, via_resistance_ohm
+from physpcb.physics.pdn_materials import resolve_capacitor, validate_pdn_model, rail_specs
+from physpcb.physics.pdn_coupling import coupled_response
 from physpcb.physics.loop_return import _is_gnd_net
-from physpcb.physics.normalization import normalize_tracks, redundant_contacts
+from physpcb.physics.normalization import normalize_tracks, redundant_contacts, source_track_id
 from physpcb.physics.pdn_sweep import adaptive_sweep
 from physpcb.physics.pdn_peec import (
-    EPS0, MIL_TO_M, estimate_cap_esr_esl, grover_trace_inductance_nh,
-    parse_capacitance_farads, via_barrel_inductance_nh,
+    EPS0, MIL_TO_M, grover_trace_inductance_nh, via_barrel_inductance_nh,
 )
 from physpcb.physics.stackup import copper_depths
 from physpcb.tx_engine import sha256_file
@@ -54,7 +53,7 @@ def _read(value, reparse):
     return board, digest
 
 
-def _capacitors(board, net):
+def _capacitors(board, net, bias, options):
     caps = []
     for c in sorted(board.components.values(), key=lambda c: c.designator):
         if not c.designator.upper().startswith("C") or len(c.pads) != 2:
@@ -63,12 +62,15 @@ def _capacitors(board, net):
         g = next((p for p in c.pads if _is_gnd_net(p.net_name)), None)
         if not (p and g):
             continue
-        value = c.attrs.get("Value") if not c.value or c.value.startswith("={") else c.value
-        farads = parse_capacitance_farads(str(value or ""))
-        if not farads or not math.isfinite(farads) or farads <= 0:
-            raise ValueError(f"Unknown capacitance for {c.designator}")
-        resistance, esl_nh = estimate_cap_esr_esl(farads, c.footprint_name)
-        caps.append((c.designator, p, g, (resistance, esl_nh * 1e-9, farads)))
+        if (c.designator.upper() in options.get("dnp", []) or
+                str(c.attrs.get("PhysPCB DNP", "")).strip().lower() == "yes"):
+            rlc, detail = None, None
+        else:
+            rlc, detail = resolve_capacitor(c, bias, options)
+        caps.append((c.designator, p, g, rlc, detail))
+    refs = {c[0].upper() for c in caps}
+    if len(refs) != len(caps):
+        raise ValueError("Duplicate decoupling capacitor designator")
     if not caps:
         raise ValueError("No identifiable rail-to-ground decoupling capacitors")
     return caps
@@ -77,9 +79,16 @@ def _capacitors(board, net):
 class _Circuit:
     """Stamp RL branches between actual copper contacts, merging ideal junctions."""
 
-    def __init__(self, board, model):
+    def __init__(self, board, model, options):
         self.board = board
         self.model = model
+        self.options = options
+        self.temperature = options.get("temperature_c", 25.0)
+        self.conductors = {}
+        self.heat_nodes = {}
+        self.packages = {}
+        self.esr_curves = {}
+        self.planes = set()
         self.depths = copper_depths(board, model.layers)
         self.pad_ids = defaultdict(list)
         self.axes = {}
@@ -92,6 +101,11 @@ class _Circuit:
                 self.pad_ids[item.element_id].append(i)
             elif item.kind == "TRACK":
                 self.axes[i] = LineString(model.track_ends[item.element_id])
+
+    def branch_temp(self, index):
+        item = self.model.items[index]
+        key = item.element_id if item.kind != "TRACK" else source_track_id(self.board.tracks[item.element_id])
+        return self.options.get("conductor_temperatures_c", {}).get(key, self.temperature)
 
     def root(self, node):
         while node in self.parent:
@@ -162,6 +176,7 @@ class _Circuit:
         legs = defaultdict(list)
         for i in sorted(self.axes.keys() & active):
             width = self.board.tracks[self.model.items[i].element_id].width
+            temp = self.branch_temp(i)
             coords = sorted(self.taps[i])
             for x, y in zip(coords, coords[1:]):
                 a, b = self.root((i, x)), self.root((i, y))
@@ -169,29 +184,48 @@ class _Circuit:
                     continue
                 p, q = self.axes[i].interpolate(x), self.axes[i].interpolate(y)
                 direction = math.atan2(q.y - p.y, q.x - p.x) % math.pi
-                legs[a].append((b, width, direction, y - x))
-                legs[b].append((a, width, direction, y - x))
+                depth = self.depths.z_mm[self.model.items[i].layer_id] * 1e-3
+                start = (p.x * MIL_TO_M, p.y * MIL_TO_M, depth)
+                end = (q.x * MIL_TO_M, q.y * MIL_TO_M, depth)
+                legs[a].append((b, width, direction, y - x, start, end, temp))
+                legs[b].append((a, width, direction, y - x, end, start, temp))
         for node, neighbours in list(legs.items()):
             if node in protected or len(neighbours) != 2:
                 continue
-            (a, w, angle, l1), (b, w2, angle2, l2) = neighbours
+            (a, w, angle, l1, p, start, t1), (b, w2, angle2, l2, q, end, t2) = neighbours
             if a == b or w != w2 or abs(math.sin(angle - angle2)) > 1e-8:
                 continue
-            legs[a].remove((node, w, angle, l1))
-            legs[b].remove((node, w2, angle2, l2))
-            legs[a].append((b, w, angle, l1 + l2))
-            legs[b].append((a, w, angle, l1 + l2))
+            legs[a].remove((node, w, angle, l1, start, p, t1))
+            legs[b].remove((node, w2, angle2, l2, end, q, t2))
+            t = (t1*l1 + t2*l2) / (l1+l2)
+            legs[a].append((b, w, angle, l1 + l2, start, end, t))
+            legs[b].append((a, w, angle, l1 + l2, end, start, t))
             del legs[node]
         for a, neighbours in legs.items():
-            for b, width, _, length in neighbours:
+            for b, width, _, length, start, end, temp in neighbours:
                 if a < b:
-                    r = track_resistance_ohm(length, width, oz)
+                    r = track_resistance_ohm(length, width, oz, temp)
                     l_h = grover_trace_inductance_nh(length, width, 1.378 * oz) * 1e-9
+                    lid = min(self.depths.z_mm, key=lambda key: abs(self.depths.z_mm[key]*1e-3-start[2]))
+                    self.heat_nodes[len(self.branches)] = [(lid, tuple((x+y)/(2*MIL_TO_M)
+                                                                       for x,y in zip(start[:2],end[:2])))]
+                    self.conductors[len(self.branches)] = dict(
+                        kind="TRACK", start_m=start, end_m=end, thickness_m=OZ_TO_M * oz, temperature_c=temp,
+                        width_m=width * MIL_TO_M, radius_m=0.5 * (width * MIL_TO_M + OZ_TO_M * oz),
+                    )
                     self.branches.append((a, b, (r, l_h, 0.0)))
 
-    def stamp(self, active, oz, ports):
+    def stamp(self, active, oz, ports, memo=None):
         model = self.model
-        redundant = redundant_contacts(model)
+        # A single operating-point solve owns this cache, bound to its normalized PCB.
+        cache = {} if memo is None else memo
+        if "redundant" not in cache:
+            cache["redundant"] = redundant_contacts(model)
+        redundant = cache["redundant"]
+        def overlap_of(i, j):
+            if (i, j) not in cache:
+                cache[i, j] = self.axes.get(i, model.items[i].shape).intersection(model.items[j].shape)
+            return cache[i, j]
         sheets = {"POUR", "FILL"}
         for i in sorted(active):
             a = model.items[i]
@@ -203,7 +237,15 @@ class _Circuit:
                     h = self.depths.span_mm(a.layer_id, b.layer_id)
                     d = (self.board.vias[a.element_id].hole_diameter if a.kind == "VIA"
                          else self.drills[a.element_id])
-                    rlc = via_resistance_ohm(d, h), via_barrel_inductance_nh(h, d) * 1e-9, 0.0
+                    temp = self.branch_temp(i)
+                    rlc = via_resistance_ohm(d, h, temp), via_barrel_inductance_nh(h, d) * 1e-9, 0.0
+                    self.heat_nodes[len(self.branches)] = [(a.layer_id, a.xy), (b.layer_id, b.xy)]
+                    xy = tuple(v * MIL_TO_M for v in a.xy)
+                    self.conductors[len(self.branches)] = dict(
+                        kind="VIA", start_m=(*xy, self.depths.z_mm[a.layer_id]*1e-3), temperature_c=temp,
+                        end_m=(*xy, self.depths.z_mm[b.layer_id]*1e-3), thickness_m=VIA_PLATING_M,
+                        width_m=math.pi * (d * MIL_TO_M - VIA_PLATING_M), radius_m=d * MIL_TO_M / 2,
+                    )
                     self.branches.append(((i, 0.0), (j, 0.0), rlc))
                 elif i in self.axes and j in self.axes:
                     p, q = nearest_points(self.axes[i], self.axes[j])
@@ -217,7 +259,7 @@ class _Circuit:
                     self.join(self.tap(k, first), (other, 0.0))
                     # Collapse portions embedded in an equipotential copper sheet.
                     if model.items[other].kind in sheets:
-                        clip = self.axes[k].intersection(geometry)
+                        clip = overlap_of(k, other)
                         for part in getattr(clip, "geoms", (clip,)):
                             if not part.is_empty and part.geom_type == "LineString":
                                 for pt in part.boundary.geoms:
@@ -237,56 +279,141 @@ class _Circuit:
                     a, b = model.items[i], model.items[j]
                     if a.net_name == b.net_name:
                         continue
-                    area = a.shape.intersection(b.shape).area * MIL_TO_M**2
+                    overlap = overlap_of(i, j)
+                    area = overlap.area * MIL_TO_M**2
                     c = EPS0 * _ER * area / (self.depths.span_mm(first, second) * 1e-3)
                     if c > 0:
+                        xy = overlap.representative_point().coords[0]
+                        self.heat_nodes[len(self.branches)] = [(first, xy), (second, xy)]
+                        self.planes.add(len(self.branches))
                         self.branches.append(((i, 0.0), (j, 0.0), (0.0, 0.0, c)))
                         total_c += c
         return total_c
 
-    def frequency_response(self, source, ports):
-        self.branches.append((*source, _VRM))
-        nodes = {self.root(source[1]): -1}
+    def shared_return(self, ground, sources, ports, rails, rail_ids):
+        """DC currents enter at each load return and leave at the matching supply return."""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.linalg import spsolve
+
+        branches = []
+        nodes = {}
+        def index(terminal):
+            return nodes.setdefault(self.root(terminal), len(nodes))
+
+        for k in self.conductors:
+            a, b, (r, _, _) = self.branches[k]
+            if self.model.components[a[0]] == ground and self.root(a) != self.root(b):
+                branches.append((index(a), index(b), r, k))
+        source_ground = [index(pair[1]) for pair in sources]
+        load_ground = [index(pair[1]) for pair in ports]
+        loads = [ld["current_a"] for spec in rails for ld in spec.loads if ld.get("current_a", 0) > 0]
+        current = np.zeros(len(nodes))
+        for rail_id, node, amps in zip(rail_ids, load_ground, loads):
+            current[node] += amps
+            current[source_ground[rail_id]] -= amps
+        potential = np.zeros(len(nodes))
+        if len(nodes) > 1:
+            if not branches:
+                raise ValueError("No DC path through the shared return")
+            a, b, resistance, _ = map(np.asarray, zip(*branches))
+            conductance = 1 / resistance
+            y = coo_matrix((np.r_[conductance, conductance, -conductance, -conductance],
+                            (np.r_[a,b,a,b],np.r_[a,b,b,a])), shape=(len(nodes),len(nodes))).tocsc()
+            potential[1:] = spsolve(y[1:,1:], current[1:])
+            if not np.isfinite(potential).all() or np.max(abs(y @ potential - current)) > 1e-6*sum(loads):
+                raise ValueError("Shared return failed DC current balance")
+        heat = defaultdict(float)
+        for u, v, r, k in branches:
+            power = float((potential[u] - potential[v])**2 / r)
+            for location in self.heat_nodes[k]:
+                heat[location] += power / len(self.heat_nodes[k])
+        if not math.isclose(sum(heat.values()), float(potential @ current), rel_tol=1e-6, abs_tol=1e-13):
+            raise ValueError("Shared return failed DC power balance")
+        drop = {rail.net_name:0.0 for rail in rails}
+        values = []
+        for rail_id, node in zip(rail_ids, load_ground):
+            voltage = float((potential[node] - potential[source_ground[rail_id]]) * 1000)
+            ref = rails[rail_id].net_name
+            drop[ref] = max(drop[ref], voltage)
+            values.append(voltage)
+        return dict(ground_heat=[dict(layer_id=layer, xy=list(xy), power_w=w)
+                                 for (layer,xy),w in sorted(heat.items()) if w > 0],
+                    ground_drop_mv=drop, ground_ports_mv=values, ground_joule_w=sum(heat.values()))
+
+    def frequency_response(self, sources, ports, rails, rail_ids):
+        for source in sources:
+            self.branches.append((*source, _VRM))
+        nodes = {self.root(sources[0][1]): -1}
         edges, series = [], []
-        for a, b, rlc in self.branches:
+        locations, voltage_sources, packages = {}, [], {}
+        conductors, planes, esrs = {}, [], {}
+        for index, (a, b, rlc) in enumerate(self.branches):
             a, b = self.root(a), self.root(b)
-            if a == b:
+            if a == b and index not in self.conductors:
                 continue
+            if index in self.conductors:
+                conductors[len(edges)] = self.conductors[index]
+            if index in self.planes:
+                planes.append(len(edges))
+            if index in self.esr_curves:
+                esrs[len(edges)] = self.esr_curves[index]
+            if index in self.heat_nodes:
+                locations[len(edges)] = self.heat_nodes[index]
+            if index in self.packages:
+                packages[len(edges)] = self.packages[index]
+            if index >= len(self.branches) - len(sources):
+                voltage_sources.append(len(edges))
             edges.append((nodes.setdefault(a, len(nodes) - 1), nodes.setdefault(b, len(nodes) - 1)))
             series.append(rlc)
         n = len(nodes) - 1
-        inj = np.zeros((n, len(ports)), dtype=complex)
+        inj = np.zeros((n, len(ports)))
         for index, pair in enumerate(ports):
             for sign, terminal in zip((1, -1), pair):
                 node = nodes[self.root(terminal)]
                 if node >= 0:
                     inj[node, index] += sign
-        r, inductance, c = np.array(series).T
-        if not np.isfinite(np.array(series)).all():
-            raise ValueError("Invalid PDN parameters")
-        inv_c = np.divide(1.0, c, out=np.zeros_like(c), where=c > 0)
-        i, j = np.array(edges).T
-        rows, cols = np.r_[i, j, i, j], np.r_[i, j, j, i]
-        mask = (rows >= 0) & (cols >= 0)
-        rows, cols = rows[mask], cols[mask]
-        def response(hz):
-            jw = 2j * np.pi * hz
-            y = 1.0 / (r + jw * inductance + inv_c / jw)
-            matrix = coo_matrix((np.r_[y, y, -y, -y][mask], (rows, cols)), shape=(n, n)).tocsc()
-            v = splu(matrix).solve(inj)
-            z = (v * inj).sum(axis=0)
-            if (not np.isfinite(v).all() or np.any(z.real <= 0)
-                    or np.max(np.abs(matrix @ v - inj)) > 1e-6):
-                raise ValueError("AC current balance or passivity check failed")
-            return np.abs(z) * 1e3
-        return response, len(edges)
+        incidence = np.zeros((n, len(edges)))
+        for k, (a, b) in enumerate(edges):
+            if a >= 0:
+                incidence[a, k] += 1
+            if b >= 0:
+                incidence[b, k] -= 1
+        response, detail = coupled_response(incidence, inj, series, conductors, planes, esrs, self.options,
+                                             voltage_sources=voltage_sources, port_rails=rail_ids,
+                                             nominal=[r.nominal_voltage_v for r in rails],
+                                             limits=[r.max_drop_mv for r in rails])
+        detail.update(_operating_losses(response, self.options.get("spectrum", []), len(ports), locations,
+                                        voltage_sources, packages))
+        return response, len(edges), detail
 
 
-def _assemble(board, spec):
-    board = normalize_tracks(board)
-    caps = _capacitors(board, spec.net_name)
-    model = CopperModel(board)
-    circuit = _Circuit(board, model)
+def _operating_losses(solve, spectrum, count, locations, voltage_sources, packages):
+    harmonics = defaultdict(lambda: np.zeros(count, dtype=complex))
+    for tone in spectrum:
+        port = tone.get("port", 0)
+        if port >= count:
+            raise ValueError("Spectrum refers to missing PDN port")
+        harmonics[tone["frequency_hz"]][port] += tone["rms_a"] * np.exp(1j*math.radians(tone.get("phase_deg", 0)))
+    heat = defaultdict(float)
+    rows = []
+    for frequency, amps in sorted(harmonics.items()):
+        watts, record = solve(frequency, excitation_a=amps)
+        external = float(watts[voltage_sources].sum())
+        decoupling = {ref: float(watts[i]) for i, ref in packages.items()}
+        record.update(off_board_vrm_w=external, board_w=float(watts.sum()-external),
+                      capacitor_esr_w=sum(decoupling.values()), capacitor_losses_w=decoupling)
+        rows.append(record)
+        for index, contacts in locations.items():
+            for location in contacts:
+                heat[(*location, packages.get(index, ""))] += float(watts[index]/len(contacts))
+    if not math.isclose(sum(heat.values()), sum(r["board_w"] for r in rows), rel_tol=1e-6, abs_tol=1e-13):
+        raise ValueError("Unassigned PDN heat")
+    return dict(ac_heat=[dict(layer_id=layer, xy=list(xy), power_w=w,
+                              **({"designator": ref} if ref else {}))
+                         for (layer, xy, ref), w in sorted(heat.items()) if w > 0], spectrum=rows)
+
+
+def _attach_rail(board, model, circuit, spec, caps):
     source = circuit.terminal(spec.net_name, spec.source_xy, spec.source_layer_id,
                               spec.source_designator, spec.source_pin, spec.source_pad_id)
     loads = [(circuit.terminal(spec.net_name, **ld), ld.get("return_pad"))
@@ -301,10 +428,16 @@ def _assemble(board, spec):
     for _, a, b in model.shorts:
         if any(x.startswith(f"{name} ") for x in (a, b) for name in (spec.net_name, ground_name)):
             raise ValueError("Foreign copper intersects PDN")
-    for ref, p, g, rlc in caps:
+    for ref, p, g, rlc, info in caps:
+        if rlc is None:
+            continue
         a, b = circuit.pad(p), circuit.pad(g)
         if model.components[a[0]] != supply or model.components[b[0]] != ground:
             raise ValueError(f"Disconnected decoupling capacitor {ref}")
+        if info["esr_curve"]:
+            circuit.esr_curves[len(circuit.branches)] = info["esr_curve"]
+        circuit.packages[len(circuit.branches)] = ref
+        circuit.heat_nodes[len(circuit.branches)] = [(p.layer_id, (p.x, p.y)), (g.layer_id, (g.x, g.y))]
         circuit.branches.append((a, b, rlc))
     return_pads = [p for p in board.all_pads() if p.net_name == ground_name]
     refs = []
@@ -345,21 +478,84 @@ def _assemble(board, spec):
     load_pairs = [port(load, reference) for load, reference in loads]
     if any(load[0] == supply_pair[0] for load in load_pairs):
         raise ValueError("PDN load and source share the same supply terminal")
-    active = {i for i, label in enumerate(model.components) if label in {supply, ground}}
-    plane_c = circuit.stamp(active, spec.copper_oz or board.copper_oz, [supply_pair, *load_pairs])
-    solve, count = circuit.frequency_response(supply_pair, load_pairs)
+    return supply, ground, supply_pair, load_pairs, refs
+
+
+def _assemble(board, spec, *, model=None, memo=None):
+    if model is None:
+        board = normalize_tracks(board)
+        model = CopperModel(board)
+    options = validate_pdn_model(spec.pdn_model)
+    rails = rail_specs(spec)
+    circuit = _Circuit(board, model, options)
+    caps, sources, ports, refs, rail_ids, targets = [], [], [], [], [], []
+    supplies, grounds, labels = set(), set(), []
+    curves = [options.get("target_curve")] + [r.get("target_curve") for r in options.get("rails", [])]
+    for index, (rail, curve) in enumerate(zip(rails, curves)):
+        local = _capacitors(board, rail.net_name, rail.nominal_voltage_v, options)
+        supply, ground, source, loads, terminals = _attach_rail(board, model, circuit, rail, local)
+        amps = sum(t["current_a"] for t in rail.loads if t.get("current_a", 0) > 0)
+        limit = 100.0 * rail.nominal_voltage_v / amps
+        curve = curve or [[1e5, limit], [1e8, limit]]
+        for ref in terminals:
+            ref["rail"] = rail.net_name
+        caps.extend(local)
+        refs.extend(terminals)
+        labels.extend(r["terminal"] for r in terminals[1:])
+        supplies.add(supply)
+        grounds.add(ground)
+        sources.append(source)
+        ports.extend(loads)
+        rail_ids.extend([index]*len(loads))
+        targets.extend([curve]*len(loads))
+    known = {ref.upper() for ref, *_ in caps}
+    if (set(options.get("capacitors", {})) | set(options.get("dnp", []))) - known:
+        raise ValueError("Configured PDN capacitor is missing or on a different rail")
+    if len(grounds) != 1 or len(supplies) != len(rails) or grounds & supplies:
+        raise ValueError("Additional PDN rails require distinct supplies and a connected common return")
+    active = {i for i, label in enumerate(model.components) if label in supplies | grounds}
+    plane_c = circuit.stamp(active, spec.copper_oz or board.copper_oz, [*sources, *ports], memo)
+    ground_dc = circuit.shared_return(next(iter(grounds)), sources, ports, rails, rail_ids)
+    solve, count, em = circuit.frequency_response(sources, ports, rails, rail_ids)
+    dnp = sorted(cap[0] for cap in caps if cap[3] is None)
+    caps = [cap for cap in caps if cap[3] is not None]
     details = dict(
-        port_references=refs, branch_count=count,
-        decaps_f={ref: rlc[2] for ref, _, _, rlc in caps},
+        port_references=refs, branch_count=count, **ground_dc,
+        rails=[rail.net_name for rail in rails], port_rails=[rails[i].net_name for i in rail_ids],
+        port_labels=labels,
+        targets=targets, dnp=dnp,
+        ac_heat=em.pop("ac_heat"), spectrum=em.pop("spectrum"), transient=em.pop("transient", None),
+        decaps_f={ref: rlc[2] for ref, _, _, rlc, _ in caps},
+        capacitor_models={ref: info for ref, _, _, _, info in caps}, electromagnetics=em,
         plane_cap_pf=plane_c * 1e12, layer_depths_estimated=circuit.depths.estimated,
     )
     return solve, details
 
 
-def _adaptive(networks, max_levels, max_points):
-    hz, curves = adaptive_sweep(networks, _FREQ_HZ, max_levels, max_points)
-    for _, details in networks:
-        details["peak_port"] = details["port_references"][details["peak_port_index"] + 1]["terminal"]
+def _ratios(hz, curve, targets):
+    limits = np.array([np.interp(np.log(hz), np.log(np.array(points)[:, 0]), np.array(points)[:, 1])
+                       for points in targets]).T
+    return curve / limits, limits
+
+
+def _adaptive(networks, max_levels, max_points, refine=False):
+    seed = np.geomspace(1e5, 1e8, 601) if refine else _FREQ_HZ
+    corners = [x for _, info in networks for target in info["targets"] for x, _ in target]
+    seed = np.unique(np.r_[seed, corners])
+    hz, curves = adaptive_sweep(networks, seed, max_levels, max_points, refine=refine, ratios=_ratios)
+    for (solve, details), curve in zip(networks, curves):
+        details["peak_port"] = details["port_labels"][details["peak_port_index"]]
+        ratio, limits = _ratios(hz, curve, details["targets"])
+        i, p = np.unravel_index(np.argmax(ratio), ratio.shape)
+        trans = details["transient"]
+        details.update(worst_ratio=float(ratio[i,p]), worst_frequency_hz=float(hz[i]),
+                       worst_port=details["port_labels"][p], worst_rail=details["port_rails"][p],
+                       worst_target_mohm=float(limits[i,p]), worst_mohm=float(curve[i,p]),
+                       meets_target=bool(ratio[i,p] <= 1 and (not trans or trans["meets_target"])))
+        if len(details["rails"]) > 1:
+            z = solve(hz[i], port_matrix=True)
+            details["transfer_mohm_at_worst"] = (np.abs(z)*1000).tolist()
+        solve(details["peak_freq_hz"], loss_port=details["peak_port_index"])
     return hz, curves
 
 
@@ -370,7 +566,17 @@ def _extract(board, spec):
     return curves, dict(network[1], frequency_hz=hz.tolist())
 
 
-def compare_pdn(before, after, spec: PowerSpec, *, reparse=True, max_levels=16, max_points=15000) -> dict:
+def ac_losses(board, spec):
+    """Evaluate only operating harmonics for electrothermal iterations."""
+    if not spec.pdn_model.get("spectrum") and not spec.pdn_model.get("rails"):
+        return {"ac_heat": [], "spectrum": [], "ground_heat": [], "ground_drop_mv": {}, "ground_joule_w": 0.0}
+    _, info = _assemble(board, spec)
+    return {key:info[key] for key in ("ac_heat", "spectrum", "capacitor_models",
+                                     "ground_heat", "ground_drop_mv", "ground_ports_mv", "ground_joule_w")}
+
+
+def compare_pdn(before, after, spec: PowerSpec, *, reparse=True, max_levels=16, max_points=15000,
+                after_spec=None, refine=False, include_curves=False) -> dict:
     """Compare actual port impedances. In-memory mode is for search only."""
     result = dict(
         verified=False, changed=False, improved=False, regressed=False, file_bound=False,
@@ -378,7 +584,7 @@ def compare_pdn(before, after, spec: PowerSpec, *, reparse=True, max_levels=16, 
         before_sha256=None, after_sha256=None, net_name=spec.net_name,
         band_mhz=[0.1, 100.0], frequency_points=0, target_mohm=None, meets_target=None,
         initial_frequency_points=len(_FREQ_HZ), frequency_converged=False,
-        model="RL traces and barrels, equipotential planes, estimated package ESR/ESL, no mutual inductance",
+        model="Coupled traces and barrels, equipotential planes, frequency-dependent losses, package RLC",
         vrm_r_ohm=_VRM[0], vrm_l_h=_VRM[1], relative_permittivity=_ER,
     )
     try:
@@ -394,12 +600,12 @@ def compare_pdn(before, after, spec: PowerSpec, *, reparse=True, max_levels=16, 
         if a.pcb_doc_uuid != b.pcb_doc_uuid:
             raise ValueError("PCB UUID mismatch")
         networks = [_assemble(a, spec)]
-        if a is not b:
-            networks.append(_assemble(b, spec))
+        if a is not b or after_spec is not None and after_spec != spec:
+            networks.append(_assemble(b, after_spec or spec))
         da, db = networks[0][1], networks[-1][1]
-        if da["port_references"] != db["port_references"]:
+        if da["port_references"] != db["port_references"] or da["targets"] != db["targets"]:
             raise ValueError("PDN reference ports changed between revisions")
-        hz, curves = _adaptive(networks, max_levels, max_points)
+        hz, curves = _adaptive(networks, max_levels, max_points, refine)
         ca, cb = curves[0], curves[-1]
         if reparse and (sha256_file(a.epcb2_path) != ha or sha256_file(b.epcb2_path) != hb):
             raise ValueError("PCB changed during PDN verification")
@@ -415,10 +621,14 @@ def compare_pdn(before, after, spec: PowerSpec, *, reparse=True, max_levels=16, 
             pcb_uuid=a.pcb_doc_uuid, before_sha256=ha, after_sha256=hb,
             before_peak_mohm=first, after_peak_mohm=last,
             target_mohm=target, transient_current_a=transient, ripple_pct=5.0,
-            meets_target=last <= target, peak_reduction_db=20 * math.log10(first / last),
+            meets_target=db["meets_target"], peak_reduction_db=20 * math.log10(first / last),
+            before_worst_ratio=da["worst_ratio"], worst_ratio=db["worst_ratio"],
+            worst_frequency_hz=db["worst_frequency_hz"], worst_port=db["worst_port"],
+            worst_rail=db["worst_rail"], worst_target_mohm=db["worst_target_mohm"],
+            worst_mohm=db["worst_mohm"], refined=refine,
             before=da, after=db, frequency_points=len(hz), frequency_converged=True,
         )
-        if reparse:
+        if reparse or include_curves:
             result.update(frequency_hz=hz.tolist(), before_mohm=ca.max(axis=1).tolist(),
                           after_mohm=cb.max(axis=1).tolist())
     except (ValueError, TypeError, KeyError, OSError, ArithmeticError, RuntimeError, GEOSException) as exc:

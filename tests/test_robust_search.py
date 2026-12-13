@@ -31,7 +31,7 @@ def test_repair_etch_open_in_sandbox(tmp_path):
     cfg.power_spec = replace(cfg.power_spec, net_name="ETCH", source_xy=(170, 790),
                              loads=[dict(xy=(350, 790), layer_id=1, current_a=0.5)])
     cfg.optimization = SearchOptions.parse(dict(max_candidates=2, corners=[dict(name="thin", width_delta_mil=-0.5)]))
-    result = optimize_project(tx.project_dir, tmp_path / "search", cfg)
+    result = optimize_project(tx.project_dir, tmp_path / "search", cfg, verify_cli=False)
     original = result["candidates"][0]["corners"]
     assert original[0]["verified"] and not original[1]["verified"]
     assert result["status"] == "IMPROVED", result["candidates"]
@@ -44,7 +44,7 @@ def test_strict_rejects_partial_and_deduplicates(tmp_path, capsys):
         cfg["optimization"] = {"max_candidates": budget}
         custom = tmp_path / f"{name}.json"
         custom.write_text(json.dumps(cfg), encoding="utf-8")
-        code = cli.main(["optimize", str(PROJECT), "--out", str(tmp_path / name),
+        code = cli.main(["optimize", str(PROJECT), "--no-verify-cli", "--out", str(tmp_path / name),
                          "--config", str(custom), "--strict"])
         result = json.loads(capsys.readouterr().out)
         assert result["status"] == "IMPROVED"

@@ -30,6 +30,7 @@ th,td{padding:.2rem;white-space:normal;overflow-wrap:anywhere}tr,dl{break-inside
 
 _STRATEGY = {
     "original": "原始工程",
+    "decoupling": "去耦布局与装配",
     "widen_and_shunt": "单层加宽并异层分流",
     "widen_trace_in_corridor": "走廊内加宽",
     "add_parallel_layer_shunt": "异层并联分流",
@@ -44,6 +45,9 @@ def _strategy(item):
     key = item.get("strategy")
     params = item.get("parameters") or {}
     output = [_text(_STRATEGY.get(key, key))]
+    for change in params.get("changes", []):
+        value = "停装" if change["dnp"] else f'{change["capacitance_f"]*1e9:g} nF'
+        output.append(f'{_text(change["designator"])} {value}' + (" · 移位" if change.get("move") else ""))
     for k, label in (("target_width_mil", "目标线宽"), ("required_width_mil", "所需线宽"),
                      ("shunt_width_mil", "分流线宽")):
         if k in params:
@@ -77,7 +81,7 @@ def _comparison(data) -> str:
     selected = data.get("selected")
     front = data.get("pareto") or []
     rows, corners, pours = [], [], []
-    settings = (data.get("settings") or {}).get("corners") or []
+    settings = list((data.get("settings") or {}).get("corners") or []) + data.get("sampling_draws", [])
     conditions = {c["name"]: c for c in settings}
     for item in data.get("candidates") or []:
         key = item.get("id")
@@ -160,7 +164,7 @@ def _pdn(pdn) -> str:
         verdict = "峰值降低" if pdn.get("improved") else "未确认改善"
     return (
         "<h2>PDN 改版复验</h2>"
-        + f'<p>目标 {_number(pdn.get("target_mohm"))} mΩ · '
+        + f'<p>最差工况目标 {_number(pdn.get("worst_target_mohm", pdn.get("target_mohm")))} mΩ · '
         + ('未验证' if not pdn.get('verified') else '阻抗达标' if pdn.get('meets_target') else '阻抗超标')
         + f' · {_text(pdn.get("frequency_points"))} 个频点 · '
         + ('频扫收敛' if pdn.get('frequency_converged') else '频扫未验证') + '</p>'
@@ -169,8 +173,24 @@ def _pdn(pdn) -> str:
             f'<td>{_number(pdn.get("after_peak_mohm"))}</td><td>{verdict}</td>'
             f'<td class="label">{_text(pdn.get("reason"))}</td></tr>'
         ])
-        + "<p>阻抗来自模型计算。模型未包含互感、频变导体损耗及厂家实测器件参数。</p>"
+        + _pdn_details(pdn.get("after") or {})
+        + (_table(["工况","最差端口","频率 Hz","阻抗 mΩ","目标 mΩ","阻抗比","加密"],
+            [f'<tr><td>{_text(c["name"])}</td><td>{_text(c.get("worst_port"))}</td>'
+             f'<td>{_number(c.get("worst_frequency_hz"),".5g")}</td><td>{_number(c.get("worst_mohm"))}</td>'
+             f'<td>{_number(c.get("worst_target_mohm"))}</td><td>{_number(c.get("worst_ratio"))}</td>'
+             f'<td>{"是" if c.get("refined") else "否"}</td></tr>' for c in pdn["corners"]])
+           if pdn.get("corners") else "")
     )
+
+
+def _pdn_details(record):
+    em = record.get("electromagnetics")
+    if not em:
+        return "<p>阻抗来自模型计算。模型未包含互感、频变导体损耗及厂家实测器件参数。</p>"
+    materials = record.get("capacitor_models", {})
+    return (f'<p>互感对 {_text(em.get("mutual_pair_count"))}，最大互感 '
+            f'{_number(em.get("peak_mutual_h", 0)*1e9)} nH，介质损耗角正切 {_number(em.get("loss_tangent"))}。'
+            f'缺少完整偏压或温度曲线的去耦器件 {sum(bool(m["uncharacterized"]) for m in materials.values())} 个。</p>')
 
 
 def _delivery_section(data):
@@ -196,6 +216,68 @@ def _delivery_section(data):
         + ("<p>IPC 载流筛查使用经验等效温升，稳态温升由电热网络求解。</p>"
            + _table(["工况", "元件", "铜层", "指标", "计算值", "上限"], rows) if rows else "")
     )
+
+
+def _exploration(data):
+    summary = data.get("exploration")
+    if not summary:
+        return ""
+    methods = {"hybrid": "受约束贝叶斯优化 + NSGA-II", "bayesian": "受约束贝叶斯优化",
+               "nsga2": "NSGA-II"}
+    stage = dict(edit="操作", coarse="粗筛", adaptive="标称复算", full="全工况")
+    failures = dict(locked="锁区", topology="拓扑", overload="过载", new_violation="新增违规",
+                    pdn="电源完整性", regression="性能下降", solver="求解失败", operator="操作失败",
+                    electrothermal="电热超限", rules="设计规则")
+    text = " · ".join(f"{_text(failures.get(k,k))} {_text(v)}" for k,v in summary["failures"].items())
+    rows = []
+    for row in data["candidates"]:
+        prediction = row.get("surrogate")
+        if not prediction:
+            continue
+        adaptive = row.get("adaptive", {})
+        objective = adaptive.get("objectives") or {}
+        rows.append(f'<tr><th scope="row">{_text(row["id"])}</th>'
+                    f'<td>{stage[row["fidelity"]]}</td><td>{_number(row["coarse"].get("drop_mv"))}</td>'
+                    f'<td>{_number(objective.get("drop_mv"))}</td><td>{_number(objective.get("temp_c"))}</td>'
+                    f'<td>{_number(prediction["expected_improvement"])}</td>'
+                    f'<td>{_number(100*prediction["failure_probability"],".1f")}%</td>'
+                    f'<td>{_number(prediction["constrained_ei"])}</td>'
+                    f'<td>{_number(adaptive.get("rank"),"g")}</td></tr>')
+    return (f'<h2>多保真度搜索</h2><p>{_text(methods[summary["method"]])} · 种子 {summary["seed"]} · '
+            f'相似策略 {len(summary["retrieved"])} · 跳过锁区冲突 {summary["skipped_locked"]} 次</p>'
+            f'<p>试修 {summary["attempted"]} → 等温粗筛 {summary["coarse"]} → 标称电热复算 '
+            f'{summary["adaptive"]} → 独立全工况复验 {summary["full"]}。仅全工况结果参与最终排名。</p>'
+            f'<p>失败记录按每个候选的首要原因统计。{text or "本轮无失败记录"}。</p>'
+            '<p>代理模型以归一化目标计算预期改善量。风险来自邻近试验，初始先验为 50%，仅用于安排搜索顺序。</p>'
+            + _table(["方案", "阶段", "等温 mV", "标称 mV", "标称 °C", "预期改善量",
+                      "失败风险", "约束后改善量", "标称分层"], rows))
+
+
+def _signoff(data):
+    proof = data.get("official", {})
+    if not proof.get("requested"):
+        return "<p>未请求官方 DRC，结果仅供离线比较。</p>"
+    label = "通过" if data["delivery"].get("signed_off") else "未通过"
+    return (f'<p>官方保存复验{label} · 重铺后错误数 {_number(proof.get("rebuild",{}).get("total_drc_errors"),"g")}'
+            f' · 重开后错误数 {_number(proof.get("reopen",{}).get("total_drc_errors"),"g")}'
+            f' · 已复算 {len(proof.get("verified_corners", []))} 个工况</p>'
+            + (f'<p class="warn">{_text(proof["reason"])}</p>' if proof.get("reason") else ""))
+
+
+def _sampling(data):
+    stats = data.get("uncertainty") or {}
+    if not stats:
+        return ""
+    intro = (f'<h2>制造公差抽样</h2><p>{_text(stats["method"])} · 有效 {stats["valid"]}/{stats["requested"]}'
+             f' · 通过 {stats["passed"]} · 随机种子 {stats["seed"]}</p>')
+    if not stats["complete"]:
+        return intro + '<p class="warn">样本存在未验证结果，未发布分位数。</p>'
+    if stats["tail_resolution_limited"]:
+        intro += '<p class="warn">样本少于 100，P99 仅作描述。</p>'
+    return intro + _table(["指标","均值","标准差","P95","P99","最大值"], [
+        f'<tr><td>{name}</td>' + ''.join(f'<td>{_number(stats[k][v])}</td>'
+            for v in ("mean","std","p95","p99","maximum")) + '</tr>'
+        for k,name in (("drop_mv","压降 mV"),("temp_c","温升 °C"),("pdn_ratio","阻抗比")) if k in stats])
 
 
 def _sensitivity(adjoint) -> str:
@@ -235,8 +317,8 @@ def render_optimization(data: dict) -> str:
 <title>铜场智修 · 自主物理优化报告</title><style>{_STYLE}</style></head>
 <body><header><h1>铜场智修 · 自主物理优化报告</h1>
 <p class="result {tone}">{label} · {selected}</p>
-<p>本次仅比较改版方案，未请求官方 DRC。工程放行仍需核对工况限值、拓扑、锁区和官方 DRC。</p></header>
-<main>{_delivery_section(data)}{_comparison(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
+{_signoff(data)}</header>
+<main>{_delivery_section(data)}{_exploration(data)}{_sampling(data)}{_comparison(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
 <h2>工程快照</h2><dl><dt>PCB UUID</dt><dd>{_text(data.get("pcb_uuid"))}</dd>
 <dt>原板 .epcb2 SHA-256</dt><dd>{_text(data.get("original_sha256"))}</dd>
 <dt>选中方案 .epcb2 SHA-256</dt><dd>{_text(data.get("best_sha256"))}</dd></dl></main></body></html>"""

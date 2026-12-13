@@ -191,14 +191,49 @@ def _validation_scope(validation: Dict[str, Any]) -> str:
     )
 
 
+def _independent_evidence(validation):
+    thermal, spice = validation["thermal"], validation["spice"]
+    text = []
+    for label, data in (("三维四面体温升", thermal), ("交流端口阻抗", spice)):
+        if not data["ok"]:
+            text.append(f"{label}对照未验证。")
+            continue
+        error = max(case["max_relative_error_pct"] for case in data["cases"])
+        text.append(f"{label}由 {data['solver']} {data['solver_version']} 复算，"
+                    f"{len(data['cases'])} 个算例全部通过，最大相对偏差 {error:.4g}%。")
+    text.append("温升对照覆盖均匀与局部热流下的板材导热。SPICE 对照采用合成等效电路，关闭趋肤、邻近与介质损耗。")
+    d = validation["pulse"]
+    pulse = d["transient"]
+    levels = d["thermal_convergence"]["levels"]
+    text.append(f"四层板演示假设 U4 耗散 0.2 W，结至板热阻 35 K/W。稳态结温 "
+                f"{d['thermal_3d']['devices'][0]['junction_c']:.2f} °C。"
+                f"独立热网格按层从 {levels[0]['cells_per_layer']} 加密到 {levels[-1]['cells_per_layer']} 单元，"
+                f"板面峰值温升 {d['temperature_rise_c']:.2f} °C。"
+                f"从 25 °C 起算 {pulse['duration_s']:.2f} 秒，两轮脉冲期间最高结温 "
+                f"{pulse['peak_junctions_c']['U4']:.2f} °C。以上为模型计算，尚未实物测温。")
+    joint = validation["coupled"]
+    fb = joint["feedback"]
+    cold, hot = (fb[key]["C5"] for key in ("cold_capacitor_models", "capacitor_models"))
+    text.append(f"另一组四层板工况采用示例 RMS 频谱与假设的 C5 温度曲线。"
+                f"在 {fb['frequency_points']} 个频点上完成联合收敛检查，"
+                f"稳态板内交流损耗 {1000*sum(t['board_w'] for t in fb['spectrum']):.5f} mW。"
+                f"C5 有效容量从 {cold['effective_f']*1e6:.5f} 变为 {hot['effective_f']*1e6:.5f} µF，"
+                f"ESR 从 {cold['esr_ohm']*1e3:.3f} 变为 {hot['esr_ohm']*1e3:.3f} mΩ。"
+                f"板面峰值温升 {joint['temperature_rise_c']:.2f} °C，"
+                f"允许值 {joint['limit_c']:g} °C。扫频用的 1 A 激励不计入热源。")
+    return " ".join(text)
+
+
 def _search_evidence():
     summary = []
     for case, name, label in (("case3_narrow_corridor_rollback", "case3", "窄走廊"),
                                ("case5_official_4layer_ai_board", "case5", "四层板")):
         project = CASES_DIR / case / "project"
         config = load_project_config(project, ROOT / "docs" / f"physpcb.{name}.json")
+        if name == "case3":
+            config = config.with_search("hybrid")
         with TemporaryDirectory(dir=ROOT / "tmp_out") as tmp:
-            report = optimize_project(project, Path(tmp) / "trial", config)
+            report = optimize_project(project, Path(tmp) / "trial", config, verify_cli=False)
             if report["status"] != "IMPROVED" or not report["all_corners_within_limits"]:
                 raise ValueError(f"Optimization regression in {case}")
             if name == "case3" and not report["delivery"]["offline_passed"]:
@@ -217,6 +252,11 @@ def _search_evidence():
                 f"降至 {new['drop_mv']:.2f} mV，峰值温升由 {old['temp_c']:.2f} 降至 {new['temp_c']:.2f} °C。"
                 f"最差工况 DFM 违规 {new['dfm']} 项。"
                 f"共搜索 {len(report['search_rounds'])} 轮。")
+        if report.get("exploration"):
+            exploration = report["exploration"]
+            text += (f"混合搜索尝试 {exploration['attempted']} 个方案，"
+                     f"{exploration['coarse']} 个进入等温筛选，{exploration['adaptive']} 个完成标称复算，"
+                     f"{exploration['full']} 个进入全工况文件复验。")
         failures = report["delivery"]["failed"]
         labels = dict(elements="元件载流与温升", dfm="DFM", impedance="受控阻抗", pdn="PDN")
         text += ("离线交付未通过，涉及" + "、".join(labels.get(f, f) for f in failures) + "。"
@@ -224,7 +264,9 @@ def _search_evidence():
         pdn = report["pdn"]
         if pdn["verified"]:
             text += (f"重新解析两份 PCB 并自适应扫描 {pdn['frequency_points']} 个频点后，标称工况 PDN 峰值为 {pdn['before_peak_mohm']:.2f} → "
-                     f"{pdn['after_peak_mohm']:.2f} mΩ，目标为 {pdn['target_mohm']:.2f} mΩ，"
+                     f"{pdn['after_peak_mohm']:.2f} mΩ。"
+                     f"最差工况 {pdn['worst_corner']} 在 {pdn['worst_frequency_hz']/1e6:.3f} MHz 的阻抗为 "
+                     f"{pdn['worst_mohm']:.2f} mΩ，目标 {pdn['worst_target_mohm']:.2f} mΩ，"
                      f"{'已达标' if pdn['meets_target'] else '未达标'}。")
         else:
             text += "PDN 证据不足，未验证。"
@@ -294,9 +336,9 @@ def write_facts_md(
         f"| 解析解 + 2D 场解 + 3D 回流 + 9 类变异自证 | **{selftest['passed']} / {selftest['total']} 全部通过**（含 2D 静电场、3D 地孤岛与 8 邻域测地回流、洋葱皮最小扰动、PNS 推挤与 2.5D FDM 跨桥） | `physpcb selftest` |",
         f"| `PhysPCB-Bench` 独立基准工程 | **{bench['passed_cases']} / {bench['total_cases']} 符合各自判据**（`{bench['total_elapsed_s']}s`） | `physpcb eval --cases cases --baseline-only --strict` |",
         "| 官方 DRC 联调 | 窄走廊样例有剩余官方 DRC 违规，预期返回 `PARTIAL` | `pytest -k test_live_cli_closed_loop_rebuild_drc_and_render` |",
-        "| 多形态接入与九大物理/EM 内核 | **CLI (含 `install-skill`) + 13 MCP + `SKILL.md` + `AGENTS.md` + 中文工作台 (支持下载 ZIP / 唤起 EDA) + 六视图展台** | `physpcb ui --port 8765` |",
-        f"| 社区真实开源板卡试修 | **{len(community)} / {len(community)} 块真实第三方开源 `.eprj3` 实板**（前/后 `format validate 0 ERROR` + 防篡改证书 VERIFIED） | `python scripts/run_community_trials.py` |",
-        "| 内置模型厂商适配与真实云端实测 | **14 家三协议适配** + **海内外十大云端（OpenAI · Claude · Gemini · Grok · DeepSeek · Qwen · GLM · Kimi · MiniMax · Doubao）全线 `5 / 5` 通关**（50/50 · 232 步真实推理链 · 三大原生协议全真机实测） | `physpcb eval --providers openai,anthropic,gemini,deepseek,qwen,glm,kimi,minimax,doubao,xai --cases cases` |",
+        "| 入口 | CLI、13 个 MCP 工具、Agent Skill、中文工作台与 WebGL 2 三维视图 | `physpcb ui --port 8765` |",
+        f"| 社区历史试修 | [归档 {len(community)} 个开源工程](../community/README.md)，格式校验和文件验真各自独立于官方 DRC | `python scripts/run_community_trials.py` |",
+        "| 模型评测 | [历史模型矩阵](../evals/MODEL_MATRIX.md)独立归档。本页生成时只运行确定性离线基准 | `physpcb eval --help` |",
         "",
         "## 二、 解析解 + 2D 静电场 + 3D 回流 + 9 类变异自证实时明细（`physpcb selftest`）",
         "",
@@ -322,6 +364,10 @@ def write_facts_md(
         "运行 `python scripts/validate_multiphysics.py` 可重新计算[数值与收敛记录](multiphysics-validation.json)。",
         "",
         _four_layer_evidence(validation),
+        "",
+        "### 分层热网络、器件功耗与独立验证",
+        "",
+        _independent_evidence(validation),
         "",
         "### 自主物理优化",
         "",
@@ -579,20 +625,20 @@ def write_showcase_index_html(
       <a href="#selftest">20/20 自证</a>
       <a href="#bench">5 案基准</a>
       <a href="#community">3 块社区实板</a>
-      <a href="#verify">60 秒验真</a>
+      <a href="#verify">本地运行</a>
     </div>
   </div>
 </div>
 
 <div class="wrap">
   <div class="hero">
-    <h1>PhysPCB-Agent（铜场智修）· AI 时代 PCB 物理场微创手术台</h1>
-    <p>专精 <strong>确定性九大物理/EM 场求解 × 最小扰动原地微创自愈（洋葱皮可证）× 官方 CLI 重铺铜与保存后 DRC 复验</strong>。五位一体交付：CLI（含 <code>install-skill</code>）· 13 工具 MCP · <code>SKILL.md</code> / <code>AGENTS.md</code> · 中文工作台（支持下载 ZIP 与唤起 EDA）· 六视图在线展台。</p>
+    <h1>PhysPCB-Agent（铜场智修）</h1>
+    <p>为嘉立创 EDA 专业版工程定位供电瓶颈、比较改版方案并复验保存后的 PCB。查看<a href="#optimization">多工况优化结果</a>和<a href="#bench">各案例的验收状态</a>，或<a href="#verify">在本机启动三维工作台</a>。</p>
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
       <span class="pill green">嘉立创 DRC 保存后复验</span>
       <span class="pill green">十家云模型历史评测 50/50</span>
-      <span class="pill">20 / 20 解析 + 2D场解 + 3D回流 + 变异自证</span>
+      <span class="pill">{selftest['passed']} / {selftest['total']} 物理自检</span>
       <span class="pill">13 MCP · 16 叠层 · 洋葱皮微创差异</span>
       <span class="pill"><a href="https://github.com/Absurdity233/PhysPCB-Agent" target="_blank">GitHub 开源仓库 ↗</a></span>
     </div>
@@ -615,7 +661,12 @@ def write_showcase_index_html(
     <div class="flow-step"><b>⑤ 洋葱皮差异与防篡改签核</b>输出洋葱皮最小扰动图 + <code>signoff-certificate.json</code> + 一键下载交付 ZIP</div>
   </div>
 
-  <h2 id="visual">一、 六视图多物理场实拍、洋葱皮微创与 2D 电磁场展柜（点击切换 · 拖动滑块对比）</h2>
+  <h2 id="visual">一、 改版对比与物理场</h2>
+  <details>
+    <summary>查看本地三维工作台截图 · Case 3 原板与改版后的标称温度场</summary>
+    <img loading="lazy" src="assets/workbench-comparison.png" alt="原板与候选 c04 使用相同温度色标同步对比" style="width:100%;height:auto">
+    <p>截图显示标称负载下的模拟结果。下方<a href="#optimization">优化报告</a>汇总全部必检工况的最差值。交互式旋转、剖切和瞬态回放需要运行本地工作台。</p>
+  </details>
   <div class="tabs">
     <button class="tab-btn active" id="tabBtnHub" onclick="switchCurtainTab('hub')">🔥 渲染 1：开源 USB Hub</button>
     <button class="tab-btn" id="tabBtnRob" onclick="switchCurtainTab('rob')">🤖 渲染 2：开源机器人 4A 电源板</button>
@@ -749,6 +800,8 @@ def write_showcase_index_html(
     <tbody>{validation_rows}</tbody>
   </table>
   <p>{html.escape(_four_layer_evidence(validation))}</p>
+  <h3>分层热网络、器件功耗与独立验证</h3>
+  <p>{html.escape(_independent_evidence(validation))}</p>
   <h3 id="optimization">自主物理优化与落盘复验</h3>
   <p>独立离线搜索，未请求官方 DRC。下列温升和阻抗为模型估算。</p>
   {''.join(f'<p>{html.escape(text)} <a href="optimization-{name}.html">候选报告</a> · <a href="optimization-{name}.json">复验数据</a></p>' for name, text in validation["optimization"])}
@@ -766,16 +819,13 @@ def write_showcase_index_html(
     <tbody>{comm_rows}</tbody>
   </table>
 
-  <h2 id="verify">七、 评委 60 秒本地一键验真（支持 CLI 与零依赖中文工作台 <code>physpcb ui</code>）</h2>
+  <h2 id="verify">七、 本地运行</h2>
+  <p>在 Python 3.10 或更高版本的虚拟环境中运行。打开工作台后选择「四层板瞬态示例」，浏览器须支持 WebGL 2。<a href="https://github.com/Absurdity233/PhysPCB-Agent/blob/main/docs/GUIDE.md">配置与验收指南</a></p>
   <pre><button class="copy-btn" onclick="copyCmd(this)">复制命令</button><code id="quickCmd">git clone https://github.com/Absurdity233/PhysPCB-Agent.git
-cd PhysPCB-Agent &amp;&amp; pip install -e ".[dev]"
-physpcb selftest                              # 20/20 解析解 + 2D 场解 + 3D 回流 + 9 类变异自证
-python scripts/validate_multiphysics.py        # 直流压降解析值与独立有限元交叉验证
-physpcb install-skill --target claude         # 一键挂载为 Claude/Codex/Antigravity/Cursor 下游技能
-physpcb ui --port 8765                        # 打开本地中文工作台（支持下载完整交付 ZIP / 唤起 EDA）
-pytest -v                                     # 全量单元、实机 CLI 闭环与证书验真测试
-physpcb eval --cases cases --baseline-only --strict # 复现离线基准并检查退出码
-python scripts/run_community_trials.py        # 3 块真实社区开源板一键从上游拉取复现</code></pre>
+cd PhysPCB-Agent
+python -m pip install -e .
+physpcb selftest
+physpcb ui --port 8765</code></pre>
 </div>
 
 <script>
@@ -913,10 +963,34 @@ python scripts/run_community_trials.py        # 3 块真实社区开源板一键
 def main() -> None:
     if __package__:
         from .validate_multiphysics import run_validation
+        from . import validate_spice, validate_thermal
     else:
         from validate_multiphysics import run_validation
+        import validate_spice, validate_thermal
+    from physpcb.parser import parse_epcb2
+    from physpcb.physics.ir_drop import solve_ir_drop
 
     validation = run_validation()
+    validation["thermal"] = validate_thermal.run_validation()
+    validation["spice"] = validate_spice.run_validation()
+    project = CASES_DIR / "case5_official_4layer_ai_board" / "project"
+    config = load_project_config(project, ROOT / "docs" / "physpcb.transient.json")
+    d = solve_ir_drop(parse_epcb2(project, pcb_uuid=config.pcb_uuid), config.power_spec).diagnostics
+    if not d["verified"] or not d["transient"]["verified"]:
+        raise ValueError("Invalid four-layer transient evidence")
+    validation["pulse"] = {key: d[key] for key in ("thermal_3d", "thermal_convergence",
+                                                  "temperature_rise_c","transient", "crowding")}
+    config = load_project_config(project, ROOT / "docs" / "physpcb.coupled.json")
+    d = solve_ir_drop(parse_epcb2(project, pcb_uuid=config.pcb_uuid), config.power_spec).diagnostics
+    feedback = d.get("feedback", {})
+    if not (d["verified"] and feedback.get("converged") and feedback.get("frequency_converged")
+            and sum(t["board_w"] for t in feedback["spectrum"]) > 0
+            and d["transient"]["steps"][-1]["ac_w"] == 0):
+        raise ValueError(f"Unverified operating spectrum: {d.get('reason')}")
+    validation["coupled"] = dict(limit_c=config.power_spec.max_temp_rise_c, feedback=feedback,
+                                 temperature_rise_c=d["temperature_rise_c"], drop_mv=d["drop_mv"],
+                                 devices=d["thermal_3d"]["devices"], steps=d["transient"]["steps"])
+    validation["ok"] = validation["ok"] and validation["thermal"]["ok"] and validation["spice"]["ok"]
     validation_path = ROOT / "docs" / "multiphysics-validation.json"
     copied = _copy_real_cli_renders()
     pour_before, pour_after, jb, ja, pour_status = _export_pour_fdm_svgs()
@@ -953,6 +1027,8 @@ def main() -> None:
                 "field2d_meta": field2d_meta,
                 "selftest_ok": selftest["ok"],
                 "validation_ok": validation["ok"],
+                "thermal_ok": validation["thermal"]["ok"],
+                "spice_ok": validation["spice"]["ok"],
                 "validation_json": str(validation_path),
                 "selftest_score": f"{selftest['passed']}/{selftest['total']}",
                 "bench_score": f"{bench['passed_cases']}/{bench['total_cases']}",

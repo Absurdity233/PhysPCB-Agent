@@ -77,7 +77,9 @@ TOOLS: List[Dict[str, Any]] = [
                 "load_a": {"type": "number"},
                 "profile": {"type": "string"},
                 "verify_cli": {"type": "boolean"},
-                "optimize": {"type": "boolean", "description": "Use config-driven parallel Pareto search in a fresh output directory. Offline comparison only."},
+                "optimize": {"type": "boolean", "description": "Parallel Pareto search in a fresh directory. Official saved-board replay by default, verify_cli=false for offline runs."},
+                "search": {"type": "string", "enum": ["hybrid", "bayesian", "nsga2"]},
+                "experience_paths": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["project_path", "output_dir"],
         },
@@ -265,10 +267,12 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         project_path = arguments["project_path"]
         config = load_project_config(project_path, arguments.get("config_path"))
         if arguments.get("optimize") is True:
-            if not config or arguments.get("verify_cli") or arguments.get("profile"):
-                raise ValueError("Optimization uses project configuration and does not support profile or official DRC overrides")
+            if not config or arguments.get("profile"):
+                raise ValueError("Optimization requires project configuration without a profile override")
             from physpcb.agent.optimizer import optimize_project
-            result = optimize_project(project_path, arguments["output_dir"], config)
+            result = optimize_project(project_path, arguments["output_dir"], config.with_search(arguments.get("search")),
+                                      experience_paths=arguments.get("experience_paths", []),
+                                      verify_cli=arguments.get("verify_cli", True))
             return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]}
         if config is None and not arguments.get("net_name"):
             raise ValueError("heal_pcb requires a project configuration or net_name")

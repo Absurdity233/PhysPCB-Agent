@@ -48,8 +48,11 @@ class RailCache:
         self._copper = copper
         # Copper geometry omits pad labels, which are needed for terminal resolution.
         # Even an edit on a different net can add a layer to all plated barrels.
+        layered = bool(spec.thermal_model or (len(copper.layers) >= 4 and project.board_outline))
         key = (
-            project.pcb_doc_uuid, copper.rail_key(spec.net_name),
+            project.pcb_doc_uuid, copper.board_key() if layered else copper.rail_key(spec.net_name),
+            tuple((c.designator, c.layer_id, tuple(p.pad_id for p in c.pads))
+                  for c in project.components.values()) if layered else (),
             tuple(astuple(p) for p in project.all_pads() if p.net_name == spec.net_name),
             tuple(astuple(layer) for layer in project.layers.values()),
             project.board_thickness_mm, project.copper_oz, _freeze(project.board_outline),

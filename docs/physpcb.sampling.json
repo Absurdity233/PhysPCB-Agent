@@ -1,0 +1,16 @@
+{
+  "pcb_uuid": "31fcc6617aca97ff",
+  "power_spec": {
+    "net_name": "VBUS_PWR", "source_xy": [150, 860], "source_layer_id": 1,
+    "loads": [{"xy": [1050, 860], "layer_id": 1, "current_a": 3.5}],
+    "nominal_voltage_v": 12, "max_drop_mv": 60, "max_temp_rise_c": 30
+  },
+  "lock": {"locked_designators": ["C1", "R1"]},
+  "optimization": {
+    "max_candidates": 6, "workers": 2,
+    "sampling": {
+      "method": "latin_hypercube", "seed": 140, "samples": 100,
+      "ranges": {"width_delta_mil": [-0.5, 0.5], "copper_scale": [0.9, 1.1], "current_scale": [0.9, 1.1]}
+    }
+  }
+}

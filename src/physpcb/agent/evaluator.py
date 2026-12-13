@@ -226,6 +226,8 @@ def evaluate_provider_on_bench(
             source_layer_id=ps.get("source_layer_id"),
             source_return=ps.get("source_return"),
             element_limits=ps.get("element_limits", {}),
+            thermal_model=ps.get("thermal_model", {}),
+            pdn_model=ps.get("pdn_model", {}),
             loads=ps.get("loads", []),
             max_drop_mv=float(ps.get("max_drop_mv", 50.0)),
             max_temp_rise_c=float(ps.get("max_temp_rise_c", 25.0)),
