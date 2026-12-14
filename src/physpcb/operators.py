@@ -95,7 +95,6 @@ def _foreign_obstacles(
             pp = pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle)
             if (
                 pour_pad_throat_mil > 0.0
-                and pad.hole_diameter < 0.5
                 and pad.net_name
                 and layer_id in pour_layers_by_net.get(pad.net_name, set())
             ):
@@ -152,7 +151,14 @@ def _corridor_max_width(
         max(tr.start_x, tr.end_x) + margin,
         max(tr.start_y, tr.end_y) + margin,
     )
-    obs = _foreign_obstacles(project, tr.net_name, tr.layer_id, near_bounds=near_b, exclude_track_ids=exclude_track_ids)
+    obs = _foreign_obstacles(
+        project,
+        tr.net_name,
+        tr.layer_id,
+        near_bounds=near_b,
+        exclude_track_ids=exclude_track_ids,
+        pour_pad_throat_mil=22.0,
+    )
     avail = max_cap_mil
     if obs:
         min_dist = min(seg.distance(o) for o in obs)
@@ -686,7 +692,7 @@ def op_add_parallel_layer_shunt(
             continue
         opp_layer = LAYER_BOTTOM if tr.layer_id == LAYER_TOP else LAYER_TOP
         seg = LineString([(tr.start_x, tr.start_y), (tr.end_x, tr.end_y)])
-        obs_opp = _foreign_obstacles(tx.project, tr.net_name, opp_layer)
+        obs_opp = _foreign_obstacles(tx.project, tr.net_name, opp_layer, pour_pad_throat_mil=12.0)
         max_opp_w = min(
             shunt_width_mil,
             min((seg.distance(o) - min_clearance_mil) * 2.0 for o in obs_opp) if obs_opp else shunt_width_mil,

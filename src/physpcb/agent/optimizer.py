@@ -7,10 +7,11 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import threading
 from typing import Any
 
 from physpcb import __version__
-from physpcb.agent.runtime import _dispatch_operator, _new_findings, analyze_project
+from physpcb.agent.runtime import _dispatch_operator, _new_findings, _official_drc_passed, analyze_project
 from physpcb.copper import CopperModel
 from physpcb.physics.incremental import RailCache
 from physpcb.physics.uncertainty import draws
@@ -78,6 +79,26 @@ def _proposals(project, config, snap):
                 plans.insert(2, ("widen_and_shunt", dict(track_ids=ids, target_width_mil=round(width, 2),
                                                         shunt_width_mil=round(width * factor, 2), vias_per_end=4,
                                                         tie_width_mil=24)))
+        if len(active) > 8:
+            full_ids = active[:32]
+            if not lock.forbid_trace_widening:
+                plans.insert(0, ("widen_trace_in_corridor", {"track_ids": full_ids,
+                                                             "target_width_mil": round(width * 1.4, 2)}))
+                plans.append(("widen_trace_in_corridor", {"track_ids": full_ids,
+                                                          "target_width_mil": round(width * 2.0, 2)}))
+            if not lock.forbid_trace_widening and not lock.forbid_layer_change:
+                plans.insert(1, ("widen_and_shunt", dict(track_ids=full_ids, shunt_track_ids=full_ids[:16],
+                                                         target_width_mil=round(width, 2),
+                                                         shunt_width_mil=round(width * 1.15, 2),
+                                                         vias_per_end=3, tie_width_mil=24)))
+                plans.insert(2, ("widen_and_shunt", dict(track_ids=full_ids, shunt_track_ids=full_ids[:16],
+                                                         target_width_mil=round(width * 1.25, 2),
+                                                         shunt_width_mil=round(width * 1.2, 2),
+                                                         vias_per_end=3, tie_width_mil=24)))
+                plans.insert(3, ("widen_and_shunt", dict(track_ids=full_ids, shunt_track_ids=full_ids[:8],
+                                                         target_width_mil=round(width, 2),
+                                                         shunt_width_mil=round(width, 2),
+                                                         vias_per_end=3, tie_width_mil=24)))
         if not lock.forbid_trace_widening:
             plans.append(("push_shove_corridor", {"target_track_id": ids[0], "required_width_mil": width * 1.1}))
             if len(ids) > 1:
@@ -117,7 +138,42 @@ class Evaluation:
     snapshots: list
 
 
-def _assess(project, config, cache, row, baseline=None):
+def _stale_foreign_pour_nets(project, base_project, spec_net):
+    """Foreign dynamic pours verified on the original board that now await an editor repour."""
+    nets = set()
+    for pid, base_pour in base_project.pours.items():
+        if base_pour.net_name == spec_net or not base_pour.connectivity_polygons:
+            continue
+        cur = project.pours.get(pid)
+        if cur is not None and cur.filled_polygons and cur.connectivity_polygons == []:
+            nets.add(cur.net_name)
+    return frozenset(nets)
+
+
+def _advisory_disturbance(reference, after, stale_nets):
+    """Pre-repour disturbance estimate excluding stale foreign pours until official repour finishes."""
+    from physpcb.agent.disturbance import _coverage
+    from physpcb.models import MIL_TO_MM
+
+    measured = reference.measure(after)
+    if not stale_nets:
+        return measured
+    old = {k: s for k, s in reference.coverage.items() if k[0] not in stale_nets}
+    new = {k: s for k, s in _coverage(after).items() if k[0] not in stale_nets}
+    def delta(a, b):
+        areas = [shape.difference(b[k]).area if k in b else shape.area for k, shape in a.items()
+                 if shape is not b.get(k)]
+        return math.fsum(areas) * MIL_TO_MM ** 2
+    added, removed = delta(new, old), delta(old, new)
+    cost = (added + 2 * removed + measured["via_changes"] + 5 * measured["moved_components"]
+            + measured["displacement_mm"] + 2 * measured["assembly_changes"] + 0.1 * measured["silk_changes"])
+    area = measured["original_copper_mm2"]
+    return dict(measured, cost=round(cost, 8), changed_copper_mm2=round(added + removed, 8),
+                removed_copper_mm2=round(removed, 8), added_copper_mm2=round(added, 8),
+                retained_pct=round(100 * max(0, 1 - removed / area), 7) if area else None)
+
+
+def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=frozenset()):
     spec = config.power_spec
     row.update(corners=[], geometry_cache=[])
     models, snaps = [], []
@@ -159,7 +215,17 @@ def _assess(project, config, cache, row, baseline=None):
         if baseline:
             diff = compare_topology(baseline.models[i], copper)
             if not diff.preserved:
-                reasons.append(f"{corner.name}: topology changed")
+                only_stale = (
+                    bool(pending_repour_nets)
+                    and not diff.new_shorts
+                    and all(item["net"] in pending_repour_nets for item in diff.lost)
+                    and all(
+                        u.split(" ", 1)[0] in pending_repour_nets and " POUR " in u
+                        for u in (set(diff.unverified_after) - set(diff.unverified_before))
+                    )
+                )
+                if not only_stale:
+                    reasons.append(f"{corner.name}: topology changed")
             prev = baseline.snapshots[i]
             ref = baseline.data["corners"][i]
             if verified:
@@ -168,6 +234,9 @@ def _assess(project, config, cache, row, baseline=None):
             for old, new in ((prev.dfm, snap.dfm), (prev.impedance, snap.impedance),
                              (prev.loop_return, snap.loop_return), (prev.pour_fdm, pour)):
                 added = _new_findings(old.findings if old else [], new.findings if new else [])
+                if pending_repour_nets and old is prev.loop_return:
+                    added = [f for f in added
+                             if not (f.code == "GND_GEOMETRY_UNVERIFIED" and f.net_name in pending_repour_nets)]
                 if added:
                     reasons.append(f"{corner.name}: new {added[0].code} {added[0].target_ids}")
             if verified:
@@ -330,6 +399,11 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     if config.optimization.exploration and original.project.board_outline and not config.power_spec.thermal_model:
         config = replace(config, power_spec=replace(config.power_spec, thermal_model={"ambient_c": 25.0}))
     spec, opts = config.power_spec, config.optimization
+    live_bridge = None
+    if verify_cli:
+        from physpcb.agent import saved_optimization
+        live_bridge = bridge or saved_optimization.LcedaBridge()
+    repour_lock = threading.Lock()
     cache = RailCache()
     origin = dict(id="original", strategy="original", reasons=[], edits=0, lock_displacement_mm=0,
                   sha256=sha256_file(original.epcb2_path))
@@ -398,7 +472,12 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 if not edits:
                     raise ValueError("No decoupling edit")
             else:
-                result = _dispatch_operator(tx, op, params)
+                op_params = (
+                    dict(params, track_ids=params["shunt_track_ids"])
+                    if op == "add_parallel_layer_shunt" and "shunt_track_ids" in params
+                    else params
+                )
+                result = _dispatch_operator(tx, op, op_params)
                 if not result.ok or not result.records_appended:
                     if autonomous:
                         raise ValueError(result.summary)
@@ -414,7 +493,9 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                                                 dict(track_ids=ties, target_width_mil=params["tie_width_mil"]))
                     edits += follow.records_appended
             if op != "fix_silkscreen_and_dfm" and base.snapshots[0].dfm.silk_on_pad_violations:
-                cleanup = _dispatch_operator(tx, "fix_silkscreen_and_dfm", {})
+                cleanup = _dispatch_operator(tx, "fix_silkscreen_and_dfm", {
+                    "min_edge_clearance_mil": config.runtime_options.get("min_edge_clearance_mil", 12.0),
+                })
                 edits += cleanup.records_appended
             tx.refresh()
             _require_locks(tx, cp)
@@ -427,7 +508,12 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 row["geometry_sha256"] = hashlib.sha256((row["geometry_sha256"] +
                     json.dumps(bom, sort_keys=True)).encode()).hexdigest()
             if autonomous:
-                row["disturbance"] = reference.measure(tx.project)
+                stale = _stale_foreign_pour_nets(tx.project, original.project, spec.net_name)
+                if stale and live_bridge is not None and live_bridge.available:
+                    row["pending_repour_nets"] = sorted(stale)
+                    row["disturbance"] = _advisory_disturbance(reference, tx.project, stale)
+                else:
+                    row["disturbance"] = reference.measure(tx.project)
             return row, tx.project
         except Exception as exc:
             row["reasons"].append(f"{type(exc).__name__}: {exc}")
@@ -458,8 +544,46 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                     raise ValueError("Candidate changed before independent analysis")
                 project = reopened.project
                 verify_design(project, row)
+            stale_nets = _stale_foreign_pour_nets(project, original.project, spec.net_name)
+            if not nominal and stale_nets and live_bridge is not None and live_bridge.available:
+                cand_dir = out / "candidates" / row["id"]
+                with repour_lock:
+                    repour_res = live_bridge.verify_and_render_with_cli(
+                        cand_dir, expected_pcb_uuid=config.pcb_uuid,
+                        rebuild_pour=True, save_after_rebuild=True, headless=True,
+                    )
+                row["official_repour"] = {
+                    k: repour_res.get(k) for k in (
+                        "pcb_uuid", "cli_connected", "passed_all", "drc_state",
+                        "total_drc_errors", "failed_items", "physical_drc_errors",
+                        "poured_groups", "reason",
+                    )
+                }
+                if (repour_res.get("cli_connected") is not True
+                        or repour_res.get("pcb_uuid") != config.pcb_uuid
+                        or type(repour_res.get("poured_groups")) is not int
+                        or repour_res["poured_groups"] < 0):
+                    raise ValueError(repour_res.get("reason") or "Official copper rebuild failed")
+                reopened = Tx(cand_dir, lock=config.lock, pcb_uuid=config.pcb_uuid)
+                _require_locks(reopened, checkpoint)
+                if not live_bridge.validate_file(reopened.epcb2_path, lenient=True).ok:
+                    raise ValueError("Repoured PCB failed official format validation")
+                row["sha256"] = sha256_file(reopened.epcb2_path)
+                row["files"] = _hashes(reopened.project_dir)
+                row["geometry_sha256"] = _geometry_key(reopened.project)
+                if autonomous:
+                    row["disturbance"] = reference.measure(reopened.project)
+                project = reopened.project
+                verify_design(project, row)
+                if not _official_drc_passed(repour_res, config.pcb_uuid):
+                    row["reasons"].append(
+                        f"Official repour DRC failed ({repour_res.get('total_drc_errors')} errors)"
+                    )
+                stale_nets = frozenset()
+            pending = stale_nets if (nominal and live_bridge is not None and live_bridge.available) else frozenset()
             updated = design_config(context, row)
-            candidate = _assess(project, updated, None if independent else cache.fork(), row, base)
+            candidate = _assess(project, updated, None if independent else cache.fork(), row, base,
+                                pending_repour_nets=pending)
             result, _ = corner_pdn(original.project, project, context, base, candidate, file_bound=independent,
                                    after_config=updated, require=require_pdn)
             _pdn_check(row, result, require_pdn)
@@ -572,7 +696,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         official.update(requested=True, status="unverified", reason="No compliant design to submit")
     elif verify_cli:
         from physpcb.agent.saved_optimization import verify_optimization
-        official, saved = verify_optimization(best, checkpoint, config, bridge, replay, base, final)
+        official, saved = verify_optimization(best, checkpoint, config, live_bridge, replay, base, final)
         if saved is not None:
             final, pdn, best = saved
     if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:

@@ -769,7 +769,10 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
             blocker_track_ids=_resolve_track_ids(tx.project, bids) if bids else None,
         )
     if op_name == "fix_silkscreen_and_dfm":
-        return op_fix_silkscreen_and_dfm(tx)
+        return op_fix_silkscreen_and_dfm(
+            tx,
+            min_edge_clearance_mil=float(params.get("min_edge_clearance_mil", 15.0)),
+        )
     if op_name == "relocate_decoupling_cap":
         pxy = params.get("target_ic_pwr_xy", [0.0, 0.0])
         gxy = params.get("target_ic_gnd_xy", [0.0, 0.0])

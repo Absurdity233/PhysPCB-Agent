@@ -1,0 +1,32 @@
+{
+  "pcb_uuid": "07cf9457a4f723eb",
+  "stackup_code": "JLC02161H-2L",
+  "power_spec": {
+    "net_name": "VCCIN",
+    "source_designator": "CN1",
+    "source_pin": "2",
+    "loads": [
+      {"designator": "U1", "pin": "2", "current_a": 2.0},
+      {"designator": "U5", "pin": "2", "current_a": 2.0}
+    ],
+    "nominal_voltage_v": 12.0,
+    "max_drop_mv": 60.0,
+    "max_temp_rise_c": 25.0,
+    "thermal_model": {"ambient_c": 25.0}
+  },
+  "lock": {
+    "locked_designators": ["CN1", "SW2", "U1", "U5", "L1", "L2", "USB1", "USB2", "左电机", "右电机"]
+  },
+  "thresholds": {
+    "min_clearance_mil": 3.5,
+    "min_edge_clearance_mil": 12.0,
+    "impedance_tolerance_pct": 10.0,
+    "pour_max_j_a_mm2": 35.0
+  },
+  "optimization": {
+    "workers": 2,
+    "max_candidates": 4,
+    "max_rounds": 3,
+    "exploration": {"method": "hybrid", "seed": 16}
+  }
+}
