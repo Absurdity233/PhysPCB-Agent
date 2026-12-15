@@ -7,6 +7,7 @@ from dataclasses import replace
 import json
 import math
 import random
+from time import perf_counter
 
 from physpcb.agent.delivery_policy import first_failure_code
 from physpcb.agent.robustness import design_config
@@ -121,8 +122,11 @@ class Explorer:
         start = _axes(origin, spec)
         self.incumbent = _cost(start) if start is not None else math.log(2)
         self.has_feasible = start is not None and not _failure(origin)
+        self.timings_s = dict(trial_edit_s=0.0, coarse_s=0.0, adaptive_s=0.0, full_s=0.0)
         self.report = dict(method=cfg["method"], seed=cfg["seed"], retrieved=matches,
                            attempted=0, coarse=0, adaptive=0, full=0, failures={},
+                           failed_trials=dict(edit_failed=0, duplicates=0, coarse_failed=0,
+                                              adaptive_failed=0, full_rejected=0),
                            generated_offspring=0, skipped_locked=0, screen_factor=cfg["screen_factor"],
                            promotion_factor=cfg["promotion_factor"])
         if planner:
@@ -229,7 +233,8 @@ class Explorer:
             axes = _axes(nominal, self.spec)
             row.update(fidelity="adaptive", adaptive=dict(
                 eligible=nominal["eligible"], failure=failure, reasons=nominal["reasons"],
-                objectives=nominal.get("objectives"), corners=nominal.get("corners")))
+                objectives=nominal.get("objectives"), corners=nominal.get("corners"),
+                rail_cache=nominal.get("rail_cache"), geometry_cache=nominal.get("geometry_cache")))
             if axes is None or not nominal["eligible"]:
                 row["reasons"].extend(nominal["reasons"] or ["Adaptive solve unverified"])
                 continue
@@ -263,6 +268,8 @@ class Explorer:
         remaining = opts.max_candidates
         attempts_left = self.cfg["screen_factor"] * remaining
         adaptive_left = self.cfg["promotion_factor"] * remaining
+        t_edit = t_coarse = t_adaptive = t_full = 0.0
+        edit_failed = duplicates = coarse_failed = adaptive_failed = full_rejected = 0
         for generation in range(1, opts.max_rounds+1):
             if not remaining or not self.seeds or not adaptive_left or not attempts_left:
                 break
@@ -272,11 +279,13 @@ class Explorer:
             requests = self._options(plans, min(attempts_left, self.cfg["screen_factor"] * quota))
             if not requests:
                 break
+            t0 = perf_counter()
             unique, batch = [], []
             for (_, plan), (row, board) in zip(requests, pool.map(evaluate, requests)):
                 row.update(round=generation, fidelity="edit")
                 batch.append(row)
                 if board is None:
+                    edit_failed += 1
                     if row["strategy"] == "push_shove_corridor" and _failure(row) == "locked":
                         tid = plan[1]["target_track_id"]
                         self.blocked_width[tid] = min(plan[1]["required_width_mil"],
@@ -285,6 +294,7 @@ class Explorer:
                     continue
                 key = row["geometry_sha256"]
                 if key in self.seen:
+                    duplicates += 1
                     row["duplicate_of"] = self.seen[key]
                     row["reasons"].append(f"Equivalent geometry to {self.seen[key]}")
                     continue
@@ -298,19 +308,36 @@ class Explorer:
             if self.planner:
                 for row in batch:
                     self.planner.trial(row)
+            t_edit += perf_counter() - t0
+
+            t0 = perf_counter()
             estimates = list(pool.map(lambda item: _coarse(item, self.config), unique))
+            coarse_failed += sum(row.get("coarse", {}).get("drop_mv") is None for row, _ in estimates)
             promoted = self._promote(estimates, min(adaptive_left, self.cfg["promotion_factor"] * quota))
+            t_coarse += perf_counter() - t0
+
+            t0 = perf_counter()
             assessed = []
             for item in pool.map(adaptive, promoted):
                 assessed.append(item)
+                fail_code = _failure(item[2])
+                if not item[2].get("eligible") or fail_code:
+                    adaptive_failed += 1
                 if self.planner:
-                    self.planner.result(item[2], _failure(item[2]))
+                    self.planner.result(item[2], fail_code)
             selected = self._select(assessed, quota)
+            t_adaptive += perf_counter() - t0
+
+            t0 = perf_counter()
             solved = []
             for row in pool.map(solve, selected):
                 solved.append(row)
+                fail_code = _failure(row)
+                if not row.get("eligible") or fail_code:
+                    full_rejected += 1
                 if self.planner:
-                    self.planner.result(row, _failure(row))
+                    self.planner.result(row, fail_code)
+            t_full += perf_counter() - t0
             if self.planner:
                 self.planner.reflect(batch)
             for row, board, nominal in assessed:
@@ -326,8 +353,13 @@ class Explorer:
                                     adaptive=len(assessed), solved=len(solved),
                                     rejected=sum(not row["eligible"] for row in batch)))
             plans = refinements(solved, self.spec) + self.seeds
+        self.timings_s = dict(trial_edit_s=round(t_edit, 4), coarse_s=round(t_coarse, 4),
+                              adaptive_s=round(t_adaptive, 4), full_s=round(t_full, 4))
         self.report.update(attempted=len(self.rows), coarse=sum(r["coarse"] for r in self.rounds),
                            adaptive=sum(r["adaptive"] for r in self.rounds),
                            full=sum(r["solved"] for r in self.rounds),
+                           failed_trials=dict(edit_failed=edit_failed, duplicates=duplicates,
+                                              coarse_failed=coarse_failed, adaptive_failed=adaptive_failed,
+                                              full_rejected=full_rejected),
                            failures=dict(Counter(o["failure"] for o in self.known if o["failure"])))
         return self.rows, self.rounds, self.report

@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "profile": {
+    "layers": 2,
+    "width_mil": 20.0,
+    "tracks": 6,
+    "vias": 3,
+    "loads": 2,
+    "current_a": 1.5,
+    "voltage_v": 7.4,
+    "copper_oz": 1.0
+  },
+  "wins": [
+    {
+      "strategy": "add_parallel_layer_shunt",
+      "width_ratios": {
+        "shunt_width_mil": 1.116
+      },
+      "counts": {
+        "vias_per_end": 2
+      },
+      "signed_off": false
+    }
+  ]
+}

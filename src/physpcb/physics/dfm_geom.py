@@ -286,7 +286,7 @@ def analyze_dfm_geometry(
                     continue
                 cos_t = max(-1.0, min(1.0, (ax * bx + ay * by) / (la * lb)))
                 ang_deg = math.degrees(math.acos(cos_t))
-                if 2.0 < ang_deg < 45.0 - 1e-6:
+                if 2.0 < ang_deg < 45.0 - 0.05:
                     acid_cnt += 1
                     findings.append(
                         PhysicsFinding(

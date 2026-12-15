@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import threading
+from time import perf_counter
 from typing import Any
 
 from physpcb import __version__
@@ -59,6 +60,46 @@ def _rank(row, spec):
         row["id"] != "original",
         row["id"],
     )
+
+
+def _required_return_stitch_sites(snap, config):
+    """Collect deduplicated copper-stitching sites for pre-existing required return-path findings."""
+    lock = config.lock
+    if lock.forbid_layer_change:
+        return []
+    trans_by_id = {lt.via_id: lt for lt in getattr(snap.loop_return, "layer_transitions", ()) or ()}
+    detour_by_id = {d.track_id: d for d in getattr(snap.loop_return, "geodesic_detours", ()) or ()}
+    seen = set()
+    sites = []
+    for item in required_return_findings(snap.loop_return, config.optimization.required_return_checks):
+        if item["code"] not in ("SPLIT_PLANE_CROSSING", "GND_FLOATING_ISLAND", "LAYER_TRANSITION_NO_RETURN_VIA"):
+            continue
+        if not item.get("location_mil"):
+            continue
+        loc = (round(float(item["location_mil"][0]), 1), round(float(item["location_mil"][1]), 1))
+        if loc in seen:
+            continue
+        params = {"location_mil": list(loc), "gnd_net": "GND", "count": 2}
+        if item["code"] == "GND_FLOATING_ISLAND" and item.get("net_name"):
+            params["gnd_net"] = item["net_name"]
+        elif item["code"] == "SPLIT_PLANE_CROSSING" and item.get("target_ids"):
+            det = detour_by_id.get(item["target_ids"][0])
+            if det is not None and getattr(det, "ref_net", None):
+                params["gnd_net"] = det.ref_net
+        elif item["code"] == "LAYER_TRANSITION_NO_RETURN_VIA" and item.get("target_ids"):
+            lt = trans_by_id.get(item["target_ids"][0])
+            if lt is not None:
+                if lt.return_kind != "stitching_via":
+                    continue
+                params["gnd_net"] = lt.ref_from_net
+                params["target_layers"] = [lt.ref_from_layer, lt.ref_to_layer]
+        if params["gnd_net"] in lock.locked_nets:
+            continue
+        seen.add(loc)
+        sites.append(params)
+        if len(sites) >= 10:
+            break
+    return sites
 
 
 def _proposals(project, config, snap):
@@ -122,25 +163,8 @@ def _proposals(project, config, snap):
                 plans.insert(1, ("bridge_pour_neck", dict(net_name=f.net_name, hotspot_xy=f.location_mil,
                                                         pour_layer_id=snap.pour_fdm.layer_id)))
                 break
-        if "GND" not in lock.locked_nets:
-            seen_ret_locs = set()
-            trans_by_id = {lt.via_id: lt for lt in getattr(snap.loop_return, "layer_transitions", ()) or ()}
-            for item in required_return_findings(snap.loop_return, config.optimization.required_return_checks):
-                if item["code"] in ("SPLIT_PLANE_CROSSING", "GND_FLOATING_ISLAND", "LAYER_TRANSITION_NO_RETURN_VIA") and item["location_mil"]:
-                    loc = (round(float(item["location_mil"][0]), 1), round(float(item["location_mil"][1]), 1))
-                    if loc not in seen_ret_locs:
-                        params = {"location_mil": list(loc), "gnd_net": "GND", "count": 2}
-                        if item["code"] == "LAYER_TRANSITION_NO_RETURN_VIA" and item.get("target_ids"):
-                            lt = trans_by_id.get(item["target_ids"][0])
-                            if lt is not None:
-                                if lt.return_kind != "stitching_via" or lt.ref_from_net in lock.locked_nets:
-                                    continue
-                                params["gnd_net"] = lt.ref_from_net
-                                params["target_layers"] = [lt.ref_from_layer, lt.ref_to_layer]
-                        seen_ret_locs.add(loc)
-                        plans.insert(1, ("add_return_stitching_via", params))
-                        if len(seen_ret_locs) >= 3:
-                            break
+        for site in _required_return_stitch_sites(snap, config)[:3]:
+            plans.insert(1, ("add_return_stitching_via", site))
     for loop in sorted(snap.loop_return.decoupling_loops, key=lambda m: m.cap_id):
         cap = project.components.get(loop.cap_id)
         if (loop.power_net == spec.net_name and cap and not cap.locked
@@ -394,6 +418,101 @@ def _delivery(row, pdn, require_pdn, topology):
     return evaluate_delivery(row, pdn=pdn, require_pdn=require_pdn, topology=topology)
 
 
+def _aggregate_telemetry(rows, exploration, timings_s, *, independent_full_bypasses_rail_cache: bool):
+    """Summarize screening counts, failed trials, cache hit/reuse stats, and phase timings."""
+    cands = [r for r in rows if r.get("id") != "original"]
+    rc_hits = rc_misses = 0
+    geo_reused = geo_rebuilt = geo_contacts = geo_layers = 0
+
+    def _add_rc(rc):
+        nonlocal rc_hits, rc_misses
+        if isinstance(rc, dict):
+            rc_hits += int(rc.get("hits", 0))
+            rc_misses += int(rc.get("misses", 0))
+
+    def _add_geo(entries):
+        nonlocal geo_reused, geo_rebuilt, geo_contacts, geo_layers
+        for g in entries or ():
+            if isinstance(g, dict):
+                geo_reused += int(g.get("items_reused", 0))
+                geo_rebuilt += int(g.get("items_rebuilt", 0))
+                geo_contacts += int(g.get("contacts_reused", 0))
+                geo_layers += int(g.get("layers_reused", 0))
+
+    for row in rows:
+        _add_rc(row.get("rail_cache"))
+        _add_geo(row.get("geometry_cache"))
+        adap = row.get("adaptive")
+        if isinstance(adap, dict):
+            _add_rc(adap.get("rail_cache"))
+            _add_geo(adap.get("geometry_cache"))
+
+    if exploration is not None:
+        ft = exploration.get("failed_trials") or {}
+        full_rows = [r for r in cands if r.get("fidelity") == "full"]
+        counts = dict(
+            attempted=int(exploration.get("attempted", len(cands))),
+            edit_failed=int(ft.get("edit_failed", 0)),
+            duplicates=int(ft.get("duplicates", 0)),
+            coarse=int(exploration.get("coarse", 0)),
+            coarse_failed=int(ft.get("coarse_failed", 0)),
+            adaptive=int(exploration.get("adaptive", 0)),
+            adaptive_failed=int(ft.get("adaptive_failed", 0)),
+            full=int(exploration.get("full", len(full_rows))),
+            full_rejected=int(ft.get("full_rejected", 0)),
+            full_compliant=sum(
+                1 for r in full_rows
+                if is_offline_compliant(r, require_file_verified=True)
+            ),
+        )
+        failures = dict(exploration.get("failures") or {})
+    else:
+        full_rows = [r for r in cands if r.get("corners")]
+        duplicates = sum(1 for r in cands if r.get("duplicate_of"))
+        edit_failed = sum(1 for r in cands if not r.get("sha256") and not r.get("duplicate_of"))
+        full_compliant = sum(
+            1 for r in full_rows
+            if is_offline_compliant(r, require_file_verified=False)
+        )
+        counts = dict(
+            attempted=len(cands),
+            edit_failed=edit_failed,
+            duplicates=duplicates,
+            coarse=0,
+            coarse_failed=0,
+            adaptive=0,
+            adaptive_failed=0,
+            full=len(full_rows),
+            full_rejected=len(full_rows) - full_compliant,
+            full_compliant=full_compliant,
+        )
+        failures = {}
+
+    rc_total = rc_hits + rc_misses
+    geo_total = geo_reused + geo_rebuilt
+    return dict(
+        counts=counts,
+        failures=failures,
+        cache_stats=dict(
+            rail_cache=dict(
+                hits=rc_hits,
+                misses=rc_misses,
+                total=rc_total,
+                hit_rate=round(rc_hits / rc_total, 4) if rc_total else None,
+                independent_full_bypasses_rail_cache=independent_full_bypasses_rail_cache,
+            ),
+            geometry_cache=dict(
+                items_reused=geo_reused,
+                items_rebuilt=geo_rebuilt,
+                contacts_reused=geo_contacts,
+                layers_reused=geo_layers,
+                reuse_rate=round(geo_reused / geo_total, 4) if geo_total else None,
+            ),
+        ),
+        timings_s={k: round(v, 4) for k, v in timings_s.items()},
+    )
+
+
 def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=(),
                      autonomous=False, llm_client=None, on_event=None, memory_dir=None, expected_sha256=None):
     """Compare independent, bounded edits. Only publish a freshly verified snapshot."""
@@ -420,6 +539,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         prior = settings.get("experience", [])
         settings["experience"] = prior + load_memory(memory_dir, 32-len(prior))
         config = replace(config, optimization=replace(config.optimization, exploration=settings))
+    t_total_start = perf_counter()
     # A previous search may contain the user's only copy of a preferred candidate.
     source_map = _hashes(src)
     out.mkdir(parents=True, exist_ok=False)
@@ -438,12 +558,14 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         live_bridge = bridge or saved_optimization.LcedaBridge()
     repour_lock = threading.Lock()
     cache = RailCache()
+    t_base_start = perf_counter()
     origin = dict(id="original", strategy="original", reasons=[], edits=0, lock_displacement_mm=0,
                   sha256=sha256_file(original.epcb2_path))
     base = _assess(original.project, config, cache, origin)
     profile = signature(original.project, spec, base)
     pdn, require_pdn = corner_pdn(original.project, original.project, config, base, base)
     _pdn_check(origin, pdn, require_pdn)
+    t_baseline_s = perf_counter() - t_base_start
     if autonomous:
         reference = Reference(original.project)
         origin.update(fidelity="full", file_verified=True, disturbance=reference.measure(original.project))
@@ -530,6 +652,12 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                     "min_edge_clearance_mil": config.runtime_options.get("min_edge_clearance_mil", 12.0),
                 })
                 edits += cleanup.records_appended
+            for site in _required_return_stitch_sites(base.snapshots[0], config):
+                if op == "add_return_stitching_via" and params.get("location_mil") == site["location_mil"]:
+                    continue
+                stitched = _dispatch_operator(tx, "add_return_stitching_via", site)
+                if stitched.ok and stitched.records_appended:
+                    edits += stitched.records_appended
             tx.refresh()
             _require_locks(tx, cp)
             row.update(sha256=sha256_file(tx.epcb2_path), edits=edits, lock_displacement_mm=0,
@@ -637,6 +765,9 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         interim = dict(row, reasons=[], fidelity="adaptive")
         return row, board, solve((interim, board), nominal=True)
 
+    t_search_start = perf_counter()
+    t_plain_edit_s = t_plain_full_s = 0.0
+    exp_timings: dict[str, float] = {}
     rows, seen, tried = [origin], {origin["geometry_sha256"]: "original"}, set()
     remaining, rounds = opts.max_candidates, []
     exploration = None
@@ -646,6 +777,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             origin["fidelity"] = "full"
             explorer = Explorer(config, profile, plans, origin, planner=planner)
             evaluated, rounds, exploration = explorer.run(pool, evaluate, adaptive, solve, _refinements)
+            exp_timings = dict(explorer.timings_s)
             rows.extend(evaluated)
             remaining = 0
         for generation in range(1, opts.max_rounds + 1):
@@ -653,6 +785,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 break
             quota = math.ceil(remaining / (opts.max_rounds - generation + 1))
             batch, unique = [], []
+            t_ed = perf_counter()
             while plans and len(unique) < quota:
                 requests = []
                 while plans and len(requests) < quota - len(unique):
@@ -673,7 +806,10 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                         continue
                     seen[key] = row["id"]
                     unique.append((row, project))
+            t_plain_edit_s += perf_counter() - t_ed
+            t_fl = perf_counter()
             list(pool.map(solve, unique))
+            t_plain_full_s += perf_counter() - t_fl
             rows.extend(batch)
             remaining -= len(unique)
             rounds.append(dict(round=generation, attempted=len(batch), solved=len(unique),
@@ -682,6 +818,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             if feedback:
                 # Reserve diversity in early rounds while exploiting the latest measurements.
                 plans = feedback[:1] + plans + feedback[1:]
+    t_search_s = perf_counter() - t_search_start
+    t_final_start = perf_counter()
     decision = None
     if autonomous:
         chosen, decision = select(rows, origin, spec)
@@ -920,6 +1058,23 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         if (emi_before is not None or emi_after is not None)
         else None
     )
+    t_final_verify_s = perf_counter() - t_final_start
+    timings_s = dict(
+        baseline_s=t_baseline_s,
+        search_s=t_search_s,
+        trial_edit_s=exp_timings.get("trial_edit_s", t_plain_edit_s),
+        coarse_s=exp_timings.get("coarse_s", 0.0),
+        adaptive_s=exp_timings.get("adaptive_s", 0.0),
+        full_s=exp_timings.get("full_s", t_plain_full_s),
+        final_verify_s=t_final_verify_s,
+        total_s=perf_counter() - t_total_start,
+    )
+    telemetry = _aggregate_telemetry(
+        rows,
+        exploration,
+        timings_s,
+        independent_full_bypasses_rail_cache=bool(opts.exploration),
+    )
     data = dict(version=__version__, pcb_uuid=config.pcb_uuid,
                 status="UNVERIFIED" if not front else "UNCHANGED" if chosen is origin else "IMPROVED",
                 original_sha256=origin["sha256"], best_sha256=sha256_file(best.epcb2_path),
@@ -933,6 +1088,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 verified_corners=final.data["corners"], official_drc=official["status"], official=official,
                 uncertainty=final.data["uncertainty"], sampling_draws=[asdict(c) for c in draws(opts)],
                 all_corners_within_limits=bool(front) and all(s["within_limits"] for s in final.data["corners"]),
+                telemetry=telemetry,
                 report_path=str(out / "optimization.html"), best_project=str(best.project_dir))
     if emi_payload is not None:
         data["emi_spectrum"] = emi_payload

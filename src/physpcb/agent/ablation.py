@@ -1,4 +1,4 @@
-"""Compare independent repair agents on a common file-bound offline audit."""
+"""Compare independent repair agents, frozen-pool selection rules, and runtime telemetry."""
 from __future__ import annotations
 
 from dataclasses import asdict, replace
@@ -6,14 +6,16 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 from physpcb import __version__
-from physpcb.agent.disturbance import measure
+from physpcb.agent.delivery_policy import is_offline_compliant
+from physpcb.agent.disturbance import Reference, measure, rank_compliant
 from physpcb.agent.evaluator import _fingerprint
-from physpcb.agent.providers import BUILTIN_PROVIDERS, UnifiedLLMClient
 from physpcb.agent.optimizer import (
-    _assess, _delivery, _hashes, _pdn_check, _require_locks, _sandbox, optimize_project,
+    _assess, _delivery, _hashes, _pdn_check, _proposals, _rank, _require_locks, _sandbox, optimize_project,
 )
+from physpcb.agent.providers import BUILTIN_PROVIDERS, UnifiedLLMClient
 from physpcb.agent.robustness import corner_pdn, design_config, verify_design
 from physpcb.agent.runtime import run_healing_loop
 from physpcb.project_config import load_project_config
@@ -22,13 +24,16 @@ from physpcb.tx_engine import HardwareTransactionManager as Tx, sha256_file
 
 
 def register(sub):
-    cmd = sub.add_parser("ablate", help="Compare rule, hybrid and autonomous repair on identical offline checks")
+    cmd = sub.add_parser("ablate", help="Compare rule, search and minimum-disturbance repair on identical offline checks")
     cmd.add_argument("path", help="Input project directory")
     cmd.add_argument("--config", help="Explicit board and operating requirements")
     cmd.add_argument("--out", required=True, help="New output directory, separate from the input project")
     cmd.add_argument("--providers", help="Comma-separated vendor keys for model and model+search arms")
     cmd.add_argument("--experience", action="append", default=[], metavar="FILE",
                      help="Add separate memory-assisted arms (repeatable)")
+    cmd.add_argument("--include-search-methods", action="store_true",
+                     help="Also run matched-budget bayesian and nsga2 end-to-end search arms")
+    cmd.add_argument("--report-md", help="Optional path to write a standalone Chinese Markdown comparison report")
     cmd.add_argument("--strict", action="store_true",
                      help="Require every requested arm to run without fallback and pass offline delivery")
 
@@ -60,6 +65,212 @@ def _worst(rows):
     return {k: max(c[k] for c in rows) for k in ("drop_mv", "temp_c", "dfm", "impedance")}
 
 
+def _margins(worst: dict[str, Any] | None, spec, *, pdn_ratio: float | None = None) -> dict[str, Any] | None:
+    """Compute signed limit headroom (positive = within limit, negative = violation)."""
+    if not worst:
+        return None
+    drop = float(worst["drop_mv"])
+    temp = float(worst["temp_c"])
+    drop_margin_mv = spec.max_drop_mv - drop
+    temp_margin_c = spec.max_temp_rise_c - temp
+    drop_margin_pct = 100.0 * drop_margin_mv / spec.max_drop_mv if spec.max_drop_mv > 0 else None
+    temp_margin_pct = 100.0 * temp_margin_c / spec.max_temp_rise_c if spec.max_temp_rise_c > 0 else None
+    pct_terms = [v for v in (drop_margin_pct, temp_margin_pct) if v is not None]
+    pdn_margin_pct = None
+    if pdn_ratio is not None:
+        pdn_margin_pct = 100.0 * (1.0 - float(pdn_ratio))
+        pct_terms.append(pdn_margin_pct)
+    return dict(
+        drop_margin_mv=round(drop_margin_mv, 4),
+        drop_margin_pct=round(drop_margin_pct, 2) if drop_margin_pct is not None else None,
+        temp_margin_c=round(temp_margin_c, 4),
+        temp_margin_pct=round(temp_margin_pct, 2) if temp_margin_pct is not None else None,
+        pdn_margin_pct=round(pdn_margin_pct, 2) if pdn_margin_pct is not None else None,
+        worst_margin_pct=round(min(pct_terms), 2) if pct_terms else None,
+    )
+
+
+def _candidate_summary(row: dict[str, Any], spec) -> dict[str, Any]:
+    """Build a standardized, auditable metric record for a single full-verified candidate."""
+    obj = row.get("objectives") or {}
+    worst = _worst(row.get("corners") or [])
+    if worst is None and "drop_mv" in obj and "temp_c" in obj:
+        worst = dict(
+            drop_mv=obj["drop_mv"],
+            temp_c=obj["temp_c"],
+            dfm=obj.get("dfm", 0),
+            impedance=obj.get("impedance", 0),
+        )
+    pdn_ratio = obj.get("pdn_ratio")
+    margins = _margins(worst, spec, pdn_ratio=pdn_ratio) or {}
+    dist = row.get("disturbance") or {}
+    return dict(
+        id=row.get("pool_id") or row.get("id"),
+        source_arms=list(row.get("source_arms") or ([row["source_arm"]] if row.get("source_arm") else [])),
+        strategy=row.get("strategy"),
+        sha256=row.get("sha256"),
+        geometry_sha256=row.get("geometry_sha256"),
+        offline_compliant=bool(is_offline_compliant(row, require_file_verified=True)),
+        drop_mv=round(float(worst["drop_mv"]), 4) if worst else None,
+        drop_margin_mv=margins.get("drop_margin_mv"),
+        drop_margin_pct=margins.get("drop_margin_pct"),
+        temp_c=round(float(worst["temp_c"]), 4) if worst else None,
+        temp_margin_c=margins.get("temp_margin_c"),
+        temp_margin_pct=margins.get("temp_margin_pct"),
+        pdn_ratio=round(float(pdn_ratio), 4) if pdn_ratio is not None else None,
+        worst_margin_pct=margins.get("worst_margin_pct"),
+        dfm=worst.get("dfm") if worst else None,
+        added_copper_mm2=dist.get("added_copper_mm2"),
+        removed_copper_mm2=dist.get("removed_copper_mm2"),
+        changed_copper_mm2=dist.get("changed_copper_mm2"),
+        retained_pct=dist.get("retained_pct"),
+        via_changes=dist.get("via_changes"),
+        changed_tracks=dist.get("changed_tracks"),
+        moved_components=dist.get("moved_components"),
+        disturbance_cost=dist.get("cost"),
+        edits=row.get("edits", 0),
+    )
+
+
+def compare_selection_policies(
+    frozen_rows: list[dict[str, Any]],
+    spec,
+    *,
+    pool_label: str = "frozen_verified_pool",
+) -> dict[str, Any]:
+    """Compare margin-first vs disturbance-first selection on the exact same frozen verified pool.
+
+    Every entry in `frozen_rows` must already carry full-corner verified results and
+    common-reference `disturbance` metrics (measured against the same original PCB).
+    Equivalent geometries are deduplicated before ranking so selection reflects real
+    physical alternatives rather than duplicate encodings.
+    """
+    dedup: dict[str, dict[str, Any]] = {}
+    for row in frozen_rows:
+        if row.get("id") == "original" or row.get("fidelity", "full") != "full":
+            continue
+        if not row.get("file_verified", True) or not row.get("disturbance"):
+            continue
+        key = row.get("geometry_sha256") or row.get("sha256") or str(row.get("id"))
+        arms = list(row.get("source_arms") or ([row["source_arm"]] if row.get("source_arm") else []))
+        if key not in dedup:
+            entry = dict(row)
+            entry["source_arms"] = sorted(set(arms))
+            dedup[key] = entry
+        else:
+            merged = sorted(set(dedup[key]["source_arms"]) | set(arms))
+            if row.get("edits", 0) < dedup[key].get("edits", 0):
+                entry = dict(row)
+                entry["source_arms"] = merged
+                dedup[key] = entry
+            else:
+                dedup[key]["source_arms"] = merged
+
+    ordered_pool = sorted(
+        dedup.values(),
+        key=lambda r: (
+            not is_offline_compliant(r, require_file_verified=True),
+            (r.get("disturbance") or {}).get("cost", float("inf")),
+            (r.get("objectives") or {}).get("drop_mv", float("inf")),
+            r.get("geometry_sha256") or r.get("sha256") or str(r.get("id")),
+        ),
+    )
+    for idx, entry in enumerate(ordered_pool, 1):
+        entry["pool_id"] = f"p{idx:02d}"
+
+    compliant_pool = [r for r in ordered_pool if is_offline_compliant(r, require_file_verified=True)]
+    pool_summaries = [_candidate_summary(r, spec) for r in ordered_pool]
+
+    if not compliant_pool:
+        return dict(
+            pool_label=pool_label,
+            total_full_verified=len(ordered_pool),
+            compliant_count=0,
+            candidates=pool_summaries,
+            margin_first=None,
+            disturbance_first=None,
+            same_candidate=None,
+            delta_disturbance_minus_margin=None,
+            selection_effect="insufficient_compliant_candidates",
+            verdict="冻结全工况候选池中无通过全部必检条件的方案，无法比较两种选优规则。",
+        )
+
+    margin_winner = min(compliant_pool, key=lambda r: _rank(r, spec))
+    dist_winner = min(compliant_pool, key=lambda r: rank_compliant(r, spec))
+    m_sum = _candidate_summary(margin_winner, spec)
+    d_sum = _candidate_summary(dist_winner, spec)
+
+    same = bool(
+        margin_winner.get("geometry_sha256")
+        and margin_winner.get("geometry_sha256") == dist_winner.get("geometry_sha256")
+    ) or (margin_winner.get("sha256") == dist_winner.get("sha256"))
+
+    def _sub(a, b, digits=4):
+        if a is None or b is None:
+            return None
+        return round(float(a) - float(b), digits)
+
+    delta = dict(
+        drop_mv=_sub(d_sum["drop_mv"], m_sum["drop_mv"]),
+        drop_margin_mv=_sub(d_sum["drop_margin_mv"], m_sum["drop_margin_mv"]),
+        drop_margin_pct=_sub(d_sum["drop_margin_pct"], m_sum["drop_margin_pct"], 2),
+        temp_c=_sub(d_sum["temp_c"], m_sum["temp_c"]),
+        temp_margin_c=_sub(d_sum["temp_margin_c"], m_sum["temp_margin_c"]),
+        temp_margin_pct=_sub(d_sum["temp_margin_pct"], m_sum["temp_margin_pct"], 2),
+        added_copper_mm2=_sub(d_sum["added_copper_mm2"], m_sum["added_copper_mm2"]),
+        removed_copper_mm2=_sub(d_sum["removed_copper_mm2"], m_sum["removed_copper_mm2"]),
+        changed_copper_mm2=_sub(d_sum["changed_copper_mm2"], m_sum["changed_copper_mm2"]),
+        via_changes=(
+            int(d_sum["via_changes"]) - int(m_sum["via_changes"])
+            if d_sum["via_changes"] is not None and m_sum["via_changes"] is not None
+            else None
+        ),
+        disturbance_cost=_sub(d_sum["disturbance_cost"], m_sum["disturbance_cost"]),
+    )
+
+    if same:
+        effect = "none_same_winner"
+        if len(compliant_pool) == 1:
+            verdict = (
+                f"冻结池仅含 1 个唯一达标候选（{m_sum['id']} / {m_sum['strategy']}），"
+                "物理裕量优先与扰动代价优先选中同一方案，当前无权衡分歧。"
+            )
+        else:
+            verdict = (
+                f"冻结池共有 {len(compliant_pool)} 个唯一达标候选，但物理裕量最优与扰动代价最优恰好重合为同一方案"
+                f"（{m_sum['id']} / {m_sum['strategy']}），两者结果完全一致。"
+            )
+    else:
+        effect = "observed"
+        copper_diff = delta["changed_copper_mm2"] or 0.0
+        copper_pct = (
+            100.0 * (m_sum["changed_copper_mm2"] - d_sum["changed_copper_mm2"]) / m_sum["changed_copper_mm2"]
+            if m_sum["changed_copper_mm2"]
+            else 0.0
+        )
+        verdict = (
+            f"在同一批 {len(compliant_pool)} 个全工况达标候选中，扰动优先选中 {d_sum['id']}（{d_sum['strategy']}），"
+            f"裕量优先选中 {m_sum['id']}（{m_sum['strategy']}）："
+            f"改铜面积变化 {copper_diff:+.2f} mm²（减少 {copper_pct:.1f}%）、过孔变化 {delta['via_changes']:+d} 个、"
+            f"扰动代价变化 {delta['disturbance_cost']:+.2f}；"
+            f"相应压降余量变化 {delta['drop_margin_mv']:+.2f} mV（{delta['drop_margin_pct']:+.1f}%）、"
+            f"温升余量变化 {delta['temp_margin_c']:+.2f} °C（{delta['temp_margin_pct']:+.1f}%），仍全部满足限值。"
+        )
+
+    return dict(
+        pool_label=pool_label,
+        total_full_verified=len(ordered_pool),
+        compliant_count=len(compliant_pool),
+        candidates=pool_summaries,
+        margin_first=m_sum,
+        disturbance_first=d_sum,
+        same_candidate=same,
+        delta_disturbance_minus_margin=delta,
+        selection_effect=effect,
+        verdict=verdict,
+    )
+
+
 def _audit(path, expected_sha, selected, config, before, checkpoint, base, require_pdn):
     """Reopen all arms identically, including rule and model-only outputs."""
     files = _hashes(path)
@@ -79,12 +290,38 @@ def _audit(path, expected_sha, selected, config, before, checkpoint, base, requi
     disturbance = measure(before, tx.project)
     if _hashes(path) != files:
         raise ValueError("Output changed during verification")
+    worst = _worst(row["corners"])
+    pdn_ratio = pdn.get("worst_ratio") if pdn["verified"] else None
     return dict(output_sha256=expected_sha, offline_passed=delivery["offline_passed"],
-                checks=delivery["checks"], failed=delivery["failed"], worst=_worst(row["corners"]),
-                pdn_ratio=pdn.get("worst_ratio") if pdn["verified"] else None, disturbance=disturbance,
+                checks=delivery["checks"], failed=delivery["failed"], worst=worst,
+                margins=_margins(worst, config.power_spec, pdn_ratio=pdn_ratio),
+                pdn_ratio=pdn_ratio, disturbance=disturbance,
                 corners=[{key: c.get(key) for key in ("name","verified","within_limits","drop_mv","temp_c",
                                                       "dfm","impedance","pdn_ratio","failure_code")}
                          for c in row["corners"]])
+
+
+def _collect_verified_pool(mode: str, folder: Path, result: dict[str, Any], config, ref: Reference, checkpoint) -> list[dict[str, Any]]:
+    """Reopen every full-verified candidate snapshot on disk and attach common-reference disturbance."""
+    pool: list[dict[str, Any]] = []
+    for row in result.get("candidates") or ():
+        if row.get("id") == "original" or row.get("fidelity") != "full" or row.get("file_verified") is not True:
+            continue
+        if not row.get("sha256") or not row.get("objectives"):
+            continue
+        cand_dir = folder / "candidates" / row["id"]
+        if not cand_dir.is_dir():
+            continue
+        tx = Tx(cand_dir, lock=config.lock, pcb_uuid=config.pcb_uuid)
+        if tx.project.pcb_doc_uuid != config.pcb_uuid or sha256_file(tx.epcb2_path) != row["sha256"]:
+            raise ValueError(f"Frozen candidate {mode}/{row['id']} identity mismatch on disk")
+        _require_locks(tx, checkpoint)
+        dist = ref.measure(tx.project)
+        cloned = dict(row)
+        cloned["disturbance"] = dist
+        cloned["source_arm"] = mode
+        pool.append(cloned)
+    return pool
 
 
 def _execute(mode, src, output, config, client, paths):
@@ -101,22 +338,43 @@ def _execute(mode, src, output, config, client, paths):
                        committed=sum(t.status == "COMMITTED" for t in timeline),
                        llm_decisions=answers, fallback_count=fallbacks)
         return path, result.sha256_after, {}, details
-    result = optimize_project(src, output, config, verify_cli=False, autonomous=mode != "hybrid",
+
+    run_config = config
+    if mode in ("bayesian", "nsga2", "hybrid"):
+        exp = dict(config.optimization.exploration or {})
+        exp["method"] = mode
+        run_config = replace(config, optimization=replace(config.optimization, exploration=exp))
+    is_autonomous = mode not in ("hybrid", "bayesian", "nsga2")
+    result = optimize_project(src, output, run_config, verify_cli=False, autonomous=is_autonomous,
                               llm_client=client, experience_paths=paths)
     selected = next(c for c in result["candidates"] if c["id"] == result["selected"])
     search = result["exploration"]
     agent = search.get("agent", {})
+    telemetry = result.get("telemetry") or {}
+    counts = telemetry.get("counts") or {
+        **{key: search[key] for key in ("attempted", "coarse", "adaptive", "full")},
+        **(search.get("failed_trials") or {}),
+    }
     details = dict(status=result["status"], selected=result["selected"], rounds=len(result["search_rounds"]),
                    outcome=result.get("decision", {}).get("outcome"), strategy=selected["strategy"],
-                   screening={key: search[key] for key in ("attempted", "coarse","adaptive","full")},
+                   search_method=search.get("method"),
+                   screening={key: search[key] for key in ("attempted", "coarse", "adaptive", "full")},
+                   counts=counts,
+                   failures=dict(search.get("failures") or {}),
+                   cache_stats=telemetry.get("cache_stats"),
+                   timings_s=telemetry.get("timings_s"),
                    llm_decisions=agent.get("llm_decisions", 0), fallback_count=agent.get("fallback_count", 0),
-                   retrieved=len(search.get("retrieved", [])))
+                   retrieved=len(search.get("retrieved", [])),
+                   _raw_result=result)
     return Path(result["best_project"]), result["best_sha256"], selected, details
 
 
-def _arms(providers, experience):
+def _arms(providers, experience, *, include_search_methods: bool = False):
     yield "rules", None, ()
     yield "hybrid", None, ()
+    if include_search_methods:
+        yield "bayesian", None, ()
+        yield "nsga2", None, ()
     yield "autonomous", None, ()
     if experience:
         yield "autonomous_memory", None, experience
@@ -127,7 +385,559 @@ def _arms(providers, experience):
             yield "llm_hybrid_memory", key, experience
 
 
-def compare(src, out, config, *, providers=(), experience=()):
+def _analyze_search_attribution(
+    per_arm_frozen: dict[str, dict[str, Any]],
+    pooled_frozen: dict[str, Any],
+    arms: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Separate selection-policy effect from search-method gain, staying explicit when inconclusive.
+
+    A search method's gain is marked distinguishable ONLY when one method consistently
+    outperforms every peer across the compared rules (or uniquely finds compliant solutions),
+    rather than merely sampling different points along the same trade-off front under a
+    small fixed budget and single seed.
+    """
+    search_modes = [name for name in per_arm_frozen if per_arm_frozen[name].get("compliant_count", 0) > 0]
+    under_margin: dict[str, dict[str, Any]] = {}
+    under_dist: dict[str, dict[str, Any]] = {}
+    for name in search_modes:
+        comp = per_arm_frozen[name]
+        under_margin[name] = comp["margin_first"]
+        under_dist[name] = comp["disturbance_first"]
+
+    margin_drop_spread = 0.0
+    dist_cost_spread = 0.0
+    if len(under_margin) >= 2:
+        drops = [v["drop_mv"] for v in under_margin.values() if v.get("drop_mv") is not None]
+        if len(drops) >= 2:
+            margin_drop_spread = round(max(drops) - min(drops), 4)
+    if len(under_dist) >= 2:
+        costs = [v["disturbance_cost"] for v in under_dist.values() if v.get("disturbance_cost") is not None]
+        if len(costs) >= 2:
+            dist_cost_spread = round(max(costs) - min(costs), 4)
+
+    margin_rel = (
+        margin_drop_spread / max(min(v["drop_mv"] for v in under_margin.values() if v.get("drop_mv")), 1e-6)
+        if len(under_margin) >= 2 and margin_drop_spread > 0
+        else 0.0
+    )
+    dist_rel = (
+        dist_cost_spread / max(min(v["disturbance_cost"] for v in under_dist.values() if v.get("disturbance_cost")), 1e-6)
+        if len(under_dist) >= 2 and dist_cost_spread > 0
+        else 0.0
+    )
+
+    # Identify best arm under each identical selection rule
+    best_margin_arms: list[str] = []
+    best_dist_arms: list[str] = []
+    if under_margin:
+        min_drop = min(v["drop_mv"] for v in under_margin.values() if v.get("drop_mv") is not None)
+        best_margin_arms = sorted(
+            k for k, v in under_margin.items()
+            if v.get("drop_mv") is not None and abs(v["drop_mv"] - min_drop) <= 1e-6
+        )
+    if under_dist:
+        min_cost = min(v["disturbance_cost"] for v in under_dist.values() if v.get("disturbance_cost") is not None)
+        best_dist_arms = sorted(
+            k for k, v in under_dist.items()
+            if v.get("disturbance_cost") is not None and abs(v["disturbance_cost"] - min_cost) <= 1e-6
+        )
+
+    completed_search_arms = [
+        (f"{a['mode']}_{a['provider']}" if a.get("provider") else a["mode"])
+        for a in arms
+        if a.get("comparable") and a.get("mode") not in ("rules", "llm")
+    ]
+    failed_search_arms = [m for m in completed_search_arms if m not in search_modes]
+
+    # Check if hybrid consistently outperforms single-method baselines (bayesian / nsga2)
+    single_baselines = [m for m in ("bayesian", "nsga2") if m in under_margin and m in under_dist]
+    hybrid_outperforms_single_methods: bool | None = None
+    if "hybrid" in under_margin and single_baselines:
+        h_drop = under_margin["hybrid"]["drop_mv"]
+        h_cost = under_dist["hybrid"]["disturbance_cost"]
+        better_margin = all(h_drop < under_margin[m]["drop_mv"] - 1e-6 for m in single_baselines)
+        better_dist = all(h_cost < under_dist[m]["disturbance_cost"] - 1e-6 for m in single_baselines)
+        hybrid_outperforms_single_methods = bool(better_margin and better_dist)
+
+    # Consistent single winner across BOTH identical selection rules (and strictly better by >=5% on at least one)
+    shared_winners = sorted(set(best_margin_arms) & set(best_dist_arms))
+    only_one_compliant = len(search_modes) == 1 and len(failed_search_arms) >= 1
+    consistent_winner = (
+        search_modes[0] if only_one_compliant
+        else (shared_winners[0] if len(shared_winners) == 1 and len(search_modes) >= 2 and max(margin_rel, dist_rel) >= 0.05 else None)
+    )
+    # Even if one arm wins both rules on one single board & seed, distinguish pool-sampling difference
+    # from proven algorithmic superiority (especially when hybrid fails to beat single baselines).
+    method_gain_distinguishable = bool(
+        only_one_compliant
+        or (
+            consistent_winner is not None
+            and (hybrid_outperforms_single_methods is not False or consistent_winner != "hybrid")
+        )
+    )
+    # On a single board with small fixed budget, if best_margin_arms and best_dist_arms disagree
+    # or multiple methods tie, we explicitly record that search-method gain cannot be separated cleanly.
+    if not only_one_compliant and not consistent_winner:
+        method_gain_distinguishable = False
+
+    sel_effect = pooled_frozen.get("selection_effect", "insufficient_compliant_candidates")
+    parts: list[str] = []
+    if sel_effect == "observed":
+        parts.append(f"冻结同一批 {pooled_frozen['compliant_count']} 个全工况达标候选时，最小扰动选优的作用清晰可辨：{pooled_frozen['verdict']}")
+    elif sel_effect == "none_same_winner":
+        parts.append("冻结同一批全工况达标候选时，物理裕量优先与扰动代价优先选中同一方案（无选优分歧）。")
+    else:
+        parts.append("冻结全工况候选池内无达标方案，无法验证选优规则差异。")
+
+    if len(completed_search_arms) < 2:
+        parts.append("仅包含 1 个可比较的搜索臂，无法分辨不同搜索方法的相对收益。")
+        method_gain_distinguishable = False
+    elif only_one_compliant:
+        parts.append(
+            f"在相同预算下仅 {search_modes[0]} 找到达标候选，其余搜索臂（{', '.join(failed_search_arms)}）未能找到达标解。"
+        )
+    elif consistent_winner is not None:
+        parts.append(
+            f"在当前单板与固定种子下，{consistent_winner} 在物理裕量优先（最优 {best_margin_arms}，组间极差 {margin_drop_spread:.2f} mV）"
+            f"与扰动优先（最优 {best_dist_arms}，组间极差 {dist_cost_spread:.2f}）下均位于最优端；"
+            + ("混合搜索 `hybrid` 未超过单独的 `bayesian`/`nsga2`，" if hybrid_outperforms_single_methods is False else "")
+            + "但单板单种子小预算样本仍不足以证明该搜索算法的普遍收益，结论需在多板多种子下复验。"
+        )
+    else:
+        parts.append(
+            f"在相同选优规则下对比 {', '.join(completed_search_arms)}："
+            f"物理裕量优先最优为 {', '.join(best_margin_arms) or '无'}（极差 {margin_drop_spread:.2f} mV / {100*margin_rel:.1f}%），"
+            f"扰动代价优先最优为 {', '.join(best_dist_arms) or '无'}（极差 {dist_cost_spread:.2f} / {100*dist_rel:.1f}%），"
+            + ("混合搜索 `hybrid` 未在两个目标上同时超过 `bayesian`/`nsga2`，" if hybrid_outperforms_single_methods is False else "")
+            + "各搜索方法在前沿不同区段互有胜负、无一致占优算法，当前结果无法分辨某种搜索方法本身的稳定收益，已明确保留该结论。"
+        )
+
+    return dict(
+        compared_search_arms=completed_search_arms,
+        arms_with_compliant_candidates=search_modes,
+        arms_without_compliant_candidates=failed_search_arms,
+        disturbance_selection_effect=sel_effect,
+        search_method_gain_distinguishable=method_gain_distinguishable,
+        consistent_search_method_winner=consistent_winner,
+        hybrid_outperforms_single_methods=hybrid_outperforms_single_methods,
+        best_arm_under_margin_first=best_margin_arms,
+        best_arm_under_disturbance_first=best_dist_arms,
+        same_rule_margin_first_spread_mv=margin_drop_spread,
+        same_rule_margin_first_rel_pct=round(100.0 * margin_rel, 2),
+        same_rule_disturbance_first_spread_cost=dist_cost_spread,
+        same_rule_disturbance_first_rel_pct=round(100.0 * dist_rel, 2),
+        per_arm_under_margin_first={
+            k: {f: v.get(f) for f in ("id", "strategy", "drop_mv", "temp_c", "changed_copper_mm2", "via_changes", "disturbance_cost")}
+            for k, v in under_margin.items()
+        },
+        per_arm_under_disturbance_first={
+            k: {f: v.get(f) for f in ("id", "strategy", "drop_mv", "temp_c", "changed_copper_mm2", "via_changes", "disturbance_cost")}
+            for k, v in under_dist.items()
+        },
+        summary="".join(parts),
+    )
+
+
+def _summarize_experience_transfer(exp_diag: dict[str, Any], records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Combine pre-run transfer diagnostics with measured autonomous_memory vs autonomous impact."""
+    out = dict(exp_diag)
+    auto_arm = next((r for r in records if r.get("mode") == "autonomous" and not r.get("provider")), None)
+    mem_arm = next((r for r in records if r.get("mode") == "autonomous_memory" and not r.get("provider")), None)
+    if not mem_arm:
+        return out
+
+    def _sub(a, b, digits=4):
+        if a is None or b is None:
+            return None
+        return round(float(a) - float(b), digits)
+
+    aw = (auto_arm or {}).get("worst") or {}
+    mw = mem_arm.get("worst") or {}
+    ad = (auto_arm or {}).get("disturbance") or {}
+    md = mem_arm.get("disturbance") or {}
+    ac = (auto_arm or {}).get("counts") or {}
+    mc = mem_arm.get("counts") or {}
+
+    same_sha = bool(
+        auto_arm
+        and auto_arm.get("output_sha256")
+        and mem_arm.get("output_sha256") == auto_arm.get("output_sha256")
+    )
+    delta_drop = _sub(mw.get("drop_mv"), aw.get("drop_mv"))
+    delta_temp = _sub(mw.get("temp_c"), aw.get("temp_c"))
+    delta_copper = _sub(md.get("changed_copper_mm2"), ad.get("changed_copper_mm2"))
+    delta_vias = (
+        int(md["via_changes"]) - int(ad["via_changes"])
+        if md.get("via_changes") is not None and ad.get("via_changes") is not None
+        else None
+    )
+    delta_cost = _sub(md.get("cost"), ad.get("cost"))
+    delta_attempted = (
+        int(mc["attempted"]) - int(ac["attempted"])
+        if "attempted" in mc and "attempted" in ac
+        else None
+    )
+    delta_full = (
+        int(mc["full"]) - int(ac["full"])
+        if "full" in mc and "full" in ac
+        else None
+    )
+    delta_elapsed = _sub(mem_arm.get("elapsed_s"), (auto_arm or {}).get("elapsed_s"))
+
+    matched_n = int(out.get("matched_records", 0))
+    missed_n = int(out.get("missed_records", 0))
+    mem_state = mem_arm.get("state")
+    retrieved = int(mem_arm.get("retrieved", 0) or 0)
+
+    if mem_state == "NO_MEMORY_MATCH" or retrieved == 0:
+        effect = "no_match_guarded"
+        verdict = (
+            f"共检核 {out.get('records_checked', 0)} 条跨工程经验：命中 {matched_n} 条、未命中 {missed_n} 条，"
+            f"记忆臂状态为 {mem_state}（retrieved=0），相似度门禁正确拦截不匹配经验，未发生盲目迁移。"
+        )
+    elif same_sha:
+        effect = "matched_same_output" if not delta_attempted else "matched_same_output_different_search"
+        verdict = (
+            f"共检核 {out.get('records_checked', 0)} 条跨工程经验：命中 {matched_n} 条（{', '.join(out.get('matched_strategies') or [])}）、"
+            f"未命中 {missed_n} 条；记忆臂优先验证历史策略（retrieved={retrieved}），"
+            f"最终选中与无经验 `autonomous` 相同的交付文件（Δ试修 {delta_attempted:+d}、Δ耗时 {delta_elapsed:+.2f} s），"
+            "说明跨板先验未误导选优，但在此板有限预算内未进一步改善最终指标。"
+            if delta_attempted is not None and delta_elapsed is not None
+            else f"命中 {matched_n} 条、未命中 {missed_n} 条（retrieved={retrieved}），最终交付与无经验 `autonomous` 一致。"
+        )
+    else:
+        effect = "matched_changed_output"
+        verdict = (
+            f"共检核 {out.get('records_checked', 0)} 条跨工程经验：命中 {matched_n} 条（{', '.join(out.get('matched_strategies') or [])}）、"
+            f"未命中 {missed_n} 条（retrieved={retrieved}）；记忆臂改变了最终选中交付："
+            f"Δ压降 {delta_drop:+.2f} mV、Δ温升 {delta_temp:+.2f} °C、Δ总改铜 {delta_copper:+.2f} mm²、"
+            f"Δ过孔 {delta_vias:+d}、Δ扰动代价 {delta_cost:+.2f}、Δ试修 {delta_attempted:+d}、Δ耗时 {delta_elapsed:+.2f} s。"
+            if None not in (delta_drop, delta_temp, delta_copper, delta_vias, delta_cost, delta_attempted, delta_elapsed)
+            else f"命中 {matched_n} 条、未命中 {missed_n} 条（retrieved={retrieved}），记忆臂产出与无经验 `autonomous` 不同的最终交付。"
+        )
+
+    out["impact_vs_autonomous"] = dict(
+        memory_arm_state=mem_state,
+        retrieved_count=retrieved,
+        autonomous_offline_passed=auto_arm.get("offline_passed") if auto_arm else None,
+        memory_offline_passed=mem_arm.get("offline_passed"),
+        memory_passed=mem_arm.get("passed"),
+        same_output_sha256=same_sha,
+        delta_drop_mv=delta_drop,
+        delta_temp_c=delta_temp,
+        delta_changed_copper_mm2=delta_copper,
+        delta_via_changes=delta_vias,
+        delta_disturbance_cost=delta_cost,
+        delta_attempted=delta_attempted,
+        delta_full=delta_full,
+        delta_elapsed_s=delta_elapsed,
+        effect=effect,
+        verdict=verdict,
+    )
+    return out
+
+
+def _summarize_model_comparison(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize live LLM arms vs deterministic baselines, explicitly tracking rule takeovers."""
+    rules_arm = next((r for r in records if r.get("mode") == "rules" and not r.get("provider")), None)
+    auto_arm = next((r for r in records if r.get("mode") == "autonomous" and not r.get("provider")), None)
+    rules_sha = rules_arm.get("output_sha256") if rules_arm else None
+    auto_sha = auto_arm.get("output_sha256") if auto_arm else None
+
+    entries = []
+    for r in records:
+        if not r.get("provider"):
+            continue
+        w = r.get("worst") or {}
+        d = r.get("disturbance") or {}
+        fb = int(r.get("fallback_count", 0) or 0)
+        state = r.get("state")
+        entries.append(
+            dict(
+                arm_id=f"{r['mode']}_{r['provider']}",
+                mode=r["mode"],
+                provider=r["provider"],
+                model=r.get("model"),
+                state=state,
+                comparable=bool(r.get("comparable")),
+                passed=bool(r.get("passed")),
+                offline_passed=r.get("offline_passed"),
+                llm_calls=int(r.get("llm_calls", 0) or 0),
+                llm_decisions=int(r.get("llm_decisions", 0) or 0),
+                fallback_count=fb,
+                rule_takeover=bool(fb > 0 or state == "FALLBACK"),
+                strategy=r.get("strategy") or r.get("status"),
+                drop_mv=w.get("drop_mv"),
+                temp_c=w.get("temp_c"),
+                changed_copper_mm2=d.get("changed_copper_mm2"),
+                via_changes=d.get("via_changes"),
+                disturbance_cost=d.get("cost"),
+                elapsed_s=r.get("elapsed_s"),
+                output_sha256=r.get("output_sha256"),
+                same_output_as_rules=bool(rules_sha and r.get("output_sha256") == rules_sha),
+                same_output_as_autonomous=bool(auto_sha and r.get("output_sha256") == auto_sha),
+            )
+        )
+
+    completed_n = sum(1 for e in entries if e["state"] == "COMPLETED")
+    fallback_n = sum(1 for e in entries if e["rule_takeover"])
+    unavail_n = sum(1 for e in entries if e["state"] == "UNAVAILABLE")
+    total_calls = sum(e["llm_calls"] for e in entries)
+    total_decisions = sum(e["llm_decisions"] for e in entries)
+    total_fallbacks = sum(e["fallback_count"] for e in entries)
+
+    summary = (
+        f"共评测 {len(entries)} 个云端模型臂：无回退完成 {completed_n} 个、触发规则接管 {fallback_n} 个、未配置不可用 {unavail_n} 个；"
+        f"累计真实模型调用 {total_calls} 次、有效结构化决策 {total_decisions} 次、规则接管回退 {total_fallbacks} 次。"
+    )
+    return dict(
+        total_llm_arms=len(entries),
+        completed_without_fallback=completed_n,
+        fallback_arms=fallback_n,
+        unavailable_arms=unavail_n,
+        total_llm_calls=total_calls,
+        total_llm_decisions=total_decisions,
+        total_fallbacks=total_fallbacks,
+        entries=entries,
+        summary=summary,
+    )
+
+
+def render_ablation_markdown(result: dict[str, Any], *, title: str = "最小扰动选优与端到端搜索对照报告") -> str:
+    """Render a self-contained, reproducible Chinese Markdown report from an ablation JSON result."""
+    def _fmt(v, spec=".2f"):
+        if v is None:
+            return "—"
+        if isinstance(v, bool):
+            return "是" if v else "否"
+        if isinstance(v, (int, float)):
+            return format(v, spec)
+        return str(v)
+
+    limits = result.get("limits") or {}
+    base = result.get("baseline") or {}
+    base_m = result.get("baseline_margins") or {}
+    frozen = (result.get("frozen_selection_comparison") or {}).get("pooled") or {}
+    attr = result.get("search_method_attribution") or {}
+
+    lines = [
+        f"# {title}",
+        "",
+        "## 1. 可复算基准信息",
+        "",
+        f"- **PCB UUID**: `{result.get('pcb_uuid')}`",
+        f"- **原板 `.epcb2` SHA-256**: `{result.get('original_sha256')}`",
+        f"- **配置指纹 (`config_sha256`)**: `{result.get('config_sha256')}`",
+        f"- **工程指纹 (`project_sha256`)**: `{result.get('project_sha256')}`",
+        f"- **限值**: 压降上限 `{limits.get('max_drop_mv')} mV`，温升上限 `{limits.get('max_temp_rise_c')} °C`",
+        f"- **原板最差工况**: 压降 `{_fmt(base.get('drop_mv'))} mV`（余量 `{_fmt(base_m.get('drop_margin_mv'), '+.2f')} mV`），"
+        f"温升 `{_fmt(base.get('temp_c'))} °C`（余量 `{_fmt(base_m.get('temp_margin_c'), '+.2f')} °C`）",
+        f"- **预算**: 最多 `{result.get('max_rounds')}` 轮，每组最多 `{result.get('max_full_candidates')}` 个独立全工况候选（官方 DRC：`{result.get('official_drc')}`）",
+        "",
+        "## 2. 冻结同一批全工况复验候选：物理裕量优先 vs 扰动代价优先",
+        "",
+        f"共冻结 **{frozen.get('total_full_verified', 0)}** 个经磁盘重开与锁区核验的唯一全工况候选，"
+        f"其中 **{frozen.get('compliant_count', 0)}** 个满足全部离线必检门禁。",
+        "",
+    ]
+
+    mf = frozen.get("margin_first")
+    df = frozen.get("disturbance_first")
+    dl = frozen.get("delta_disturbance_minus_margin") or {}
+    if mf and df:
+        lines.extend([
+            "| 选优准则 | 选中候选 | 策略 | 最差压降 mV | 压降余量 mV (%) | 最大温升 °C | 温升余量 °C (%) | 增铜 mm² | 移铜 mm² | 总改铜 mm² | 过孔变化 | 扰动代价 |",
+            "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            f"| 物理裕量优先 | `{mf['id']}` | `{mf['strategy']}` | {_fmt(mf['drop_mv'])} | {_fmt(mf['drop_margin_mv'], '+.2f')} ({_fmt(mf['drop_margin_pct'], '+.1f')}%) | {_fmt(mf['temp_c'])} | {_fmt(mf['temp_margin_c'], '+.2f')} ({_fmt(mf['temp_margin_pct'], '+.1f')}%) | {_fmt(mf['added_copper_mm2'])} | {_fmt(mf['removed_copper_mm2'])} | {_fmt(mf['changed_copper_mm2'])} | {_fmt(mf['via_changes'], 'd')} | {_fmt(mf['disturbance_cost'])} |",
+            f"| 扰动代价优先 | `{df['id']}` | `{df['strategy']}` | {_fmt(df['drop_mv'])} | {_fmt(df['drop_margin_mv'], '+.2f')} ({_fmt(df['drop_margin_pct'], '+.1f')}%) | {_fmt(df['temp_c'])} | {_fmt(df['temp_margin_c'], '+.2f')} ({_fmt(df['temp_margin_pct'], '+.1f')}%) | {_fmt(df['added_copper_mm2'])} | {_fmt(df['removed_copper_mm2'])} | {_fmt(df['changed_copper_mm2'])} | {_fmt(df['via_changes'], 'd')} | {_fmt(df['disturbance_cost'])} |",
+            f"| 差值（扰动 − 裕量） | — | — | {_fmt(dl.get('drop_mv'), '+.2f')} | {_fmt(dl.get('drop_margin_mv'), '+.2f')} ({_fmt(dl.get('drop_margin_pct'), '+.1f')}%) | {_fmt(dl.get('temp_c'), '+.2f')} | {_fmt(dl.get('temp_margin_c'), '+.2f')} ({_fmt(dl.get('temp_margin_pct'), '+.1f')}%) | {_fmt(dl.get('added_copper_mm2'), '+.2f')} | {_fmt(dl.get('removed_copper_mm2'), '+.2f')} | {_fmt(dl.get('changed_copper_mm2'), '+.2f')} | {_fmt(dl.get('via_changes'), '+d')} | {_fmt(dl.get('disturbance_cost'), '+.2f')} |",
+            "",
+            f"> **冻结池选优结论**：{frozen.get('verdict', '')}",
+            "",
+        ])
+        pool_cands = frozen.get("candidates") or []
+        if pool_cands:
+            lines.extend([
+                "### 冻结全工况候选池明细（同一批去重候选）",
+                "",
+                "| 池 ID | 来源组 | 策略 | 离线达标 | 压降 mV | 压降余量 mV | 温升 °C | 温升余量 °C | 增铜 mm² | 移铜 mm² | 过孔变化 | 扰动代价 | SHA-256 (前 12 位) |",
+                "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+            ])
+            for c in pool_cands:
+                sha_short = (c.get("sha256") or "")[:12]
+                src_txt = ", ".join(c.get("source_arms") or [])
+                lines.append(
+                    f"| `{c['id']}` | {src_txt} | `{c['strategy']}` | {_fmt(c['offline_compliant'])} | "
+                    f"{_fmt(c['drop_mv'])} | {_fmt(c['drop_margin_mv'], '+.2f')} | {_fmt(c['temp_c'])} | "
+                    f"{_fmt(c['temp_margin_c'], '+.2f')} | {_fmt(c['added_copper_mm2'])} | "
+                    f"{_fmt(c['removed_copper_mm2'])} | {_fmt(c['via_changes'], 'd')} | "
+                    f"{_fmt(c['disturbance_cost'])} | `{sha_short}` |"
+                )
+            lines.append("")
+    else:
+        lines.extend([f"> {frozen.get('verdict', '无达标候选。')}", ""])
+
+    per_arm = (result.get("frozen_selection_comparison") or {}).get("per_arm") or {}
+    if per_arm:
+        lines.extend([
+            "### 单臂内部冻结池对照（不换搜索路径，仅切换选优规则）",
+            "",
+            "| 搜索臂 | 达标/总全工况 | 裕量优先 (压降 / 增铜 / 过孔) | 扰动优先 (压降 / 增铜 / 过孔) | Δ增铜 mm² | Δ过孔 | Δ压降余量 mV |",
+            "| --- | ---: | --- | --- | ---: | ---: | ---: |",
+        ])
+        for arm_name, comp in per_arm.items():
+            amf, adf = comp.get("margin_first"), comp.get("disturbance_first")
+            adl = comp.get("delta_disturbance_minus_margin") or {}
+            cnt_txt = f"{comp.get('compliant_count', 0)}/{comp.get('total_full_verified', 0)}"
+            if amf and adf:
+                m_txt = f"{_fmt(amf['drop_mv'])} mV / {_fmt(amf['added_copper_mm2'])} mm² / {_fmt(amf['via_changes'], 'd')} 孔"
+                d_txt = f"{_fmt(adf['drop_mv'])} mV / {_fmt(adf['added_copper_mm2'])} mm² / {_fmt(adf['via_changes'], 'd')} 孔"
+                lines.append(
+                    f"| `{arm_name}` | {cnt_txt} | {m_txt} | {d_txt} | "
+                    f"{_fmt(adl.get('added_copper_mm2'), '+.2f')} | {_fmt(adl.get('via_changes'), '+d')} | "
+                    f"{_fmt(adl.get('drop_margin_mv'), '+.2f')} |"
+                )
+            else:
+                lines.append(f"| `{arm_name}` | {cnt_txt} | — | — | — | — | — |")
+        lines.append("")
+
+    lines.extend([
+        "## 3. 端到端对照：电热裕量与物理扰动",
+        "",
+        "| 方法 | 离线达标 | 最差压降 mV | 压降余量 mV (%) | 最大温升 °C | 温升余量 °C (%) | 增铜 mm² | 移铜 mm² | 过孔变化 | 扰动代价 | 选中策略 |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        f"| 原板 | 否 | {_fmt(base.get('drop_mv'))} | {_fmt(base_m.get('drop_margin_mv'), '+.2f')} ({_fmt(base_m.get('drop_margin_pct'), '+.1f')}%) | {_fmt(base.get('temp_c'))} | {_fmt(base_m.get('temp_margin_c'), '+.2f')} ({_fmt(base_m.get('temp_margin_pct'), '+.1f')}%) | 0.00 | 0.00 | 0 | 0.00 | `original` |",
+    ])
+    for arm in result.get("arms") or []:
+        w = arm.get("worst") or {}
+        m = arm.get("margins") or {}
+        d = arm.get("disturbance") or {}
+        arm_label = f"{arm.get('mode')}_{arm.get('provider')}" if arm.get("provider") else arm.get("mode")
+        lines.append(
+            f"| `{arm_label}` | {_fmt(arm.get('passed'))} | {_fmt(w.get('drop_mv'))} | "
+            f"{_fmt(m.get('drop_margin_mv'), '+.2f')} ({_fmt(m.get('drop_margin_pct'), '+.1f')}%) | "
+            f"{_fmt(w.get('temp_c'))} | {_fmt(m.get('temp_margin_c'), '+.2f')} ({_fmt(m.get('temp_margin_pct'), '+.1f')}%) | "
+            f"{_fmt(d.get('added_copper_mm2'))} | {_fmt(d.get('removed_copper_mm2'))} | "
+            f"{_fmt(d.get('via_changes'), 'd')} | {_fmt(d.get('cost'))} | `{arm.get('strategy') or arm.get('status') or '—'}` |"
+        )
+
+    lines.extend([
+        "",
+        "## 4. 端到端搜索开销、缓存命中与耗时",
+        "",
+        "| 方法 | 试修数 | 失败试修 (编辑/去重/粗筛/标称/全工况) | 粗筛 | 标称精算 | 全工况精算 | RailCache 命中/总计 | 几何缓存复用率 | 分阶段耗时 (编/粗/标/全 s) | 总耗时 s |",
+        "| --- | ---: | --- | ---: | ---: | ---: | --- | ---: | --- | ---: |",
+    ])
+    for arm in result.get("arms") or []:
+        cnt = arm.get("counts") or {}
+        cs = arm.get("cache_stats") or {}
+        rc = cs.get("rail_cache") or {}
+        gc = cs.get("geometry_cache") or {}
+        tm = arm.get("timings_s") or {}
+        arm_label = f"{arm.get('mode')}_{arm.get('provider')}" if arm.get("provider") else arm.get("mode")
+        if cnt:
+            fail_str = (
+                f"{cnt.get('edit_failed', 0)}/{cnt.get('duplicates', 0)}/"
+                f"{cnt.get('coarse_failed', 0)}/{cnt.get('adaptive_failed', 0)}/{cnt.get('full_rejected', 0)}"
+            )
+            rc_str = f"{rc.get('hits', 0)}/{rc.get('total', 0)}" + (
+                f" ({100*rc['hit_rate']:.0f}%)" if rc.get("hit_rate") is not None else ""
+            )
+            gc_str = f"{100*gc['reuse_rate']:.1f}%" if gc.get("reuse_rate") is not None else "—"
+            phase_str = (
+                f"{_fmt(tm.get('trial_edit_s'), '.2f')}/{_fmt(tm.get('coarse_s'), '.2f')}/"
+                f"{_fmt(tm.get('adaptive_s'), '.2f')}/{_fmt(tm.get('full_s'), '.2f')}"
+            )
+            lines.append(
+                f"| `{arm_label}` | {cnt.get('attempted', 0)} | {fail_str} | {cnt.get('coarse', 0)} | "
+                f"{cnt.get('adaptive', 0)} | {cnt.get('full', 0)} | {rc_str} | {gc_str} | {phase_str} | {_fmt(arm.get('elapsed_s'), '.2f')} |"
+            )
+        else:
+            lines.append(
+                f"| `{arm_label}` | {arm.get('steps', '—')} | 回滚 {arm.get('rollbacks', 0)} | — | — | — | — | — | — | {_fmt(arm.get('elapsed_s'), '.2f')} |"
+            )
+
+    lines.extend([
+        "",
+        "注：探索模式下独立全工况复验 (`full`) 为保证无状态独立核查而禁用 `RailCache`，因此 `RailCache` 命中主要发生在标称/基线阶段，几何复用由 `CopperModel.updated` 跨工况/多角增量更新提供。",
+        "",
+        "## 5. 归因结论：选优准则 vs 搜索方法收益",
+        "",
+        f"- **最小扰动选优效果 (`disturbance_selection_effect`)**: `{attr.get('disturbance_selection_effect')}`",
+        f"- **搜索方法本身收益是否可分辨 (`search_method_gain_distinguishable`)**: `{_fmt(attr.get('search_method_gain_distinguishable'))}`",
+        f"- **混合搜索 `hybrid` 是否同时优于 `bayesian` / `nsga2`**: `{_fmt(attr.get('hybrid_outperforms_single_methods'))}`",
+        f"- **一致占优搜索臂**: `{attr.get('consistent_search_method_winner') or '无（各方法在前沿不同区段互有胜负）'}`",
+        f"- **综合判断**：{attr.get('summary', '')}",
+        "",
+    ])
+
+    section_no = 6
+    exp = result.get("experience_transfer")
+    if exp:
+        tp = exp.get("target_profile") or {}
+        lines.extend([
+            f"## {section_no}. 跨工程经验迁移实测（命中、未命中与影响）",
+            "",
+            f"- **目标板特征画像**: `{tp.get('layers')} 层`，中位线宽 `{_fmt(tp.get('width_mil'))} mil`，"
+            f"走线 `{tp.get('tracks')}` 段，过孔 `{tp.get('vias')}` 个，负载 `{tp.get('loads')}` 个，"
+            f"总电流 `{_fmt(tp.get('current_a'))} A`，电压 `{_fmt(tp.get('voltage_v'))} V`，铜厚 `{_fmt(tp.get('copper_oz'))} oz`",
+            f"- **检索门禁**: 相似度阈值 `{_fmt(exp.get('threshold'))}`；共检核 `{exp.get('records_checked', 0)}` 条，"
+            f"命中 `{exp.get('matched_records', 0)}` 条，未命中 `{exp.get('missed_records', 0)}` 条",
+            "",
+            "| 经验来源 | 相似度 | 阈值 | 命中 | 未命中原因 | 主要差异特征 | 源成功策略 | 匹配本地算子 |",
+            "| --- | ---: | ---: | --- | --- | --- | --- | --- |",
+        ])
+        for entry in exp.get("entries") or []:
+            gaps = ", ".join(entry.get("top_divergence_features") or []) or "—"
+            src_ops = ", ".join(entry.get("source_strategies") or []) or "—"
+            hit_ops = ", ".join(entry.get("matched_strategies") or []) or "—"
+            lines.append(
+                f"| `{entry.get('source')}` | {_fmt(entry.get('similarity'), '.4f')} | {_fmt(entry.get('threshold'))} | "
+                f"{_fmt(entry.get('matched'))} | `{entry.get('miss_reason') or '—'}` | {gaps} | `{src_ops}` | `{hit_ops}` |"
+            )
+        imp = exp.get("impact_vs_autonomous")
+        if imp:
+            lines.extend([
+                "",
+                "| 对比项 (`autonomous_memory` − `autonomous`) | 记忆臂状态 | 检索命中数 | 交付文件相同 | Δ压降 mV | Δ温升 °C | Δ总改铜 mm² | Δ过孔 | Δ扰动代价 | Δ试修 | Δ耗时 s |",
+                "| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+                f"| 实测影响 | `{imp.get('memory_arm_state')}` | {imp.get('retrieved_count', 0)} | {_fmt(imp.get('same_output_sha256'))} | "
+                f"{_fmt(imp.get('delta_drop_mv'), '+.2f')} | {_fmt(imp.get('delta_temp_c'), '+.2f')} | "
+                f"{_fmt(imp.get('delta_changed_copper_mm2'), '+.2f')} | {_fmt(imp.get('delta_via_changes'), '+d')} | "
+                f"{_fmt(imp.get('delta_disturbance_cost'), '+.2f')} | {_fmt(imp.get('delta_attempted'), '+d')} | "
+                f"{_fmt(imp.get('delta_elapsed_s'), '+.2f')} |",
+                "",
+                f"> **跨工程经验结论**：{imp.get('verdict', '')}",
+                "",
+            ])
+        section_no += 1
+
+    mc = result.get("model_comparison")
+    if mc and mc.get("entries"):
+        lines.extend([
+            f"## {section_no}. 同版本云端模型决策与规则接管对照",
+            "",
+            "| 模型臂 | 模型标识 | 状态 | 离线达标 | 模型调用 | 有效决策 | 规则接管 (fallback) | 最差压降 mV | 最大温升 °C | 总改铜 mm² | 过孔变化 | 扰动代价 | 耗时 s |",
+            "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ])
+        for e in mc["entries"]:
+            fb_txt = f"{e['fallback_count']} ({'是' if e['rule_takeover'] else '否'})"
+            lines.append(
+                f"| `{e['arm_id']}` | `{e.get('model') or '—'}` | `{e.get('state')}` | {_fmt(e.get('offline_passed'))} | "
+                f"{e['llm_calls']} | {e['llm_decisions']} | {fb_txt} | {_fmt(e.get('drop_mv'))} | {_fmt(e.get('temp_c'))} | "
+                f"{_fmt(e.get('changed_copper_mm2'))} | {_fmt(e.get('via_changes'), 'd')} | {_fmt(e.get('disturbance_cost'))} | {_fmt(e.get('elapsed_s'), '.2f')} |"
+            )
+        lines.extend([
+            "",
+            f"> **云端模型对照结论**：{mc.get('summary', '')}",
+            "",
+        ])
+
+    return "\n".join(lines)
+
+
+def compare(src, out, config, *, providers=(), experience=(), include_search_methods: bool = False):
     src, out = Path(src).resolve(), Path(out).resolve()
     if not src.is_dir() or src.is_relative_to(out) or out.is_relative_to(src):
         raise ValueError("Expected an input project and a separate fresh directory")
@@ -138,8 +948,8 @@ def compare(src, out, config, *, providers=(), experience=()):
     config = config.with_search("hybrid")
     if config.optimization.exploration.get("experience"):
         raise ValueError("Use --experience for a separate memory arm")
-    from physpcb.agent.search_experience import read_experience
-    read_experience(experience)
+    from physpcb.agent.search_experience import diagnose_transfer, read_experience, signature
+    exp_records = read_experience(experience)
     memory_hashes = [sha256_file(p) for p in experience]
     original = _hashes(src)
     out.mkdir(parents=True, exist_ok=False)
@@ -155,9 +965,28 @@ def compare(src, out, config, *, providers=(), experience=()):
     manifest = asdict(config)
     manifest.pop("path")
     base = _assess(tx.project, config, None, dict(reasons=[], edits=0))
-    _, required = corner_pdn(tx.project, tx.project, config, base, base)
+    base_pdn, required = corner_pdn(tx.project, tx.project, config, base, base)
+    exp_diag = None
+    if exp_records:
+        target_profile = signature(tx.project, config.power_spec, base)
+        local_plans = _proposals(tx.project, config, base.snapshots[0])
+        exp_diag = diagnose_transfer(
+            target_profile,
+            exp_records,
+            local_plans,
+            source_labels=[Path(p).name for p in experience],
+        )
+    ref = Reference(tx.project, model=base.models[0])
     records = []
-    for mode, key, paths in _arms(providers, experience):
+    pooled_verified_rows: list[dict[str, Any]] = []
+    per_arm_frozen: dict[str, dict[str, Any]] = {}
+
+    arm_iter = (
+        _arms(providers, experience, include_search_methods=True)
+        if include_search_methods
+        else _arms(providers, experience)
+    )
+    for mode, key, paths in arm_iter:
         record = dict(mode=mode, provider=key, input_sha256=input_sha, comparable=False, passed=False)
         records.append(record)
         client = _CountDecisions(UnifiedLLMClient(key)) if key else None
@@ -168,9 +997,17 @@ def compare(src, out, config, *, providers=(), experience=()):
         folder = out / (f"{mode}_{key}" if key else mode)
         try:
             path, digest, selected, details = _execute(mode, tx.project_dir, folder, config, client, paths)
+            raw_result = details.pop("_raw_result", None) if isinstance(details, dict) else None
             record.update(details)
             record["planning_s"] = round(perf_counter()-started, 4)
             record.update(_audit(path, digest, selected, config, tx.project, checkpoint, base, required))
+            if raw_result is not None:
+                arm_key = f"{mode}_{key}" if key else mode
+                arm_pool = _collect_verified_pool(arm_key, folder, raw_result, config, ref, checkpoint)
+                per_arm_frozen[arm_key] = compare_selection_policies(
+                    arm_pool, config.power_spec, pool_label=f"{arm_key}_verified_pool",
+                )
+                pooled_verified_rows.extend(arm_pool)
             if client:
                 record.update(model=client.spec.model, llm_calls=client.calls)
                 if client.calls != client.successes or record["fallback_count"]:
@@ -192,14 +1029,34 @@ def compare(src, out, config, *, providers=(), experience=()):
                 raise ValueError("Input changed during ablation")
             if memory_hashes != [sha256_file(p) for p in experience]:
                 raise ValueError("Experience changed during ablation")
+
+    base_worst = _worst(base.data["corners"])
+    base_pdn_ratio = base_pdn.get("worst_ratio") if base_pdn["verified"] else None
+    pooled_frozen = compare_selection_policies(
+        pooled_verified_rows, config.power_spec, pool_label="pooled_verified_candidates",
+    )
+    attribution = _analyze_search_attribution(per_arm_frozen, pooled_frozen, records)
+
     result = dict(version=__version__, benchmark_sha256=_fingerprint(src, False),
                   project_sha256=_digest(original), config_sha256=_digest(manifest), memory_sha256=memory_hashes,
-                  pcb_uuid=config.pcb_uuid, original_sha256=input_sha, baseline=_worst(base.data["corners"]),
+                  pcb_uuid=config.pcb_uuid, original_sha256=input_sha,
+                  limits=dict(max_drop_mv=config.power_spec.max_drop_mv,
+                              max_temp_rise_c=config.power_spec.max_temp_rise_c),
+                  baseline=base_worst,
+                  baseline_margins=_margins(base_worst, config.power_spec, pdn_ratio=base_pdn_ratio),
                   official_drc="not_requested", signed_off=False, max_rounds=opts.max_rounds,
-                  max_full_candidates=opts.max_candidates, arms=records, complete=all(r["comparable"] for r in records),
+                  max_full_candidates=opts.max_candidates, arms=records,
+                  frozen_selection_comparison=dict(pooled=pooled_frozen, per_arm=per_arm_frozen),
+                  search_method_attribution=attribution,
+                  complete=all(r["comparable"] for r in records),
                   all_offline_passed=all(r["passed"] for r in records))
+    if exp_diag is not None:
+        result["experience_transfer"] = _summarize_experience_transfer(exp_diag, records)
+    if any(r.get("provider") for r in records):
+        result["model_comparison"] = _summarize_model_comparison(records)
     (out/"ablation.json").write_text(json.dumps(result, allow_nan=False, indent=2, ensure_ascii=False)+"\n",
                                       encoding="utf-8")
+    (out/"ablation.md").write_text(render_ablation_markdown(result), encoding="utf-8")
     return result
 
 
@@ -207,7 +1064,16 @@ def run(args):
     try:
         config = load_project_config(args.path, args.config)
         keys = [] if args.providers is None else [key.strip().lower() for key in args.providers.split(",")]
-        result = compare(args.path, args.out, config, providers=keys, experience=args.experience)
+        result = compare(
+            args.path,
+            args.out,
+            config,
+            providers=keys,
+            experience=args.experience,
+            include_search_methods=bool(getattr(args, "include_search_methods", False)),
+        )
+        if getattr(args, "report_md", None):
+            Path(args.report_md).write_text(render_ablation_markdown(result), encoding="utf-8")
     except (ValueError, OSError, RuntimeError) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False))
         return 2

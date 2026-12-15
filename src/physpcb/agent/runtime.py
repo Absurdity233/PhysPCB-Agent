@@ -593,6 +593,7 @@ def _deterministic_choose_next(
 
     # 6. Split-plane & layer-transition return vias (Tier 1 stitching before Tier 3 component relocation)
     trans_by_id = {lt.via_id: lt for lt in getattr(snap.loop_return, "layer_transitions", ()) or ()}
+    detour_by_id = {d.track_id: d for d in getattr(snap.loop_return, "geodesic_detours", ()) or ()}
     ret_via_findings = [
         f for f in snap.loop_return.findings
         if f.code in ("SPLIT_PLANE_CROSSING", "LAYER_TRANSITION_NO_RETURN_VIA")
@@ -602,7 +603,11 @@ def _deterministic_choose_next(
         if key in tried_ops:
             continue
         params: Dict[str, Any] = {"location_mil": list(sf.location_mil), "gnd_net": "GND", "count": 2}
-        if sf.code == "LAYER_TRANSITION_NO_RETURN_VIA" and sf.target_ids:
+        if sf.code == "SPLIT_PLANE_CROSSING" and sf.target_ids:
+            det = detour_by_id.get(sf.target_ids[0])
+            if det is not None and getattr(det, "ref_net", None):
+                params["gnd_net"] = det.ref_net
+        elif sf.code == "LAYER_TRANSITION_NO_RETURN_VIA" and sf.target_ids:
             lt = trans_by_id.get(sf.target_ids[0])
             if lt is not None:
                 if lt.return_kind != "stitching_via":
@@ -614,7 +619,7 @@ def _deterministic_choose_next(
             "alternatives_considered": ["铜面实证就近补打回流缝合过孔（最小化 ΔL）", "整段改层重布"],
             "operator": "add_return_stitching_via",
             "params": params,
-            "rationale": f"关键信号 {sf.net_name} 回流不连续，在 {sf.location_mil} 附近验证目标参考双层铜皮并补打回流缝合过孔。",
+            "rationale": f"关键信号 {sf.net_name} 回流不连续，在 {sf.location_mil} 附近验证目标参考双层铜皮并补打 {params['gnd_net']} 回流缝合过孔。",
         }
 
     # 7. Tier 3 Decoupling cap relocation (skip locked caps)

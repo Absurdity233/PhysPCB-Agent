@@ -1,0 +1,24 @@
+{
+  "pcb_uuid": "778455304c5fd696",
+  "power_spec": {
+    "net_name": "5V_SYS",
+    "source_xy": [1052.36, -210.0],
+    "source_layer_id": 1,
+    "loads": [
+      {"xy": [1504.996, -612.982], "layer_id": 1, "current_a": 1.0}
+    ],
+    "nominal_voltage_v": 5.0,
+    "max_drop_mv": 25.0,
+    "max_temp_rise_c": 25.0,
+    "thermal_model": {"ambient_c": 25.0}
+  },
+  "lock": {
+    "locked_designators": ["J_DMX", "U1"]
+  },
+  "optimization": {
+    "max_candidates": 4,
+    "max_rounds": 3,
+    "workers": 2,
+    "exploration": {"method": "hybrid", "seed": 16}
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "pcb_uuid": "f1937877bdb9a2d6",
+  "power_spec": {
+    "net_name": "A3V3",
+    "source_xy": [1053.925, -160.0],
+    "source_layer_id": 1,
+    "loads": [
+      {"xy": [1656.5, -565.0], "layer_id": 1, "current_a": 0.3},
+      {"xy": [2956.5, -485.0], "layer_id": 1, "current_a": 0.3}
+    ],
+    "nominal_voltage_v": 3.3,
+    "max_drop_mv": 60.0,
+    "max_temp_rise_c": 25.0,
+    "thermal_model": {"ambient_c": 25.0}
+  },
+  "lock": {
+    "locked_designators": ["J_AUDIO_EXT", "U1", "U2"]
+  },
+  "optimization": {
+    "max_candidates": 4,
+    "max_rounds": 3,
+    "workers": 2,
+    "exploration": {"method": "hybrid", "seed": 16}
+  }
+}

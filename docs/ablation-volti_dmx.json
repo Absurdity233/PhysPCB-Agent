@@ -1,0 +1,1898 @@
+{
+  "version": "1.6.0",
+  "benchmark_sha256": "baeadb3a81ae0f16ea028c0ea453bf717873d774174a6e5b8d332f14eec53e51",
+  "project_sha256": "83d22b35c63cc60bdb1d8fd31725cc5ef1b6baa9c541c168625b4ae16733f51e",
+  "config_sha256": "895a72f3594ff8b78ddb23eff2a0a680abde5b9c2e88f31d9da42f70e208fed5",
+  "memory_sha256": [
+    "ce487edb455834f190b3fdaa8f3a409f14d43cf02ec13aeda745ed77a04da9c9"
+  ],
+  "pcb_uuid": "778455304c5fd696",
+  "original_sha256": "f11d4081a5d2bd3fe7c270ffda92999d1fdbc2ebf8874d5597343eb175106769",
+  "limits": {
+    "max_drop_mv": 25.0,
+    "max_temp_rise_c": 25.0
+  },
+  "baseline": {
+    "drop_mv": 26.865362659853176,
+    "temp_c": 2.726838250378678,
+    "dfm": 0,
+    "impedance": 0
+  },
+  "baseline_margins": {
+    "drop_margin_mv": -1.8654,
+    "drop_margin_pct": -7.46,
+    "temp_margin_c": 22.2732,
+    "temp_margin_pct": 89.09,
+    "pdn_margin_pct": null,
+    "worst_margin_pct": -7.46
+  },
+  "official_drc": "not_requested",
+  "signed_off": false,
+  "max_rounds": 3,
+  "max_full_candidates": 4,
+  "arms": [
+    {
+      "mode": "rules",
+      "provider": null,
+      "input_sha256": "f11d4081a5d2bd3fe7c270ffda92999d1fdbc2ebf8874d5597343eb175106769",
+      "comparable": true,
+      "passed": false,
+      "status": "HEALED",
+      "steps": 3,
+      "rollbacks": 0,
+      "committed": 3,
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "planning_s": 1.5385,
+      "output_sha256": "54fa2006db4ebc251b0e075563237a207f13456c9a45b20741252399a0f3e5dd",
+      "offline_passed": false,
+      "checks": {
+        "analysis": false,
+        "electrical": false,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "return_path": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [
+        "analysis",
+        "electrical"
+      ],
+      "worst": {
+        "drop_mv": 26.865373913755874,
+        "temp_c": 2.726942516769303,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "margins": {
+        "drop_margin_mv": -1.8654,
+        "drop_margin_pct": -7.46,
+        "temp_margin_c": 22.2731,
+        "temp_margin_pct": 89.09,
+        "pdn_margin_pct": null,
+        "worst_margin_pct": -7.46
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 6.25052685,
+        "original_copper_mm2": 2186.65213762,
+        "changed_copper_mm2": 0.25052685,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 0.25052685,
+        "via_changes": 6,
+        "changed_tracks": 0,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 21.82998550732318,
+          "temp_c": 1.9838332379644248,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": false,
+          "drop_mv": 26.865373913755874,
+          "temp_c": 2.726942516769303,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 21.38501554628558,
+          "temp_c": 1.9403980083713692,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 2.7875
+    },
+    {
+      "mode": "hybrid",
+      "provider": null,
+      "input_sha256": "f11d4081a5d2bd3fe7c270ffda92999d1fdbc2ebf8874d5597343eb175106769",
+      "comparable": true,
+      "passed": true,
+      "status": "IMPROVED",
+      "selected": "c03",
+      "rounds": 3,
+      "outcome": null,
+      "strategy": "widen_trace_in_corridor",
+      "search_method": "hybrid",
+      "screening": {
+        "attempted": 16,
+        "coarse": 11,
+        "adaptive": 8,
+        "full": 2
+      },
+      "counts": {
+        "attempted": 16,
+        "edit_failed": 3,
+        "duplicates": 2,
+        "coarse": 11,
+        "coarse_failed": 0,
+        "adaptive": 8,
+        "adaptive_failed": 5,
+        "full": 2,
+        "full_rejected": 0,
+        "full_compliant": 2
+      },
+      "failures": {
+        "operator": 3,
+        "topology": 5
+      },
+      "cache_stats": {
+        "rail_cache": {
+          "hits": 0,
+          "misses": 11,
+          "total": 11,
+          "hit_rate": 0.0,
+          "independent_full_bypasses_rail_cache": true
+        },
+        "geometry_cache": {
+          "items_reused": 2046,
+          "items_rebuilt": 2861,
+          "contacts_reused": 3393,
+          "layers_reused": 0,
+          "reuse_rate": 0.417
+        }
+      },
+      "timings_s": {
+        "baseline_s": 0.9079,
+        "search_s": 13.0108,
+        "trial_edit_s": 8.0455,
+        "coarse_s": 0.4168,
+        "adaptive_s": 2.6914,
+        "full_s": 1.8525,
+        "final_verify_s": 1.5037,
+        "total_s": 15.5919
+      },
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "retrieved": 0,
+      "planning_s": 15.6283,
+      "output_sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+      "offline_passed": true,
+      "checks": {
+        "analysis": true,
+        "electrical": true,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "return_path": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [],
+      "worst": {
+        "drop_mv": 18.889715251304118,
+        "temp_c": 1.8777504045656483,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "margins": {
+        "drop_margin_mv": 6.1103,
+        "drop_margin_pct": 24.44,
+        "temp_margin_c": 23.1222,
+        "temp_margin_pct": 92.49,
+        "pdn_margin_pct": null,
+        "worst_margin_pct": 24.44
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 20.85753638,
+        "original_copper_mm2": 2186.65213762,
+        "changed_copper_mm2": 5.85753638,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "changed_tracks": 11,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.592891358073402,
+          "temp_c": 1.3897796648070444,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 18.889715251304118,
+          "temp_c": 1.8777504045656483,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.39790026200727,
+          "temp_c": 1.3713686312505824,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 17.3877
+    },
+    {
+      "mode": "bayesian",
+      "provider": null,
+      "input_sha256": "f11d4081a5d2bd3fe7c270ffda92999d1fdbc2ebf8874d5597343eb175106769",
+      "comparable": true,
+      "passed": true,
+      "status": "IMPROVED",
+      "selected": "c03",
+      "rounds": 3,
+      "outcome": null,
+      "strategy": "widen_trace_in_corridor",
+      "search_method": "bayesian",
+      "screening": {
+        "attempted": 16,
+        "coarse": 12,
+        "adaptive": 8,
+        "full": 2
+      },
+      "counts": {
+        "attempted": 16,
+        "edit_failed": 2,
+        "duplicates": 2,
+        "coarse": 12,
+        "coarse_failed": 0,
+        "adaptive": 8,
+        "adaptive_failed": 5,
+        "full": 2,
+        "full_rejected": 0,
+        "full_compliant": 2
+      },
+      "failures": {
+        "operator": 2,
+        "topology": 5
+      },
+      "cache_stats": {
+        "rail_cache": {
+          "hits": 0,
+          "misses": 11,
+          "total": 11,
+          "hit_rate": 0.0,
+          "independent_full_bypasses_rail_cache": true
+        },
+        "geometry_cache": {
+          "items_reused": 2046,
+          "items_rebuilt": 2861,
+          "contacts_reused": 3393,
+          "layers_reused": 0,
+          "reuse_rate": 0.417
+        }
+      },
+      "timings_s": {
+        "baseline_s": 1.1271,
+        "search_s": 14.3028,
+        "trial_edit_s": 8.5631,
+        "coarse_s": 0.351,
+        "adaptive_s": 2.0319,
+        "full_s": 3.3535,
+        "final_verify_s": 1.3658,
+        "total_s": 16.9837
+      },
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "retrieved": 0,
+      "planning_s": 17.0142,
+      "output_sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+      "offline_passed": true,
+      "checks": {
+        "analysis": true,
+        "electrical": true,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "return_path": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [],
+      "worst": {
+        "drop_mv": 18.889715251304118,
+        "temp_c": 1.8777504045656483,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "margins": {
+        "drop_margin_mv": 6.1103,
+        "drop_margin_pct": 24.44,
+        "temp_margin_c": 23.1222,
+        "temp_margin_pct": 92.49,
+        "pdn_margin_pct": null,
+        "worst_margin_pct": 24.44
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 20.85753638,
+        "original_copper_mm2": 2186.65213762,
+        "changed_copper_mm2": 5.85753638,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "changed_tracks": 11,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.592891358073402,
+          "temp_c": 1.3897796648070444,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 18.889715251304118,
+          "temp_c": 1.8777504045656483,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.39790026200727,
+          "temp_c": 1.3713686312505824,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 18.6987
+    },
+    {
+      "mode": "nsga2",
+      "provider": null,
+      "input_sha256": "f11d4081a5d2bd3fe7c270ffda92999d1fdbc2ebf8874d5597343eb175106769",
+      "comparable": true,
+      "passed": true,
+      "status": "IMPROVED",
+      "selected": "c11",
+      "rounds": 3,
+      "outcome": null,
+      "strategy": "widen_trace_in_corridor",
+      "search_method": "nsga2",
+      "screening": {
+        "attempted": 16,
+        "coarse": 13,
+        "adaptive": 8,
+        "full": 4
+      },
+      "counts": {
+        "attempted": 16,
+        "edit_failed": 1,
+        "duplicates": 2,
+        "coarse": 13,
+        "coarse_failed": 0,
+        "adaptive": 8,
+        "adaptive_failed": 2,
+        "full": 4,
+        "full_rejected": 2,
+        "full_compliant": 2
+      },
+      "failures": {
+        "operator": 1,
+        "topology": 1,
+        "electrothermal": 1,
+        "new_violation": 2
+      },
+      "cache_stats": {
+        "rail_cache": {
+          "hits": 0,
+          "misses": 11,
+          "total": 11,
+          "hit_rate": 0.0,
+          "independent_full_bypasses_rail_cache": true
+        },
+        "geometry_cache": {
+          "items_reused": 2029,
+          "items_rebuilt": 4580,
+          "contacts_reused": 3569,
+          "layers_reused": 0,
+          "reuse_rate": 0.307
+        }
+      },
+      "timings_s": {
+        "baseline_s": 1.0129,
+        "search_s": 17.448,
+        "trial_edit_s": 10.3368,
+        "coarse_s": 0.3976,
+        "adaptive_s": 2.0899,
+        "full_s": 4.6163,
+        "final_verify_s": 2.8557,
+        "total_s": 21.4867
+      },
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "retrieved": 0,
+      "planning_s": 21.524,
+      "output_sha256": "3214d14532f3c91e8b59fb5f7ccec5f65017603a9cada46e360c0ad18c7f439b",
+      "offline_passed": true,
+      "checks": {
+        "analysis": true,
+        "electrical": true,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "return_path": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [],
+      "worst": {
+        "drop_mv": 18.02868811953129,
+        "temp_c": 1.7853420199375838,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "margins": {
+        "drop_margin_mv": 6.9713,
+        "drop_margin_pct": 27.89,
+        "temp_margin_c": 23.2147,
+        "temp_margin_pct": 92.86,
+        "pdn_margin_pct": null,
+        "worst_margin_pct": 27.89
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 21.85262584,
+        "original_copper_mm2": 2186.65213762,
+        "changed_copper_mm2": 6.85262584,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 6.85262584,
+        "via_changes": 15,
+        "changed_tracks": 11,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 14.912655499348837,
+          "temp_c": 1.3249567969656306,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 18.02868811953129,
+          "temp_c": 1.7853420199375838,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 14.738442865962043,
+          "temp_c": 1.3076779349489547,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 23.4305
+    },
+    {
+      "mode": "autonomous",
+      "provider": null,
+      "input_sha256": "f11d4081a5d2bd3fe7c270ffda92999d1fdbc2ebf8874d5597343eb175106769",
+      "comparable": true,
+      "passed": true,
+      "status": "IMPROVED",
+      "selected": "c08",
+      "rounds": 3,
+      "outcome": "REPAIRED",
+      "strategy": "widen_trace_in_corridor",
+      "search_method": "hybrid",
+      "screening": {
+        "attempted": 16,
+        "coarse": 14,
+        "adaptive": 8,
+        "full": 4
+      },
+      "counts": {
+        "attempted": 16,
+        "edit_failed": 2,
+        "duplicates": 0,
+        "coarse": 14,
+        "coarse_failed": 0,
+        "adaptive": 8,
+        "adaptive_failed": 3,
+        "full": 4,
+        "full_rejected": 3,
+        "full_compliant": 1
+      },
+      "failures": {
+        "operator": 2,
+        "regression": 3,
+        "topology": 2,
+        "new_violation": 1
+      },
+      "cache_stats": {
+        "rail_cache": {
+          "hits": 0,
+          "misses": 11,
+          "total": 11,
+          "hit_rate": 0.0,
+          "independent_full_bypasses_rail_cache": true
+        },
+        "geometry_cache": {
+          "items_reused": 2060,
+          "items_rebuilt": 4569,
+          "contacts_reused": 3588,
+          "layers_reused": 0,
+          "reuse_rate": 0.3108
+        }
+      },
+      "timings_s": {
+        "baseline_s": 1.0161,
+        "search_s": 17.4022,
+        "trial_edit_s": 10.7748,
+        "coarse_s": 0.401,
+        "adaptive_s": 2.0735,
+        "full_s": 4.1491,
+        "final_verify_s": 1.573,
+        "total_s": 20.2194
+      },
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "retrieved": 0,
+      "planning_s": 20.2528,
+      "output_sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+      "offline_passed": true,
+      "checks": {
+        "analysis": true,
+        "electrical": true,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "return_path": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [],
+      "worst": {
+        "drop_mv": 18.889715251304118,
+        "temp_c": 1.8777504045656483,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "margins": {
+        "drop_margin_mv": 6.1103,
+        "drop_margin_pct": 24.44,
+        "temp_margin_c": 23.1222,
+        "temp_margin_pct": 92.49,
+        "pdn_margin_pct": null,
+        "worst_margin_pct": 24.44
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 20.85753638,
+        "original_copper_mm2": 2186.65213762,
+        "changed_copper_mm2": 5.85753638,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "changed_tracks": 11,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.592891358073402,
+          "temp_c": 1.3897796648070444,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 18.889715251304118,
+          "temp_c": 1.8777504045656483,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.39790026200727,
+          "temp_c": 1.3713686312505824,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "COMPLETED",
+      "elapsed_s": 21.8024
+    },
+    {
+      "mode": "autonomous_memory",
+      "provider": null,
+      "input_sha256": "f11d4081a5d2bd3fe7c270ffda92999d1fdbc2ebf8874d5597343eb175106769",
+      "comparable": false,
+      "passed": false,
+      "status": "IMPROVED",
+      "selected": "c08",
+      "rounds": 3,
+      "outcome": "REPAIRED",
+      "strategy": "widen_trace_in_corridor",
+      "search_method": "hybrid",
+      "screening": {
+        "attempted": 16,
+        "coarse": 14,
+        "adaptive": 8,
+        "full": 4
+      },
+      "counts": {
+        "attempted": 16,
+        "edit_failed": 2,
+        "duplicates": 0,
+        "coarse": 14,
+        "coarse_failed": 0,
+        "adaptive": 8,
+        "adaptive_failed": 3,
+        "full": 4,
+        "full_rejected": 3,
+        "full_compliant": 1
+      },
+      "failures": {
+        "operator": 2,
+        "regression": 3,
+        "topology": 2,
+        "new_violation": 1
+      },
+      "cache_stats": {
+        "rail_cache": {
+          "hits": 0,
+          "misses": 11,
+          "total": 11,
+          "hit_rate": 0.0,
+          "independent_full_bypasses_rail_cache": true
+        },
+        "geometry_cache": {
+          "items_reused": 2060,
+          "items_rebuilt": 4569,
+          "contacts_reused": 3588,
+          "layers_reused": 0,
+          "reuse_rate": 0.3108
+        }
+      },
+      "timings_s": {
+        "baseline_s": 1.0585,
+        "search_s": 19.3779,
+        "trial_edit_s": 11.2121,
+        "coarse_s": 0.3916,
+        "adaptive_s": 2.0639,
+        "full_s": 5.7058,
+        "final_verify_s": 1.6708,
+        "total_s": 22.3398
+      },
+      "llm_decisions": 0,
+      "fallback_count": 0,
+      "retrieved": 0,
+      "planning_s": 22.3718,
+      "output_sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+      "offline_passed": true,
+      "checks": {
+        "analysis": true,
+        "electrical": true,
+        "elements": true,
+        "dfm": true,
+        "impedance": true,
+        "return_path": true,
+        "topology": true,
+        "pdn": null
+      },
+      "failed": [],
+      "worst": {
+        "drop_mv": 18.889715251304118,
+        "temp_c": 1.8777504045656483,
+        "dfm": 0,
+        "impedance": 0
+      },
+      "margins": {
+        "drop_margin_mv": 6.1103,
+        "drop_margin_pct": 24.44,
+        "temp_margin_c": 23.1222,
+        "temp_margin_pct": 92.49,
+        "pdn_margin_pct": null,
+        "worst_margin_pct": 24.44
+      },
+      "pdn_ratio": null,
+      "disturbance": {
+        "cost": 20.85753638,
+        "original_copper_mm2": 2186.65213762,
+        "changed_copper_mm2": 5.85753638,
+        "removed_copper_mm2": 0.0,
+        "added_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "changed_tracks": 11,
+        "moved_components": 0,
+        "displacement_mm": 0.0,
+        "assembly_changes": 0,
+        "silk_changes": 0,
+        "retained_pct": 100.0
+      },
+      "corners": [
+        {
+          "name": "nominal",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.592891358073402,
+          "temp_c": 1.3897796648070444,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "peak_thin",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 18.889715251304118,
+          "temp_c": 1.8777504045656483,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        },
+        {
+          "name": "wide",
+          "verified": true,
+          "within_limits": true,
+          "drop_mv": 15.39790026200727,
+          "temp_c": 1.3713686312505824,
+          "dfm": 0,
+          "impedance": 0,
+          "pdn_ratio": null,
+          "failure_code": null
+        }
+      ],
+      "state": "NO_MEMORY_MATCH",
+      "elapsed_s": 23.944
+    }
+  ],
+  "frozen_selection_comparison": {
+    "pooled": {
+      "pool_label": "pooled_verified_candidates",
+      "total_full_verified": 4,
+      "compliant_count": 3,
+      "candidates": [
+        {
+          "id": "p01",
+          "source_arms": [
+            "bayesian",
+            "hybrid",
+            "nsga2"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+          "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+          "offline_compliant": true,
+          "drop_mv": 24.9815,
+          "drop_margin_mv": 0.0185,
+          "drop_margin_pct": 0.07,
+          "temp_c": 2.6217,
+          "temp_margin_c": 22.3783,
+          "temp_margin_pct": 89.51,
+          "pdn_ratio": null,
+          "worst_margin_pct": 0.07,
+          "dfm": 0,
+          "added_copper_mm2": 1.9085932,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 1.9085932,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 1,
+          "moved_components": 0,
+          "disturbance_cost": 16.9085932,
+          "edits": 16
+        },
+        {
+          "id": "p02",
+          "source_arms": [
+            "autonomous",
+            "autonomous_memory",
+            "bayesian",
+            "hybrid"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+          "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+          "offline_compliant": true,
+          "drop_mv": 18.8897,
+          "drop_margin_mv": 6.1103,
+          "drop_margin_pct": 24.44,
+          "temp_c": 1.8778,
+          "temp_margin_c": 23.1222,
+          "temp_margin_pct": 92.49,
+          "pdn_ratio": null,
+          "worst_margin_pct": 24.44,
+          "dfm": 0,
+          "added_copper_mm2": 5.85753638,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 5.85753638,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 20.85753638,
+          "edits": 26
+        },
+        {
+          "id": "p03",
+          "source_arms": [
+            "nsga2"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "3214d14532f3c91e8b59fb5f7ccec5f65017603a9cada46e360c0ad18c7f439b",
+          "geometry_sha256": "9d449a0d0b1ba367d5a367e577440f696f038bde5574cf31d5dbbc77c521c48f",
+          "offline_compliant": true,
+          "drop_mv": 18.0287,
+          "drop_margin_mv": 6.9713,
+          "drop_margin_pct": 27.89,
+          "temp_c": 1.7853,
+          "temp_margin_c": 23.2147,
+          "temp_margin_pct": 92.86,
+          "pdn_ratio": null,
+          "worst_margin_pct": 27.89,
+          "dfm": 0,
+          "added_copper_mm2": 6.85262584,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 6.85262584,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 21.85262584,
+          "edits": 26
+        },
+        {
+          "id": "p04",
+          "source_arms": [
+            "nsga2"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "53b4f7c90e3efc666b59e2c02bb86da29bc22742364b580565dd790fc01622de",
+          "geometry_sha256": "5a37aeadd0765e27a2d9a4075881ea63bdd120156c766bf8d8df4fda1467c996",
+          "offline_compliant": false,
+          "drop_mv": 25.1141,
+          "drop_margin_mv": -0.1141,
+          "drop_margin_pct": -0.46,
+          "temp_c": 2.5548,
+          "temp_margin_c": 22.4452,
+          "temp_margin_pct": 89.78,
+          "pdn_ratio": null,
+          "worst_margin_pct": -0.46,
+          "dfm": 0,
+          "added_copper_mm2": 1.80139333,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 1.80139333,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 1,
+          "moved_components": 0,
+          "disturbance_cost": 16.80139333,
+          "edits": 16
+        }
+      ],
+      "margin_first": {
+        "id": "p03",
+        "source_arms": [
+          "nsga2"
+        ],
+        "strategy": "widen_trace_in_corridor",
+        "sha256": "3214d14532f3c91e8b59fb5f7ccec5f65017603a9cada46e360c0ad18c7f439b",
+        "geometry_sha256": "9d449a0d0b1ba367d5a367e577440f696f038bde5574cf31d5dbbc77c521c48f",
+        "offline_compliant": true,
+        "drop_mv": 18.0287,
+        "drop_margin_mv": 6.9713,
+        "drop_margin_pct": 27.89,
+        "temp_c": 1.7853,
+        "temp_margin_c": 23.2147,
+        "temp_margin_pct": 92.86,
+        "pdn_ratio": null,
+        "worst_margin_pct": 27.89,
+        "dfm": 0,
+        "added_copper_mm2": 6.85262584,
+        "removed_copper_mm2": 0.0,
+        "changed_copper_mm2": 6.85262584,
+        "retained_pct": 100.0,
+        "via_changes": 15,
+        "changed_tracks": 11,
+        "moved_components": 0,
+        "disturbance_cost": 21.85262584,
+        "edits": 26
+      },
+      "disturbance_first": {
+        "id": "p01",
+        "source_arms": [
+          "bayesian",
+          "hybrid",
+          "nsga2"
+        ],
+        "strategy": "widen_trace_in_corridor",
+        "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+        "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+        "offline_compliant": true,
+        "drop_mv": 24.9815,
+        "drop_margin_mv": 0.0185,
+        "drop_margin_pct": 0.07,
+        "temp_c": 2.6217,
+        "temp_margin_c": 22.3783,
+        "temp_margin_pct": 89.51,
+        "pdn_ratio": null,
+        "worst_margin_pct": 0.07,
+        "dfm": 0,
+        "added_copper_mm2": 1.9085932,
+        "removed_copper_mm2": 0.0,
+        "changed_copper_mm2": 1.9085932,
+        "retained_pct": 100.0,
+        "via_changes": 15,
+        "changed_tracks": 1,
+        "moved_components": 0,
+        "disturbance_cost": 16.9085932,
+        "edits": 16
+      },
+      "same_candidate": false,
+      "delta_disturbance_minus_margin": {
+        "drop_mv": 6.9528,
+        "drop_margin_mv": -6.9528,
+        "drop_margin_pct": -27.82,
+        "temp_c": 0.8364,
+        "temp_margin_c": -0.8364,
+        "temp_margin_pct": -3.35,
+        "added_copper_mm2": -4.944,
+        "removed_copper_mm2": 0.0,
+        "changed_copper_mm2": -4.944,
+        "via_changes": 0,
+        "disturbance_cost": -4.944
+      },
+      "selection_effect": "observed",
+      "verdict": "在同一批 3 个全工况达标候选中，扰动优先选中 p01（widen_trace_in_corridor），裕量优先选中 p03（widen_trace_in_corridor）：改铜面积变化 -4.94 mm²（减少 72.1%）、过孔变化 +0 个、扰动代价变化 -4.94；相应压降余量变化 -6.95 mV（-27.8%）、温升余量变化 -0.84 °C（-3.4%），仍全部满足限值。"
+    },
+    "per_arm": {
+      "hybrid": {
+        "pool_label": "hybrid_verified_pool",
+        "total_full_verified": 2,
+        "compliant_count": 2,
+        "candidates": [
+          {
+            "id": "p01",
+            "source_arms": [
+              "hybrid"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+            "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+            "offline_compliant": true,
+            "drop_mv": 24.9815,
+            "drop_margin_mv": 0.0185,
+            "drop_margin_pct": 0.07,
+            "temp_c": 2.6217,
+            "temp_margin_c": 22.3783,
+            "temp_margin_pct": 89.51,
+            "pdn_ratio": null,
+            "worst_margin_pct": 0.07,
+            "dfm": 0,
+            "added_copper_mm2": 1.9085932,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 1.9085932,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 1,
+            "moved_components": 0,
+            "disturbance_cost": 16.9085932,
+            "edits": 16
+          },
+          {
+            "id": "p02",
+            "source_arms": [
+              "hybrid"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+            "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+            "offline_compliant": true,
+            "drop_mv": 18.8897,
+            "drop_margin_mv": 6.1103,
+            "drop_margin_pct": 24.44,
+            "temp_c": 1.8778,
+            "temp_margin_c": 23.1222,
+            "temp_margin_pct": 92.49,
+            "pdn_ratio": null,
+            "worst_margin_pct": 24.44,
+            "dfm": 0,
+            "added_copper_mm2": 5.85753638,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 5.85753638,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 11,
+            "moved_components": 0,
+            "disturbance_cost": 20.85753638,
+            "edits": 26
+          }
+        ],
+        "margin_first": {
+          "id": "p02",
+          "source_arms": [
+            "hybrid"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+          "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+          "offline_compliant": true,
+          "drop_mv": 18.8897,
+          "drop_margin_mv": 6.1103,
+          "drop_margin_pct": 24.44,
+          "temp_c": 1.8778,
+          "temp_margin_c": 23.1222,
+          "temp_margin_pct": 92.49,
+          "pdn_ratio": null,
+          "worst_margin_pct": 24.44,
+          "dfm": 0,
+          "added_copper_mm2": 5.85753638,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 5.85753638,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 20.85753638,
+          "edits": 26
+        },
+        "disturbance_first": {
+          "id": "p01",
+          "source_arms": [
+            "hybrid"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+          "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+          "offline_compliant": true,
+          "drop_mv": 24.9815,
+          "drop_margin_mv": 0.0185,
+          "drop_margin_pct": 0.07,
+          "temp_c": 2.6217,
+          "temp_margin_c": 22.3783,
+          "temp_margin_pct": 89.51,
+          "pdn_ratio": null,
+          "worst_margin_pct": 0.07,
+          "dfm": 0,
+          "added_copper_mm2": 1.9085932,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 1.9085932,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 1,
+          "moved_components": 0,
+          "disturbance_cost": 16.9085932,
+          "edits": 16
+        },
+        "same_candidate": false,
+        "delta_disturbance_minus_margin": {
+          "drop_mv": 6.0918,
+          "drop_margin_mv": -6.0918,
+          "drop_margin_pct": -24.37,
+          "temp_c": 0.7439,
+          "temp_margin_c": -0.7439,
+          "temp_margin_pct": -2.98,
+          "added_copper_mm2": -3.9489,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": -3.9489,
+          "via_changes": 0,
+          "disturbance_cost": -3.9489
+        },
+        "selection_effect": "observed",
+        "verdict": "在同一批 2 个全工况达标候选中，扰动优先选中 p01（widen_trace_in_corridor），裕量优先选中 p02（widen_trace_in_corridor）：改铜面积变化 -3.95 mm²（减少 67.4%）、过孔变化 +0 个、扰动代价变化 -3.95；相应压降余量变化 -6.09 mV（-24.4%）、温升余量变化 -0.74 °C（-3.0%），仍全部满足限值。"
+      },
+      "bayesian": {
+        "pool_label": "bayesian_verified_pool",
+        "total_full_verified": 2,
+        "compliant_count": 2,
+        "candidates": [
+          {
+            "id": "p01",
+            "source_arms": [
+              "bayesian"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+            "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+            "offline_compliant": true,
+            "drop_mv": 24.9815,
+            "drop_margin_mv": 0.0185,
+            "drop_margin_pct": 0.07,
+            "temp_c": 2.6217,
+            "temp_margin_c": 22.3783,
+            "temp_margin_pct": 89.51,
+            "pdn_ratio": null,
+            "worst_margin_pct": 0.07,
+            "dfm": 0,
+            "added_copper_mm2": 1.9085932,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 1.9085932,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 1,
+            "moved_components": 0,
+            "disturbance_cost": 16.9085932,
+            "edits": 16
+          },
+          {
+            "id": "p02",
+            "source_arms": [
+              "bayesian"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+            "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+            "offline_compliant": true,
+            "drop_mv": 18.8897,
+            "drop_margin_mv": 6.1103,
+            "drop_margin_pct": 24.44,
+            "temp_c": 1.8778,
+            "temp_margin_c": 23.1222,
+            "temp_margin_pct": 92.49,
+            "pdn_ratio": null,
+            "worst_margin_pct": 24.44,
+            "dfm": 0,
+            "added_copper_mm2": 5.85753638,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 5.85753638,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 11,
+            "moved_components": 0,
+            "disturbance_cost": 20.85753638,
+            "edits": 26
+          }
+        ],
+        "margin_first": {
+          "id": "p02",
+          "source_arms": [
+            "bayesian"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+          "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+          "offline_compliant": true,
+          "drop_mv": 18.8897,
+          "drop_margin_mv": 6.1103,
+          "drop_margin_pct": 24.44,
+          "temp_c": 1.8778,
+          "temp_margin_c": 23.1222,
+          "temp_margin_pct": 92.49,
+          "pdn_ratio": null,
+          "worst_margin_pct": 24.44,
+          "dfm": 0,
+          "added_copper_mm2": 5.85753638,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 5.85753638,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 20.85753638,
+          "edits": 26
+        },
+        "disturbance_first": {
+          "id": "p01",
+          "source_arms": [
+            "bayesian"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+          "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+          "offline_compliant": true,
+          "drop_mv": 24.9815,
+          "drop_margin_mv": 0.0185,
+          "drop_margin_pct": 0.07,
+          "temp_c": 2.6217,
+          "temp_margin_c": 22.3783,
+          "temp_margin_pct": 89.51,
+          "pdn_ratio": null,
+          "worst_margin_pct": 0.07,
+          "dfm": 0,
+          "added_copper_mm2": 1.9085932,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 1.9085932,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 1,
+          "moved_components": 0,
+          "disturbance_cost": 16.9085932,
+          "edits": 16
+        },
+        "same_candidate": false,
+        "delta_disturbance_minus_margin": {
+          "drop_mv": 6.0918,
+          "drop_margin_mv": -6.0918,
+          "drop_margin_pct": -24.37,
+          "temp_c": 0.7439,
+          "temp_margin_c": -0.7439,
+          "temp_margin_pct": -2.98,
+          "added_copper_mm2": -3.9489,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": -3.9489,
+          "via_changes": 0,
+          "disturbance_cost": -3.9489
+        },
+        "selection_effect": "observed",
+        "verdict": "在同一批 2 个全工况达标候选中，扰动优先选中 p01（widen_trace_in_corridor），裕量优先选中 p02（widen_trace_in_corridor）：改铜面积变化 -3.95 mm²（减少 67.4%）、过孔变化 +0 个、扰动代价变化 -3.95；相应压降余量变化 -6.09 mV（-24.4%）、温升余量变化 -0.74 °C（-3.0%），仍全部满足限值。"
+      },
+      "nsga2": {
+        "pool_label": "nsga2_verified_pool",
+        "total_full_verified": 3,
+        "compliant_count": 2,
+        "candidates": [
+          {
+            "id": "p01",
+            "source_arms": [
+              "nsga2"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+            "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+            "offline_compliant": true,
+            "drop_mv": 24.9815,
+            "drop_margin_mv": 0.0185,
+            "drop_margin_pct": 0.07,
+            "temp_c": 2.6217,
+            "temp_margin_c": 22.3783,
+            "temp_margin_pct": 89.51,
+            "pdn_ratio": null,
+            "worst_margin_pct": 0.07,
+            "dfm": 0,
+            "added_copper_mm2": 1.9085932,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 1.9085932,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 1,
+            "moved_components": 0,
+            "disturbance_cost": 16.9085932,
+            "edits": 16
+          },
+          {
+            "id": "p02",
+            "source_arms": [
+              "nsga2"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "3214d14532f3c91e8b59fb5f7ccec5f65017603a9cada46e360c0ad18c7f439b",
+            "geometry_sha256": "9d449a0d0b1ba367d5a367e577440f696f038bde5574cf31d5dbbc77c521c48f",
+            "offline_compliant": true,
+            "drop_mv": 18.0287,
+            "drop_margin_mv": 6.9713,
+            "drop_margin_pct": 27.89,
+            "temp_c": 1.7853,
+            "temp_margin_c": 23.2147,
+            "temp_margin_pct": 92.86,
+            "pdn_ratio": null,
+            "worst_margin_pct": 27.89,
+            "dfm": 0,
+            "added_copper_mm2": 6.85262584,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 6.85262584,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 11,
+            "moved_components": 0,
+            "disturbance_cost": 21.85262584,
+            "edits": 26
+          },
+          {
+            "id": "p03",
+            "source_arms": [
+              "nsga2"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "53b4f7c90e3efc666b59e2c02bb86da29bc22742364b580565dd790fc01622de",
+            "geometry_sha256": "5a37aeadd0765e27a2d9a4075881ea63bdd120156c766bf8d8df4fda1467c996",
+            "offline_compliant": false,
+            "drop_mv": 25.1141,
+            "drop_margin_mv": -0.1141,
+            "drop_margin_pct": -0.46,
+            "temp_c": 2.5548,
+            "temp_margin_c": 22.4452,
+            "temp_margin_pct": 89.78,
+            "pdn_ratio": null,
+            "worst_margin_pct": -0.46,
+            "dfm": 0,
+            "added_copper_mm2": 1.80139333,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 1.80139333,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 1,
+            "moved_components": 0,
+            "disturbance_cost": 16.80139333,
+            "edits": 16
+          }
+        ],
+        "margin_first": {
+          "id": "p02",
+          "source_arms": [
+            "nsga2"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "3214d14532f3c91e8b59fb5f7ccec5f65017603a9cada46e360c0ad18c7f439b",
+          "geometry_sha256": "9d449a0d0b1ba367d5a367e577440f696f038bde5574cf31d5dbbc77c521c48f",
+          "offline_compliant": true,
+          "drop_mv": 18.0287,
+          "drop_margin_mv": 6.9713,
+          "drop_margin_pct": 27.89,
+          "temp_c": 1.7853,
+          "temp_margin_c": 23.2147,
+          "temp_margin_pct": 92.86,
+          "pdn_ratio": null,
+          "worst_margin_pct": 27.89,
+          "dfm": 0,
+          "added_copper_mm2": 6.85262584,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 6.85262584,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 21.85262584,
+          "edits": 26
+        },
+        "disturbance_first": {
+          "id": "p01",
+          "source_arms": [
+            "nsga2"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "a7a5cc5ef300961046039e045ede98227fcc25901b54cb8bf86afe0417c10eac",
+          "geometry_sha256": "4ccf380d6dab9eeac3569d67aa7214a01080b99c8e40f5623b16da6d8a16577f",
+          "offline_compliant": true,
+          "drop_mv": 24.9815,
+          "drop_margin_mv": 0.0185,
+          "drop_margin_pct": 0.07,
+          "temp_c": 2.6217,
+          "temp_margin_c": 22.3783,
+          "temp_margin_pct": 89.51,
+          "pdn_ratio": null,
+          "worst_margin_pct": 0.07,
+          "dfm": 0,
+          "added_copper_mm2": 1.9085932,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 1.9085932,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 1,
+          "moved_components": 0,
+          "disturbance_cost": 16.9085932,
+          "edits": 16
+        },
+        "same_candidate": false,
+        "delta_disturbance_minus_margin": {
+          "drop_mv": 6.9528,
+          "drop_margin_mv": -6.9528,
+          "drop_margin_pct": -27.82,
+          "temp_c": 0.8364,
+          "temp_margin_c": -0.8364,
+          "temp_margin_pct": -3.35,
+          "added_copper_mm2": -4.944,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": -4.944,
+          "via_changes": 0,
+          "disturbance_cost": -4.944
+        },
+        "selection_effect": "observed",
+        "verdict": "在同一批 2 个全工况达标候选中，扰动优先选中 p01（widen_trace_in_corridor），裕量优先选中 p02（widen_trace_in_corridor）：改铜面积变化 -4.94 mm²（减少 72.1%）、过孔变化 +0 个、扰动代价变化 -4.94；相应压降余量变化 -6.95 mV（-27.8%）、温升余量变化 -0.84 °C（-3.4%），仍全部满足限值。"
+      },
+      "autonomous": {
+        "pool_label": "autonomous_verified_pool",
+        "total_full_verified": 1,
+        "compliant_count": 1,
+        "candidates": [
+          {
+            "id": "p01",
+            "source_arms": [
+              "autonomous"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+            "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+            "offline_compliant": true,
+            "drop_mv": 18.8897,
+            "drop_margin_mv": 6.1103,
+            "drop_margin_pct": 24.44,
+            "temp_c": 1.8778,
+            "temp_margin_c": 23.1222,
+            "temp_margin_pct": 92.49,
+            "pdn_ratio": null,
+            "worst_margin_pct": 24.44,
+            "dfm": 0,
+            "added_copper_mm2": 5.85753638,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 5.85753638,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 11,
+            "moved_components": 0,
+            "disturbance_cost": 20.85753638,
+            "edits": 26
+          }
+        ],
+        "margin_first": {
+          "id": "p01",
+          "source_arms": [
+            "autonomous"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+          "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+          "offline_compliant": true,
+          "drop_mv": 18.8897,
+          "drop_margin_mv": 6.1103,
+          "drop_margin_pct": 24.44,
+          "temp_c": 1.8778,
+          "temp_margin_c": 23.1222,
+          "temp_margin_pct": 92.49,
+          "pdn_ratio": null,
+          "worst_margin_pct": 24.44,
+          "dfm": 0,
+          "added_copper_mm2": 5.85753638,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 5.85753638,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 20.85753638,
+          "edits": 26
+        },
+        "disturbance_first": {
+          "id": "p01",
+          "source_arms": [
+            "autonomous"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+          "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+          "offline_compliant": true,
+          "drop_mv": 18.8897,
+          "drop_margin_mv": 6.1103,
+          "drop_margin_pct": 24.44,
+          "temp_c": 1.8778,
+          "temp_margin_c": 23.1222,
+          "temp_margin_pct": 92.49,
+          "pdn_ratio": null,
+          "worst_margin_pct": 24.44,
+          "dfm": 0,
+          "added_copper_mm2": 5.85753638,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 5.85753638,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 20.85753638,
+          "edits": 26
+        },
+        "same_candidate": true,
+        "delta_disturbance_minus_margin": {
+          "drop_mv": 0.0,
+          "drop_margin_mv": 0.0,
+          "drop_margin_pct": 0.0,
+          "temp_c": 0.0,
+          "temp_margin_c": 0.0,
+          "temp_margin_pct": 0.0,
+          "added_copper_mm2": 0.0,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 0.0,
+          "via_changes": 0,
+          "disturbance_cost": 0.0
+        },
+        "selection_effect": "none_same_winner",
+        "verdict": "冻结池仅含 1 个唯一达标候选（p01 / widen_trace_in_corridor），物理裕量优先与扰动代价优先选中同一方案，当前无权衡分歧。"
+      },
+      "autonomous_memory": {
+        "pool_label": "autonomous_memory_verified_pool",
+        "total_full_verified": 1,
+        "compliant_count": 1,
+        "candidates": [
+          {
+            "id": "p01",
+            "source_arms": [
+              "autonomous_memory"
+            ],
+            "strategy": "widen_trace_in_corridor",
+            "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+            "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+            "offline_compliant": true,
+            "drop_mv": 18.8897,
+            "drop_margin_mv": 6.1103,
+            "drop_margin_pct": 24.44,
+            "temp_c": 1.8778,
+            "temp_margin_c": 23.1222,
+            "temp_margin_pct": 92.49,
+            "pdn_ratio": null,
+            "worst_margin_pct": 24.44,
+            "dfm": 0,
+            "added_copper_mm2": 5.85753638,
+            "removed_copper_mm2": 0.0,
+            "changed_copper_mm2": 5.85753638,
+            "retained_pct": 100.0,
+            "via_changes": 15,
+            "changed_tracks": 11,
+            "moved_components": 0,
+            "disturbance_cost": 20.85753638,
+            "edits": 26
+          }
+        ],
+        "margin_first": {
+          "id": "p01",
+          "source_arms": [
+            "autonomous_memory"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+          "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+          "offline_compliant": true,
+          "drop_mv": 18.8897,
+          "drop_margin_mv": 6.1103,
+          "drop_margin_pct": 24.44,
+          "temp_c": 1.8778,
+          "temp_margin_c": 23.1222,
+          "temp_margin_pct": 92.49,
+          "pdn_ratio": null,
+          "worst_margin_pct": 24.44,
+          "dfm": 0,
+          "added_copper_mm2": 5.85753638,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 5.85753638,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 20.85753638,
+          "edits": 26
+        },
+        "disturbance_first": {
+          "id": "p01",
+          "source_arms": [
+            "autonomous_memory"
+          ],
+          "strategy": "widen_trace_in_corridor",
+          "sha256": "9b6f0135b58264968316104024fd8225a44f0743fe6fd97a932d3197e8d1e193",
+          "geometry_sha256": "62b9b13fed7d6a3d8b2cd039cfb11a7a804cbb41213d4ebd2685666f007ec61b",
+          "offline_compliant": true,
+          "drop_mv": 18.8897,
+          "drop_margin_mv": 6.1103,
+          "drop_margin_pct": 24.44,
+          "temp_c": 1.8778,
+          "temp_margin_c": 23.1222,
+          "temp_margin_pct": 92.49,
+          "pdn_ratio": null,
+          "worst_margin_pct": 24.44,
+          "dfm": 0,
+          "added_copper_mm2": 5.85753638,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 5.85753638,
+          "retained_pct": 100.0,
+          "via_changes": 15,
+          "changed_tracks": 11,
+          "moved_components": 0,
+          "disturbance_cost": 20.85753638,
+          "edits": 26
+        },
+        "same_candidate": true,
+        "delta_disturbance_minus_margin": {
+          "drop_mv": 0.0,
+          "drop_margin_mv": 0.0,
+          "drop_margin_pct": 0.0,
+          "temp_c": 0.0,
+          "temp_margin_c": 0.0,
+          "temp_margin_pct": 0.0,
+          "added_copper_mm2": 0.0,
+          "removed_copper_mm2": 0.0,
+          "changed_copper_mm2": 0.0,
+          "via_changes": 0,
+          "disturbance_cost": 0.0
+        },
+        "selection_effect": "none_same_winner",
+        "verdict": "冻结池仅含 1 个唯一达标候选（p01 / widen_trace_in_corridor），物理裕量优先与扰动代价优先选中同一方案，当前无权衡分歧。"
+      }
+    }
+  },
+  "search_method_attribution": {
+    "compared_search_arms": [
+      "hybrid",
+      "bayesian",
+      "nsga2",
+      "autonomous"
+    ],
+    "arms_with_compliant_candidates": [
+      "hybrid",
+      "bayesian",
+      "nsga2",
+      "autonomous",
+      "autonomous_memory"
+    ],
+    "arms_without_compliant_candidates": [],
+    "disturbance_selection_effect": "observed",
+    "search_method_gain_distinguishable": true,
+    "consistent_search_method_winner": "nsga2",
+    "hybrid_outperforms_single_methods": false,
+    "best_arm_under_margin_first": [
+      "nsga2"
+    ],
+    "best_arm_under_disturbance_first": [
+      "bayesian",
+      "hybrid",
+      "nsga2"
+    ],
+    "same_rule_margin_first_spread_mv": 0.861,
+    "same_rule_margin_first_rel_pct": 4.78,
+    "same_rule_disturbance_first_spread_cost": 3.9489,
+    "same_rule_disturbance_first_rel_pct": 23.35,
+    "per_arm_under_margin_first": {
+      "hybrid": {
+        "id": "p02",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 18.8897,
+        "temp_c": 1.8778,
+        "changed_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "disturbance_cost": 20.85753638
+      },
+      "bayesian": {
+        "id": "p02",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 18.8897,
+        "temp_c": 1.8778,
+        "changed_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "disturbance_cost": 20.85753638
+      },
+      "nsga2": {
+        "id": "p02",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 18.0287,
+        "temp_c": 1.7853,
+        "changed_copper_mm2": 6.85262584,
+        "via_changes": 15,
+        "disturbance_cost": 21.85262584
+      },
+      "autonomous": {
+        "id": "p01",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 18.8897,
+        "temp_c": 1.8778,
+        "changed_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "disturbance_cost": 20.85753638
+      },
+      "autonomous_memory": {
+        "id": "p01",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 18.8897,
+        "temp_c": 1.8778,
+        "changed_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "disturbance_cost": 20.85753638
+      }
+    },
+    "per_arm_under_disturbance_first": {
+      "hybrid": {
+        "id": "p01",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 24.9815,
+        "temp_c": 2.6217,
+        "changed_copper_mm2": 1.9085932,
+        "via_changes": 15,
+        "disturbance_cost": 16.9085932
+      },
+      "bayesian": {
+        "id": "p01",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 24.9815,
+        "temp_c": 2.6217,
+        "changed_copper_mm2": 1.9085932,
+        "via_changes": 15,
+        "disturbance_cost": 16.9085932
+      },
+      "nsga2": {
+        "id": "p01",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 24.9815,
+        "temp_c": 2.6217,
+        "changed_copper_mm2": 1.9085932,
+        "via_changes": 15,
+        "disturbance_cost": 16.9085932
+      },
+      "autonomous": {
+        "id": "p01",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 18.8897,
+        "temp_c": 1.8778,
+        "changed_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "disturbance_cost": 20.85753638
+      },
+      "autonomous_memory": {
+        "id": "p01",
+        "strategy": "widen_trace_in_corridor",
+        "drop_mv": 18.8897,
+        "temp_c": 1.8778,
+        "changed_copper_mm2": 5.85753638,
+        "via_changes": 15,
+        "disturbance_cost": 20.85753638
+      }
+    },
+    "summary": "冻结同一批 3 个全工况达标候选时，最小扰动选优的作用清晰可辨：在同一批 3 个全工况达标候选中，扰动优先选中 p01（widen_trace_in_corridor），裕量优先选中 p03（widen_trace_in_corridor）：改铜面积变化 -4.94 mm²（减少 72.1%）、过孔变化 +0 个、扰动代价变化 -4.94；相应压降余量变化 -6.95 mV（-27.8%）、温升余量变化 -0.84 °C（-3.4%），仍全部满足限值。在当前单板与固定种子下，nsga2 在物理裕量优先（最优 ['nsga2']，组间极差 0.86 mV）与扰动优先（最优 ['bayesian', 'hybrid', 'nsga2']，组间极差 3.95）下均位于最优端；混合搜索 `hybrid` 未超过单独的 `bayesian`/`nsga2`，但单板单种子小预算样本仍不足以证明该搜索算法的普遍收益，结论需在多板多种子下复验。"
+  },
+  "complete": false,
+  "all_offline_passed": false,
+  "experience_transfer": {
+    "threshold": 0.5,
+    "target_profile": {
+      "layers": 2,
+      "width_mil": 20.0,
+      "tracks": 25,
+      "vias": 3,
+      "loads": 1,
+      "current_a": 1.0,
+      "voltage_v": 5.0,
+      "copper_oz": 1.0
+    },
+    "records_checked": 1,
+    "matched_records": 0,
+    "missed_records": 1,
+    "matched_strategies": [],
+    "entries": [
+      {
+        "source": "experience-maze.json",
+        "similarity": 0.3589,
+        "threshold": 0.5,
+        "matched": false,
+        "miss_reason": "similarity_below_threshold",
+        "top_divergence_features": [
+          "tracks",
+          "loads",
+          "voltage_v"
+        ],
+        "source_profile": {
+          "layers": 2,
+          "width_mil": 20.0,
+          "tracks": 6,
+          "vias": 3,
+          "loads": 2,
+          "current_a": 1.5,
+          "voltage_v": 7.4,
+          "copper_oz": 1.0
+        },
+        "source_strategies": [
+          "add_parallel_layer_shunt"
+        ],
+        "matched_strategies": []
+      }
+    ],
+    "impact_vs_autonomous": {
+      "memory_arm_state": "NO_MEMORY_MATCH",
+      "retrieved_count": 0,
+      "autonomous_offline_passed": true,
+      "memory_offline_passed": true,
+      "memory_passed": false,
+      "same_output_sha256": true,
+      "delta_drop_mv": 0.0,
+      "delta_temp_c": 0.0,
+      "delta_changed_copper_mm2": 0.0,
+      "delta_via_changes": 0,
+      "delta_disturbance_cost": 0.0,
+      "delta_attempted": 0,
+      "delta_full": 0,
+      "delta_elapsed_s": 2.1416,
+      "effect": "no_match_guarded",
+      "verdict": "共检核 1 条跨工程经验：命中 0 条、未命中 1 条，记忆臂状态为 NO_MEMORY_MATCH（retrieved=0），相似度门禁正确拦截不匹配经验，未发生盲目迁移。"
+    }
+  }
+}

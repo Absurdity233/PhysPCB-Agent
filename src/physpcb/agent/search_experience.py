@@ -125,3 +125,65 @@ def retrieve(profile, records, plans):
             matches.append((dict(strategy=op, similarity=similarity, signed_off=win["signed_off"]), (op,params)))
     matches.sort(key=lambda item: (item[0]["similarity"], item[0]["signed_off"]), reverse=True)
     return [item[0] for item in matches[:8]], [item[1] for item in matches[:8]]
+
+
+def diagnose_transfer(profile, records, plans, *, source_labels=None, threshold: float = 0.5):
+    """Audit cross-project experience retrieval: exact similarities, hits, misses, and reasons."""
+    available_ops = {name for name, _ in plans}
+    entries = []
+    matched_records = 0
+    matched_strategies = []
+    for idx, record in enumerate(records):
+        per_dim = {
+            k: round(math.log((1.0 + v) / (1.0 + record["profile"][k])) ** 2, 4)
+            for k, v in profile.items()
+        }
+        distance = sum(per_dim.values())
+        similarity = round(math.exp(-0.5 * distance), 4)
+        top_gaps = [k for k, d in sorted(per_dim.items(), key=lambda kv: -kv[1]) if d > 0.05][:3]
+        win_ops = [w["strategy"] for w in record["wins"]]
+        label = (
+            source_labels[idx]
+            if source_labels is not None and idx < len(source_labels)
+            else f"exp_{idx + 1}"
+        )
+        if not record["wins"]:
+            matched = False
+            miss_reason = "empty_wins"
+            hit_ops = []
+        elif similarity < threshold:
+            matched = False
+            miss_reason = "similarity_below_threshold"
+            hit_ops = []
+        else:
+            hit_ops = [op for op in win_ops if op in available_ops]
+            if not hit_ops:
+                matched = False
+                miss_reason = "no_matching_local_operator"
+            else:
+                matched = True
+                miss_reason = None
+                matched_records += 1
+                matched_strategies.extend(hit_ops)
+        entries.append(
+            dict(
+                source=label,
+                similarity=similarity,
+                threshold=threshold,
+                matched=matched,
+                miss_reason=miss_reason,
+                top_divergence_features=top_gaps,
+                source_profile=dict(record["profile"]),
+                source_strategies=win_ops,
+                matched_strategies=hit_ops,
+            )
+        )
+    return dict(
+        threshold=threshold,
+        target_profile=dict(profile),
+        records_checked=len(records),
+        matched_records=matched_records,
+        missed_records=len(records) - matched_records,
+        matched_strategies=sorted(set(matched_strategies)),
+        entries=entries,
+    )

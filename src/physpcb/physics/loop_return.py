@@ -41,7 +41,10 @@ POWER_NET_RE = re.compile(
     r"|(?:^|[^a-z0-9])(?:vcc|vdd|vdda|vbus|vbat|pvdd|avdd|dvdd|vcore|vsys|\+?\d+v\d+|\+?\d+\.\d+v|\+?(?:3v3|5v|12v|24v|1v8|1v2|2v5))(?:$|[^a-z0-9]))",
     re.IGNORECASE,
 )
-GND_NET_RE = re.compile(r"^(gnd|agnd|dgnd|pgnd|sgnd|vss|gnd\d+)$", re.IGNORECASE)
+GND_NET_RE = re.compile(
+    r"^(?:gnd|agnd|dgnd|pgnd|sgnd|gnda|gndd|vss|gnd\d+|gnd[_-](?:iso|sys|pwr|ana|dig|chassis|shield)|(?:iso|sys|pwr|ana|dig)[_-]gnd)$",
+    re.IGNORECASE,
+)
 
 # Explicit low-speed control/enable/status/CC/PWM/LED/reset/GPIO tokens take precedence
 # over bus prefixes so nets like USB_EN, USB_CC1, RF_ENA, ETH_RST, PWM1 are never treated as fast.
@@ -138,6 +141,7 @@ class GeodesicReturnMetric:
     extra_inductance_nh: Optional[float]
     disconnected_planes: bool
     path_mil: List[Tuple[float, float]] = field(default_factory=list)
+    ref_net: str = "GND"
 
 
 @dataclass
@@ -548,6 +552,7 @@ def analyze_loop_and_return(
                     ref_copper=ref_copper,
                 )
                 if gdet is not None:
+                    gdet.ref_net = ref_net
                     geodesic_detours.append(gdet)
                 det_txt = (
                     f"; 8-neighbor geodesic return detour={gdet.geodesic_len_mm:.1f}mm "

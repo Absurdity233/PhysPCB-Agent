@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "profile": {
+    "layers": 2,
+    "width_mil": 20.0,
+    "tracks": 26,
+    "vias": 1,
+    "loads": 2,
+    "current_a": 1.0,
+    "voltage_v": 3.3,
+    "copper_oz": 1.0
+  },
+  "wins": [
+    {
+      "strategy": "widen_trace_in_corridor",
+      "width_ratios": {
+        "target_width_mil": 1.5
+      },
+      "counts": {},
+      "signed_off": true
+    }
+  ]
+}
