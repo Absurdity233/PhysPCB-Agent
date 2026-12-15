@@ -8,6 +8,7 @@ import json
 import math
 import random
 
+from physpcb.agent.delivery_policy import first_failure_code
 from physpcb.agent.robustness import design_config
 from physpcb.agent.search_experience import retrieve, validate
 from physpcb.agent.search_model import features, nsga_order, offspring, posterior
@@ -73,23 +74,7 @@ def _coarse(item, config):
 
 
 def _failure(row):
-    reasons = " ".join(row["reasons"]).lower()
-    for needle, code in (("locked","locked"), ("topology","topology"), ("overload","overload"),
-                         ("new ","new_violation"), ("pdn","pdn"), ("regression","regression")):
-        if needle in reasons:
-            return code
-    if not row["eligible"]:
-        return "solver" if row.get("corners") else "operator"
-    for c in row["corners"]:
-        if c["element_violations"]:
-            return "overload"
-        if not c["within_limits"]:
-            return "electrothermal"
-        if c.get("pdn_passed") is False:
-            return "pdn"
-        if c["dfm"] or c["impedance"]:
-            return "rules"
-    return None
+    return first_failure_code(row)
 
 
 def _axes(row, spec):

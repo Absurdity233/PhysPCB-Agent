@@ -182,7 +182,12 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
         )
 
     lr = result.before.loop_return
-    if lr.floating_gnd_islands or lr.geodesic_detours:
+    lr_after = getattr(result.after, "loop_return", None)
+    transitions = list(getattr(lr, "layer_transitions", ()) or ())
+    edge_metrics = list(getattr(lr, "plane_edge_metrics", ()) or ())
+    emi_before = getattr(lr, "emi_spectrum", None)
+    emi_after = getattr(lr_after, "emi_spectrum", None) if lr_after is not None else None
+    if lr.floating_gnd_islands or lr.geodesic_detours or transitions or edge_metrics:
         isl_rows = "".join(
             f"<tr><td>{html.escape(i.island_id)}</td><td>L{i.layer_id}</td><td>{i.area_mm2:.1f} mm²</td>"
             f"<td>{i.gnd_pad_count}</td><td>{i.connected_via_count}</td></tr>"
@@ -199,12 +204,56 @@ def _build_em_pdn_crosstalk_section(result: HealingRunResult) -> str:
             )
             for d in lr.geodesic_detours[:6]
         )
+        lt_rows = "".join(
+            f"<tr><td>{html.escape(t.net_name)}</td><td>L{t.from_layer}→L{t.to_layer}</td>"
+            f"<td>L{t.ref_from_layer}({html.escape(t.ref_from_net)})→L{t.ref_to_layer}({html.escape(t.ref_to_net)})</td>"
+            f"<td>{f'{t.nearest_return_mm:.2f} mm' if t.nearest_return_mm is not None else '无近端通道'}</td>"
+            f"<td class='warn-num'>+{t.delta_l_nh:.2f} nH</td></tr>"
+            for t in transitions[:8]
+        )
+        edge_rows = "".join(
+            f"<tr><td>{html.escape(e.net_name)}</td><td>L{e.sig_layer}/L{e.ref_layer}({html.escape(e.ref_net)})</td>"
+            f"<td class='warn-num'>{e.edge_clearance_mm:.2f} mm</td><td>≥ {e.required_3h_mm:.2f} mm (3H)</td>"
+            f"<td>{e.exposed_span_mm:.1f} mm</td></tr>"
+            for e in edge_metrics[:6]
+        )
+        ret_svg = getattr(lr, "return_path_svg", "")
         blocks.append(
             f"""
-  <h2>3D 过孔缝合地平面孤岛与 8 邻域测地回流绕行分析</h2>
-  {f'<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:10px;">{lr.return_path_svg}</div>' if lr.return_path_svg else ''}
+  <h2>回流完整性分析：3D 孤岛、跨槽测地绕行与高速换层回流过孔</h2>
+  {f'<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:10px;">{ret_svg}</div>' if ret_svg else ''}
   {f'<table><thead><tr><th>悬空孤岛 ID</th><th>层</th><th>面积</th><th>孤岛 GND 焊盘</th><th>缝合过孔</th></tr></thead><tbody>{isl_rows}</tbody></table>' if isl_rows else ''}
-  {f'<table style="margin-top:10px;"><thead><tr><th>跨分割信号</th><th>信号/参考层</th><th>直线长度</th><th>8 邻域测地回流长</th><th>附加环路电感</th></tr></thead><tbody>{det_rows}</tbody></table>' if det_rows else ''}
+  {f'<table style="margin-top:10px;"><thead><tr><th>跨分割信号</th><th>信号/参考层</th><th>直线长度</th><th>8 邻域测地回流长</th><th>附加环路电感 ΔL</th></tr></thead><tbody>{det_rows}</tbody></table>' if det_rows else ''}
+  {f'<table style="margin-top:10px;"><thead><tr><th>换层高速信号</th><th>信号换层</th><th>参考平面切换</th><th>最近回流通道</th><th>双过孔附加电感 ΔL</th></tr></thead><tbody>{lt_rows}</tbody></table>' if lt_rows else ''}
+  {f'<table style="margin-top:10px;"><thead><tr><th>贴边高速信号</th><th>信号/参考面</th><th>实测边距</th><th>3H 要求</th><th>并行贴边长度</th></tr></thead><tbody>{edge_rows}</tbody></table>' if edge_rows else ''}
+"""
+        )
+
+    if emi_before is not None or emi_after is not None:
+        from physpcb.physics.emi_spectrum import render_cispr32_spectrum_svg
+
+        primary = emi_before or emi_after
+        svg_emi = (
+            render_cispr32_spectrum_svg(emi_before, emi_after)
+            if (emi_before is not None and emi_after is not None and emi_after is not emi_before)
+            else (getattr(lr, "emi_spectrum_svg", "") or render_cispr32_spectrum_svg(primary))
+        )
+        margin_txt = f"{primary.worst_margin_db:+.1f} dB" if primary.worst_margin_db is not None else "—"
+        max_i_txt = f"{primary.max_compliant_current_ma:.3f} mA" if primary.max_compliant_current_ma is not None else "—"
+        after_txt = ""
+        if emi_after is not None and emi_after is not emi_before and emi_after.worst_margin_db is not None:
+            after_txt = f" ｜ 修复后 ΔL：<strong>{emi_after.delta_l_nh:.2f} nH</strong>，裕量：<strong>{emi_after.worst_margin_db:+.1f} dB</strong>"
+        blocks.append(
+            f"""
+  <h2>CISPR 32 Class B (3m) 谐波辐射频谱量化评估</h2>
+  <div class="sub">
+    最恶劣回流不连续网络：<strong>{html.escape(primary.net_name or '—')}</strong> ｜
+    附加电感 ΔL：<strong>{primary.delta_l_nh:.2f} nH</strong> ｜
+    最差裕量：<strong>{margin_txt}</strong> ｜
+    最大合规峰值电流：<strong>{max_i_txt}</strong>{after_txt}
+  </div>
+  <div class="sub">{html.escape(primary.verdict)}</div>
+  <div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;">{svg_emi}</div>
 """
         )
 

@@ -36,6 +36,7 @@ _STRATEGY = {
     "add_parallel_layer_shunt": "异层并联分流",
     "push_shove_corridor": "局部推挤",
     "add_via_array": "增加过孔阵列",
+    "add_return_stitching_via": "补充回流过孔",
     "bridge_pour_neck": "覆铜缩颈跨桥",
     "relocate_decoupling_cap": "去耦电容移位",
 }
@@ -198,23 +199,32 @@ def _delivery_section(data):
     if not delivery:
         return ""
     labels = dict(analysis="求解", electrical="电热", elements="元件载流与温升",
-                  dfm="DFM", impedance="受控阻抗", topology="拓扑", pdn="PDN")
+                  dfm="DFM", impedance="受控阻抗", return_path="回流路径", topology="拓扑", pdn="PDN")
     passed = delivery["offline_passed"]
-    details = " · ".join(labels[key] + ("通过" if value else "未通过" if value is False else "未要求")
+    details = " · ".join(labels.get(key, _text(key)) + ("通过" if value else "未通过" if value is False else "未要求")
                          for key, value in delivery["checks"].items())
-    rows = []
-    for corner in data["verified_corners"]:
-        for item in corner["element_violations"]:
+    rows, ret_rows = [], []
+    for corner in data.get("verified_corners") or []:
+        for item in corner.get("element_violations") or []:
             rows.append(f'<tr><td>{_text(corner["name"])}</td><td>{_text(item["element_id"])}</td>'
                         f'<td>{_text(item["layer_id"])}</td><td>{_text(item["field"])}</td>'
                         f'<td>{_number(item["value"])}</td><td>{_number(item["limit"])}</td></tr>')
-    rounds = data["search_rounds"]
+        for item in corner.get("return_violations") or []:
+            targets = ", ".join(str(t) for t in (item.get("target_ids") or []))
+            ret_rows.append(
+                f'<tr><td>{_text(corner["name"])}</td><td>{_text(item.get("code"))}</td>'
+                f'<td>{_text(item.get("net_name"))}</td><td>{_text(targets or "—")}</td>'
+                f'<td class="label">{_text(item.get("title"))}</td></tr>'
+            )
+    rounds = data.get("search_rounds") or []
     return (
         f'<h2 class="{"good" if passed else "warn"}">离线交付检查{"通过" if passed else "未通过"}</h2>'
         f'<p>{details}</p><p>{len(rounds)} 轮搜索，试修 {sum(r["attempted"] for r in rounds)} 个方案，'
         f'求解 {sum(r["solved"] for r in rounds)} 个独立候选。</p>'
         + ("<p>IPC 载流筛查使用经验等效温升，稳态温升由电热网络求解。</p>"
            + _table(["工况", "元件", "铜层", "指标", "计算值", "上限"], rows) if rows else "")
+        + ("<p>以下必检回流违规会同步拦截选优、拒修判定与最终放行。</p>"
+           + _table(["工况", "违规类型", "网络", "目标", "说明"], ret_rows) if ret_rows else "")
     )
 
 
@@ -226,7 +236,8 @@ def _exploration(data):
                "nsga2": "NSGA-II"}
     stage = dict(edit="操作", coarse="粗筛", adaptive="标称复算", full="全工况")
     failures = dict(locked="锁区", topology="拓扑", overload="过载", new_violation="新增违规",
-                    pdn="电源完整性", regression="性能下降", solver="求解失败", operator="操作失败",
+                    pdn="电源完整性", return_path="回流路径", regression="性能下降",
+                    solver="求解失败", operator="操作失败",
                     electrothermal="电热超限", rules="设计规则")
     text = " · ".join(f"{_text(failures.get(k,k))} {_text(v)}" for k,v in summary["failures"].items())
     rows = []
@@ -253,15 +264,79 @@ def _exploration(data):
                       "失败风险", "约束后改善量", "标称分层"], rows))
 
 
+_OFFICIAL_FAILURES = {
+    "tool_unavailable": "工具不可用（立即停止放行）",
+    "uuid_mismatch": "PCB UUID 不符（立即停止放行）",
+    "integrity_error": "文件完整性异常（立即停止放行）",
+    "drc_incomplete": "官方 DRC 未完整执行（立即停止放行）",
+    "reopen_inconsistent": "保存重开结果不一致（立即停止放行）",
+    "post_save_physics_failed": "保存后全工况复算未通过（立即停止放行）",
+    "candidate_drc_failed": "候选自身官方 DRC 未通过",
+    "no_compliant_candidate": "无满足全部必检项的候选方案",
+}
+
+
 def _signoff(data):
     proof = data.get("official", {})
     if not proof.get("requested"):
         return "<p>未请求官方 DRC，结果仅供离线比较。</p>"
-    label = "通过" if data["delivery"].get("signed_off") else "未通过"
+    signed = bool((data.get("delivery") or {}).get("signed_off"))
+    label = "通过" if signed else "未通过"
+    extra = ""
+    if proof.get("fallback_used") and signed:
+        extra = (
+            f'<p class="good">首选 {_text(proof.get("primary_candidate"))} 因候选自身官方 DRC 未通过，'
+            f'按预算复验离线达标备选 {_text(proof.get("delivered_candidate"))} 并通过签核，'
+            f'当前报告与工程快照已绑定实际交付方案 {_text(proof.get("delivered_candidate"))}。</p>'
+        )
+    elif proof.get("failure_kind"):
+        kind_text = _OFFICIAL_FAILURES.get(proof["failure_kind"], _text(proof["failure_kind"]))
+        extra = f'<p class="warn">判定分类：{_text(kind_text)}</p>'
     return (f'<p>官方保存复验{label} · 重铺后错误数 {_number(proof.get("rebuild",{}).get("total_drc_errors"),"g")}'
             f' · 重开后错误数 {_number(proof.get("reopen",{}).get("total_drc_errors"),"g")}'
             f' · 已复算 {len(proof.get("verified_corners", []))} 个工况</p>'
+            + extra
             + (f'<p class="warn">{_text(proof["reason"])}</p>' if proof.get("reason") else ""))
+
+
+def _official_attempts_section(data):
+    proof = data.get("official") or {}
+    attempts = proof.get("attempts") or []
+    if not attempts:
+        return ""
+    rows = []
+    for item in attempts:
+        role = "首选" if item.get("role") == "primary" else "备选"
+        passed = item.get("status") == "passed"
+        verdict = '<b class="good">通过</b>' if passed else '<b class="warn">未通过</b>'
+        stable = "稳定" if item.get("files_stable") is True else "异常" if item.get("files_stable") is False else "—"
+        sha = item.get("verified_epcb2_sha256") or item.get("saved_sha256") or item.get("original_candidate_sha256")
+        sha_short = _text(sha[:16] + "…") if isinstance(sha, str) and len(sha) > 16 else _text(sha)
+        kind = _OFFICIAL_FAILURES.get(item.get("failure_kind"), item.get("failure_kind")) if item.get("failure_kind") else ""
+        note = " · ".join(part for part in (kind, item.get("reason")) if part)
+        style = ' class="chosen"' if passed and item.get("candidate") == proof.get("delivered_candidate") else ""
+        rows.append(
+            f'<tr{style}><th scope="row">第 {_number(item.get("attempt"), "g")} 次（{role}）</th>'
+            f'<td>{_text(item.get("candidate"))}</td>'
+            f'<td class="label">{_text(_STRATEGY.get(item.get("strategy"), item.get("strategy")))}</td>'
+            f'<td>{verdict}</td>'
+            f'<td>{_number((item.get("rebuild") or {}).get("total_drc_errors"), "g")}</td>'
+            f'<td>{_number((item.get("reopen") or {}).get("total_drc_errors"), "g")}</td>'
+            f'<td>{stable}</td>'
+            f'<td>{sha_short}</td>'
+            f'<td class="label">{_text(note) if note else "—"}</td></tr>'
+        )
+    budget = proof.get("budget")
+    summary = f"本次官方复验共执行 {len(attempts)} 次"
+    if budget:
+        summary += f"（预算上限 {budget} 次）"
+    if proof.get("stopped_early"):
+        summary += "，因工具/身份/文件完整性异常立即停止放行"
+    return (
+        "<h2>官方复验记录</h2>"
+        f"<p>{summary}。仅在候选自身官方 DRC 未通过时按预算复验下一个已离线达标的备选。</p>"
+        + _table(["轮次", "方案", "策略", "结论", "重铺错误", "重开错误", "文件稳定", "核验指纹", "说明"], rows)
+    )
 
 
 def _sampling(data):
@@ -336,6 +411,72 @@ def _autonomous(data):
     )
 
 
+def _emi_section(data) -> str:
+    emi = data.get("emi_spectrum")
+    if not isinstance(emi, dict):
+        return ""
+    before = emi.get("before") if isinstance(emi.get("before"), dict) else None
+    after = emi.get("after") if isinstance(emi.get("after"), dict) else None
+    if before is None and after is None:
+        return ""
+
+    from physpcb.physics.emi_spectrum import EmiWaveform, compute_emi_spectrum, render_cispr32_spectrum_svg
+
+    def _rebuild(item):
+        if not isinstance(item, dict):
+            return None
+        dl = item.get("delta_l_nh")
+        area = item.get("loop_area_mm2", 1.0)
+        if type(dl) not in (int, float) or not math.isfinite(dl) or dl <= 0:
+            return None
+        wf_raw = item.get("waveform") if isinstance(item.get("waveform"), dict) else {}
+        wf = EmiWaveform(
+            clock_mhz=float(wf_raw.get("clock_mhz", 50.0)),
+            rise_ns=float(wf_raw.get("rise_ns", 1.0)),
+            current_ma=float(wf_raw.get("current_ma", 1.0)),
+            duty=float(wf_raw.get("duty", 0.5)),
+        )
+        return compute_emi_spectrum(
+            float(dl),
+            float(area) if type(area) in (int, float) and math.isfinite(area) else 1.0,
+            waveform=wf,
+            net_name=str(item.get("net_name") or ""),
+            source_kind=str(item.get("source_kind") or "return_discontinuity"),
+        )
+
+    b_rep = _rebuild(before)
+    a_rep = _rebuild(after)
+    rows = []
+    for stage_label, item in (("原板", before), ("选中方案", after)):
+        if item is None:
+            rows.append(
+                f'<tr><th scope="row">{stage_label}</th><td colspan="6" class="good">无回流不连续附加辐射</td></tr>'
+            )
+            continue
+        margin = item.get("worst_margin_db")
+        cls = "good" if (type(margin) in (int, float) and margin >= 0) else "warn"
+        rows.append(
+            f'<tr><th scope="row">{stage_label}</th>'
+            f'<td>{_text(item.get("net_name"))}</td>'
+            f'<td>{_number(item.get("delta_l_nh"), ".2f")}</td>'
+            f'<td>{_number(item.get("worst_freq_mhz"), "g")} MHz</td>'
+            f'<td class="{cls}">{_number(margin, "+.1f")} dB</td>'
+            f'<td>{_number(item.get("max_compliant_current_ma"), ".4f")} mA</td>'
+            f'<td class="label">{_text(item.get("verdict"))}</td></tr>'
+        )
+    svg = ""
+    if b_rep is not None:
+        svg = render_cispr32_spectrum_svg(b_rep, a_rep, standalone=False)
+    elif a_rep is not None:
+        svg = render_cispr32_spectrum_svg(a_rep, standalone=False)
+    return (
+        "<h2>CISPR 32 Class B (3m) 回流辐射频谱复验</h2>"
+        "<p>基于回流不连续附加电感 ΔL 的梯形波傅里叶谐波、差模环路与 1 m 共模线缆辐射筛查。</p>"
+        + _table(["阶段", "最差网络", "ΔL nH", "最差频点", "最差裕量", "最大合规电流", "工程结论"], rows)
+        + (f'<div style="margin-top:.6rem">{svg}</div>' if svg else "")
+    )
+
+
 def render_optimization(data: dict) -> str:
     """Render a complete HTML file without scripts or external dependencies."""
     status = data.get("status")
@@ -349,7 +490,7 @@ def render_optimization(data: dict) -> str:
 <body><header><h1>铜场智修 · 自主物理优化报告</h1>
 <p class="result {tone}">{label} · {selected}</p>
 {_signoff(data)}</header>
-<main>{_delivery_section(data)}{_autonomous(data)}{_exploration(data)}{_sampling(data)}{_comparison(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
+<main>{_delivery_section(data)}{_official_attempts_section(data)}{_autonomous(data)}{_exploration(data)}{_sampling(data)}{_comparison(data)}{_emi_section(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
 <h2>工程快照</h2><dl><dt>PCB UUID</dt><dd>{_text(data.get("pcb_uuid"))}</dd>
 <dt>原板 .epcb2 SHA-256</dt><dd>{_text(data.get("original_sha256"))}</dd>
 <dt>选中方案 .epcb2 SHA-256</dt><dd>{_text(data.get("best_sha256"))}</dd></dl></main></body></html>"""

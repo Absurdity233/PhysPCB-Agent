@@ -49,6 +49,9 @@ class Corner:
                                                        thermal_model=thermal, pdn_model=pdn), options
 
 
+from physpcb.agent.delivery_policy import CRITICAL_RETURN_CODES, validate_return_checks
+
+
 @dataclass(frozen=True)
 class SearchOptions:
     workers: int = 3
@@ -61,6 +64,8 @@ class SearchOptions:
     corners: tuple[Corner, ...] = (Corner("nominal"), Corner("peak_thin", 1.1, 1.1, 0.9, -0.5),
                                    Corner("wide", width_delta_mil=0.5))
     exploration: dict = field(default_factory=dict)
+    required_return_checks: tuple[str, ...] = CRITICAL_RETURN_CODES
+    official_verify_budget: int = 2
 
     def __post_init__(self):
         for name, limit in (("workers", 8), ("max_candidates", 32), ("max_rounds", 8)):
@@ -81,6 +86,9 @@ class SearchOptions:
             validate_exploration(self.exploration)
         if type(self.require_pdn) is not bool:
             raise ValueError("require_pdn must be boolean")
+        if type(self.official_verify_budget) is not int or not 1 <= self.official_verify_budget <= 4:
+            raise ValueError("official_verify_budget must be an integer in [1, 4]")
+        object.__setattr__(self, "required_return_checks", validate_return_checks(self.required_return_checks))
         if not 1 <= len(self.corners) <= 16 or self.corners[0] != Corner("nominal"):
             raise ValueError("Expected a nominal corner and at most 15 additional corners")
         names = set()

@@ -11,12 +11,13 @@ import threading
 from typing import Any
 
 from physpcb import __version__
+from physpcb.agent.delivery_policy import evaluate_delivery, is_offline_compliant, required_return_findings
 from physpcb.agent.runtime import _dispatch_operator, _new_findings, _official_drc_passed, analyze_project
 from physpcb.copper import CopperModel
 from physpcb.physics.incremental import RailCache
 from physpcb.physics.uncertainty import draws
 from physpcb.agent.robustness import corner_pdn, design_config, verify_design
-from physpcb.agent.disturbance import Reference, compliant, select
+from physpcb.agent.disturbance import Reference, compliant, rank_compliant, select
 from physpcb.physics.element_limits import element_regressions
 from physpcb.physics.ir_drop import ipc_min_width_mil
 from physpcb.topology import compare_topology
@@ -47,9 +48,17 @@ def pareto_front(rows):
 def _rank(row, spec):
     obj = row["objectives"]
     worst = max(obj["drop_mv"] / spec.max_drop_mv, obj["temp_c"] / spec.max_temp_rise_c)
-    return (not all(c["within_limits"] and not c["element_violations"] for c in row["corners"]), obj["dfm"],
-            round(max(worst, obj.get("pdn_ratio", 0)), 9), round(obj.get("pdn_mohm", 0), 8),
-            obj["edits"], row["id"] != "original", row["id"])
+    return (
+        not is_offline_compliant(row, require_file_verified=False),
+        not all(c["within_limits"] and not c["element_violations"] for c in row["corners"]),
+        obj.get("return_path", 0),
+        obj["dfm"],
+        round(max(worst, obj.get("pdn_ratio", 0)), 9),
+        round(obj.get("pdn_mohm", 0), 8),
+        obj["edits"],
+        row["id"] != "original",
+        row["id"],
+    )
 
 
 def _proposals(project, config, snap):
@@ -113,6 +122,25 @@ def _proposals(project, config, snap):
                 plans.insert(1, ("bridge_pour_neck", dict(net_name=f.net_name, hotspot_xy=f.location_mil,
                                                         pour_layer_id=snap.pour_fdm.layer_id)))
                 break
+        if "GND" not in lock.locked_nets:
+            seen_ret_locs = set()
+            trans_by_id = {lt.via_id: lt for lt in getattr(snap.loop_return, "layer_transitions", ()) or ()}
+            for item in required_return_findings(snap.loop_return, config.optimization.required_return_checks):
+                if item["code"] in ("SPLIT_PLANE_CROSSING", "GND_FLOATING_ISLAND", "LAYER_TRANSITION_NO_RETURN_VIA") and item["location_mil"]:
+                    loc = (round(float(item["location_mil"][0]), 1), round(float(item["location_mil"][1]), 1))
+                    if loc not in seen_ret_locs:
+                        params = {"location_mil": list(loc), "gnd_net": "GND", "count": 2}
+                        if item["code"] == "LAYER_TRANSITION_NO_RETURN_VIA" and item.get("target_ids"):
+                            lt = trans_by_id.get(item["target_ids"][0])
+                            if lt is not None:
+                                if lt.return_kind != "stitching_via" or lt.ref_from_net in lock.locked_nets:
+                                    continue
+                                params["gnd_net"] = lt.ref_from_net
+                                params["target_layers"] = [lt.ref_from_layer, lt.ref_to_layer]
+                        seen_ret_locs.add(loc)
+                        plans.insert(1, ("add_return_stitching_via", params))
+                        if len(seen_ret_locs) >= 3:
+                            break
     for loop in sorted(snap.loop_return.decoupling_loops, key=lambda m: m.cap_id):
         cap = project.components.get(loop.cap_id)
         if (loop.power_net == spec.net_name and cap and not cap.locked
@@ -178,6 +206,7 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
     row.update(corners=[], geometry_cache=[])
     models, snaps = [], []
     reasons = row["reasons"]
+    topology_ok = True
     for i, corner in enumerate(config.optimization.corners + draws(config.optimization)):
         board, demand, options = corner.apply(project, spec, config.runtime_options)
         copper = baseline.models[i].updated(board) if baseline and cache is not None else CopperModel(board)
@@ -192,6 +221,11 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
             verified &= bool(pour.verified and snap.pour_diagnostics.get("verified"))
         within = (verified and d["drop_mv"] <= spec.max_drop_mv and d["temperature_rise_c"] <= spec.max_temp_rise_c
                   and (pour is None or not pour.findings))
+        ret_violations = required_return_findings(
+            snap.loop_return,
+            config.optimization.required_return_checks,
+            ignored_unverified_nets=pending_repour_nets,
+        )
         metrics = dict(name=corner.name, verified=verified, within_limits=within, dfm=snap.dfm.total_violations,
                        feedback=d.get("feedback"), thermal_convergence=d.get("thermal_convergence"),
                        drop_mv=d.get("drop_mv"), temp_c=d.get("temperature_rise_c"),
@@ -202,7 +236,15 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
                        transient={k:v for k,v in d.get("transient", {}).items() if k != "steps"},
                        crowding={k:d.get("crowding", {}).get(k) for k in ("verified","peak_a_mm2","reason")},
                        pour_findings=[f.code for f in pour.findings] if pour else [],
-                       impedance=len(snap.impedance.findings))
+                       impedance=len(snap.impedance.findings),
+                       return_path_violations=len(ret_violations),
+                       return_violations=ret_violations,
+                       worst_delta_l_nh=getattr(snap.loop_return, "worst_delta_l_nh", 0.0),
+                       emi_worst_margin_db=(
+                           snap.loop_return.emi_spectrum.worst_margin_db
+                           if getattr(snap.loop_return, "emi_spectrum", None) is not None
+                           else None
+                       ))
         if pour:
             metrics.update(pour_drop_mv=snap.pour_diagnostics.get("drop_mv"),
                            pour_temp_c=snap.pour_diagnostics.get("temperature_rise_c"),
@@ -211,6 +253,7 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
         if not verified:
             reasons.append(f"{corner.name}: " + str(d.get("reason") or "unverified copper pour"))
         if i and not compare_topology(models[0], copper).preserved:
+            topology_ok = False
             reasons.append(f"{corner.name}: manufacturing excursion broke topology")
         if baseline:
             diff = compare_topology(baseline.models[i], copper)
@@ -225,6 +268,7 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
                     )
                 )
                 if not only_stale:
+                    topology_ok = False
                     reasons.append(f"{corner.name}: topology changed")
             prev = baseline.snapshots[i]
             ref = baseline.data["corners"][i]
@@ -245,6 +289,7 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
                                      ("peak_j_a_mm2", options.get("pour_max_j_a_mm2", 35.0))):
                     if ref.get(field) is not None and metrics[field] > max(limit, ref[field]) + 1e-8:
                         reasons.append(f"{corner.name}: regression in {field}")
+    row["topology_preserved"] = topology_ok
     row["eligible"] = not reasons
     if cache is not None:
         row["rail_cache"] = dict(cache.stats)
@@ -252,6 +297,7 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
         row["objectives"] = {k: max(s[k] for s in row["corners"]) for k in ("drop_mv", "temp_c", "dfm")}
         row["objectives"]["edits"] = row["edits"]
         row["objectives"]["overloads"] = max(len(s["element_violations"]) for s in row["corners"])
+        row["objectives"]["return_path"] = max(s["return_path_violations"] for s in row["corners"])
         if snaps[0].pour_fdm:
             for key in ("pour_drop_mv", "pour_temp_c", "peak_j_a_mm2"):
                 row["objectives"][key] = max(c[key] for c in row["corners"])
@@ -345,20 +391,7 @@ def _refinements(rows, spec):
 
 
 def _delivery(row, pdn, require_pdn, topology):
-    corners = row["corners"]
-    checks = dict(
-        analysis=bool(row["eligible"] and corners and all(c["verified"] for c in corners)
-                      and row.get("fidelity", "full") == "full" and row.get("file_verified", True) is True),
-        electrical=all(c["within_limits"] for c in corners),
-        elements=all(not c["element_violations"] for c in corners),
-        dfm=all(c["dfm"] == 0 for c in corners),
-        impedance=all(c["impedance"] == 0 for c in corners),
-        topology=topology["preserved"],
-        pdn=bool(pdn.get("meets_target") and pdn["verified"] and pdn.get("file_bound")
-                 and pdn.get("frequency_converged")) if require_pdn else None,
-    )
-    return {"offline_passed": all(x is not False for x in checks.values()), "checks": checks,
-            "failed": [k for k, v in checks.items() if v is False], "official_drc": "not_requested"}
+    return evaluate_delivery(row, pdn=pdn, require_pdn=require_pdn, topology=topology)
 
 
 def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=(),
@@ -509,7 +542,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                     json.dumps(bom, sort_keys=True)).encode()).hexdigest()
             if autonomous:
                 stale = _stale_foreign_pour_nets(tx.project, original.project, spec.net_name)
-                if stale and live_bridge is not None and live_bridge.available:
+                if stale and getattr(live_bridge, "available", False):
                     row["pending_repour_nets"] = sorted(stale)
                     row["disturbance"] = _advisory_disturbance(reference, tx.project, stale)
                 else:
@@ -545,7 +578,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 project = reopened.project
                 verify_design(project, row)
             stale_nets = _stale_foreign_pour_nets(project, original.project, spec.net_name)
-            if not nominal and stale_nets and live_bridge is not None and live_bridge.available:
+            if not nominal and stale_nets and getattr(live_bridge, "available", False):
                 cand_dir = out / "candidates" / row["id"]
                 with repour_lock:
                     repour_res = live_bridge.verify_and_render_with_cli(
@@ -580,7 +613,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                         f"Official repour DRC failed ({repour_res.get('total_drc_errors')} errors)"
                     )
                 stale_nets = frozenset()
-            pending = stale_nets if (nominal and live_bridge is not None and live_bridge.available) else frozenset()
+            pending = stale_nets if (nominal and getattr(live_bridge, "available", False)) else frozenset()
             updated = design_config(context, row)
             candidate = _assess(project, updated, None if independent else cache.fork(), row, base,
                                 pending_repour_nets=pending)
@@ -658,47 +691,195 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     else:
         front = pareto_front(rows)
         chosen = min(front, key=lambda r: _rank(r, spec)) if front else origin
-    folder = original.project_dir if chosen is origin else out / "candidates" / chosen["id"]
-    if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:
-        raise ValueError("Source or original snapshot changed during search")
-    best = _sandbox(folder, out / "best", config)
-    _require_locks(best, checkpoint)
-    selected_files = chosen.get("files", source_map)
-    if (_hashes(best.project_dir) != selected_files or sha256_file(best.epcb2_path) != chosen["sha256"]
-            or best.project.pcb_doc_uuid != config.pcb_uuid):
-        raise ValueError("Candidate snapshot mismatch")
-    updated = design_config(config, chosen)
+    primary_chosen = chosen
 
-    def replay(project):
-        verify_design(project, chosen)
-        checked = _assess(project, updated, None, dict(reasons=[], edits=chosen["edits"]),
-                          base if chosen is not origin or project is not best.project else None)
-        result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
-                               after_config=updated, require=require_pdn)
-        _pdn_check(checked.data, result, require_pdn)
-        if autonomous:
-            checked.data["disturbance"] = reference.measure(project)
-            if "objectives" in checked.data:
-                checked.data["objectives"]["disturbance"] = checked.data["disturbance"]["cost"]
-        return checked, result
+    def _prepare_candidate(cand, dest_dir):
+        folder = original.project_dir if cand is origin else out / "candidates" / cand["id"]
+        if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:
+            raise ValueError("Source or original snapshot changed during search")
+        dest_dir.parent.mkdir(parents=True, exist_ok=True)
+        cand_best = _sandbox(folder, dest_dir, config)
+        _require_locks(cand_best, checkpoint)
+        cand_files = cand.get("files", source_map)
+        if (_hashes(cand_best.project_dir) != cand_files or sha256_file(cand_best.epcb2_path) != cand["sha256"]
+                or cand_best.project.pcb_doc_uuid != config.pcb_uuid):
+            raise ValueError("Candidate snapshot mismatch")
+        cand_updated = design_config(config, cand)
 
-    final, pdn = replay(best.project)
-    if autonomous and chosen["disturbance"] != final.data["disturbance"]:
-        raise ValueError("File replay changed copper disturbance")
-    if (chosen["eligible"] != final.data["eligible"] or chosen["corners"] != final.data["corners"]
-            or chosen.get("objectives") != final.data.get("objectives")):
-        raise ValueError("Final independent analysis differs from candidate, no result certified")
-    if (_hashes(src) != source_map or _hashes(original.project_dir) != source_map
-            or _hashes(best.project_dir) != selected_files):
-        raise ValueError("A protected snapshot changed during final verification")
+        def cand_replay(project):
+            verify_design(project, cand)
+            checked = _assess(project, cand_updated, None, dict(reasons=[], edits=cand["edits"]),
+                              base if cand is not origin or project is not cand_best.project else None)
+            result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
+                                   after_config=cand_updated, require=require_pdn)
+            _pdn_check(checked.data, result, require_pdn)
+            if autonomous:
+                checked.data["disturbance"] = reference.measure(project)
+                if "objectives" in checked.data:
+                    checked.data["objectives"]["disturbance"] = checked.data["disturbance"]["cost"]
+            return checked, result
+
+        cand_final, cand_pdn = cand_replay(cand_best.project)
+        if autonomous and cand["disturbance"] != cand_final.data["disturbance"]:
+            raise ValueError("File replay changed copper disturbance")
+        if (cand["eligible"] != cand_final.data["eligible"] or cand["corners"] != cand_final.data["corners"]
+                or cand.get("objectives") != cand_final.data.get("objectives")):
+            raise ValueError("Final independent analysis differs from candidate, no result certified")
+        if (_hashes(src) != source_map or _hashes(original.project_dir) != source_map
+                or _hashes(cand_best.project_dir) != cand_files):
+            raise ValueError("A protected snapshot changed during final verification")
+        return cand_best, cand_final, cand_pdn, cand_replay
+
+    best, final, pdn, replay = _prepare_candidate(chosen, out / "best")
     official = dict(status="not_requested", requested=False)
     if verify_cli and autonomous and not front:
-        official.update(requested=True, status="unverified", reason="No compliant design to submit")
+        official.update(
+            requested=True,
+            status="unverified",
+            failure_kind="no_compliant_candidate",
+            retryable=False,
+            hard_stop=False,
+            attempts=[],
+            reason="No compliant design to submit",
+        )
     elif verify_cli:
         from physpcb.agent.saved_optimization import verify_optimization
-        official, saved = verify_optimization(best, checkpoint, config, live_bridge, replay, base, final)
-        if saved is not None:
-            final, pdn, best = saved
+
+        if autonomous:
+            compliant_pool = sorted(
+                [r for r in rows if compliant(r)],
+                key=lambda r: rank_compliant(r, spec),
+            )
+        else:
+            compliant_pool = sorted(
+                [r for r in rows if is_offline_compliant(r, require_file_verified=bool(opts.exploration))],
+                key=lambda r: _rank(r, spec),
+            )
+        queue = [chosen]
+        primary_compliant = is_offline_compliant(
+            chosen, require_file_verified=bool(autonomous or opts.exploration),
+        )
+        if primary_compliant and opts.official_verify_budget > 1:
+            seen_ids = {chosen["id"]}
+            seen_geom = {chosen.get("geometry_sha256"), chosen.get("sha256")}
+            for alt in compliant_pool:
+                if len(queue) >= opts.official_verify_budget:
+                    break
+                if alt["id"] in seen_ids:
+                    continue
+                if alt.get("geometry_sha256") in seen_geom or alt.get("sha256") in seen_geom:
+                    continue
+                seen_ids.add(alt["id"])
+                seen_geom.update({alt.get("geometry_sha256"), alt.get("sha256")})
+                queue.append(alt)
+
+        attempts = []
+        for attempt_idx, cand in enumerate(queue, 1):
+            role = "primary" if attempt_idx == 1 else "fallback"
+            if attempt_idx == 1:
+                cand_best, cand_final, cand_pdn, cand_replay = best, final, pdn, replay
+            else:
+                try:
+                    cand_best, cand_final, cand_pdn, cand_replay = _prepare_candidate(
+                        cand, out / "official_candidates" / cand["id"],
+                    )
+                except (OSError, ValueError) as exc:
+                    attempt_proof = dict(
+                        status="failed",
+                        requested=True,
+                        pcb_uuid=config.pcb_uuid,
+                        post_save_verified=False,
+                        original_candidate_sha256=cand.get("sha256"),
+                        failure_kind="integrity_error",
+                        retryable=False,
+                        hard_stop=True,
+                        reason=str(exc),
+                    )
+                    attempts.append(dict(attempt_proof, attempt=attempt_idx, role=role,
+                                         candidate=cand["id"], strategy=cand["strategy"]))
+                    official = dict(
+                        attempt_proof,
+                        candidate=cand["id"],
+                        primary_candidate=primary_chosen["id"],
+                        delivered_candidate=None,
+                        fallback_used=True,
+                        budget=opts.official_verify_budget,
+                        stopped_early=(attempt_idx < len(queue)),
+                        attempts=attempts,
+                    )
+                    break
+
+            stage_dir = out / "official_attempts" / f"{attempt_idx:02d}_{cand['id']}"
+            attempt_proof, attempt_saved = verify_optimization(
+                cand_best, checkpoint, config, live_bridge, cand_replay, base, cand_final, stage_dir=stage_dir,
+            )
+            attempts.append(dict(
+                attempt_proof,
+                attempt=attempt_idx,
+                role=role,
+                candidate=cand["id"],
+                strategy=cand["strategy"],
+            ))
+            if attempt_proof["status"] == "passed" and attempt_saved is not None:
+                delivered = _sandbox(attempt_saved[2].project_dir, out / "official_saved", config)
+                if (_hashes(delivered.project_dir) != _hashes(attempt_saved[2].project_dir)
+                        or sha256_file(delivered.epcb2_path) != attempt_proof["verified_epcb2_sha256"]
+                        or delivered.project.pcb_doc_uuid != config.pcb_uuid):
+                    raise ValueError("Delivered official snapshot differs from verified project")
+                chosen = cand
+                final, pdn, best = attempt_saved[0], attempt_saved[1], delivered
+                official = dict(
+                    attempt_proof,
+                    candidate=cand["id"],
+                    primary_candidate=primary_chosen["id"],
+                    delivered_candidate=cand["id"],
+                    fallback_used=(attempt_idx > 1),
+                    budget=opts.official_verify_budget,
+                    stopped_early=False,
+                    attempts=attempts,
+                )
+                if attempt_idx > 1 and planner:
+                    planner.emit(
+                        "official", "passed",
+                        f"备选 {cand['id']} 通过官方重铺与重开复验",
+                        candidate=cand["id"], sha256=attempt_proof["verified_epcb2_sha256"],
+                    )
+                break
+            if attempt_proof.get("hard_stop") or not attempt_proof.get("retryable"):
+                stopped_early = attempt_idx < len(queue)
+                official = dict(
+                    attempt_proof,
+                    candidate=cand["id"],
+                    primary_candidate=primary_chosen["id"],
+                    delivered_candidate=None,
+                    fallback_used=(attempt_idx > 1),
+                    budget=opts.official_verify_budget,
+                    stopped_early=stopped_early,
+                    attempts=attempts,
+                )
+                if planner:
+                    planner.emit(
+                        "official", "failed",
+                        f"官方复验因 {attempt_proof.get('failure_kind')} 立即停止放行",
+                        candidate=cand["id"], failure_kind=attempt_proof.get("failure_kind"),
+                    )
+                break
+            official = dict(
+                attempt_proof,
+                candidate=cand["id"],
+                primary_candidate=primary_chosen["id"],
+                delivered_candidate=None,
+                fallback_used=(attempt_idx > 1),
+                budget=opts.official_verify_budget,
+                stopped_early=False,
+                attempts=attempts,
+            )
+            if attempt_idx < len(queue) and planner:
+                planner.emit(
+                    "official", "failed",
+                    f"首选 {cand['id']} 因候选自身官方 DRC 未通过，按预算复验备选 {queue[attempt_idx]['id']}",
+                    candidate=cand["id"], next_candidate=queue[attempt_idx]["id"],
+                )
     if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:
         raise ValueError("Source files changed during official verification")
     for row in rows:
@@ -708,12 +889,37 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     delivery.update(official_drc=official["status"], signed_off=bool(
         delivery["offline_passed"] and official["status"] == "passed" and front))
     if decision:
+        decision["primary_candidate"] = primary_chosen["id"]
+        decision["delivered_candidate"] = chosen["id"] if (not verify_cli or delivery["signed_off"]) else None
+        decision["fallback_used"] = bool(official.get("fallback_used"))
+        if chosen is not primary_chosen:
+            previous, current = origin.get("objectives", {}), chosen.get("objectives", {})
+            decision["disturbance"] = chosen["disturbance"]
+            decision["benefit"] = {
+                k: previous[k] - current[k]
+                for k in ("drop_mv", "temp_c", "pdn_ratio")
+                if k in previous and k in current
+            }
+            decision["reason"] = (
+                f"首选 {primary_chosen['id']} 因候选自身官方 DRC 未通过，"
+                f"按预算复验离线达标备选 {chosen['id']} 并通过官方签核"
+            )
         decision["delivered_disturbance"] = final.data["disturbance"]
         planner.emit("delivery", "passed" if delivery["signed_off"] or
                      (not verify_cli and delivery["offline_passed"]) else "failed",
                      "已通过官方复验" if delivery["signed_off"] else
                      decision["reason"] if not front else "官方复验未通过" if verify_cli else "离线验证通过，未签核",
                      candidate=chosen["id"], sha256=sha256_file(best.epcb2_path))
+    emi_before = getattr(base.snapshots[0].loop_return, "emi_spectrum", None)
+    emi_after = getattr(final.snapshots[0].loop_return, "emi_spectrum", None)
+    emi_payload = (
+        {
+            "before": emi_before.to_dict() if emi_before is not None else None,
+            "after": emi_after.to_dict() if emi_after is not None else None,
+        }
+        if (emi_before is not None or emi_after is not None)
+        else None
+    )
     data = dict(version=__version__, pcb_uuid=config.pcb_uuid,
                 status="UNVERIFIED" if not front else "UNCHANGED" if chosen is origin else "IMPROVED",
                 original_sha256=origin["sha256"], best_sha256=sha256_file(best.epcb2_path),
@@ -728,6 +934,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 uncertainty=final.data["uncertainty"], sampling_draws=[asdict(c) for c in draws(opts)],
                 all_corners_within_limits=bool(front) and all(s["within_limits"] for s in final.data["corners"]),
                 report_path=str(out / "optimization.html"), best_project=str(best.project_dir))
+    if emi_payload is not None:
+        data["emi_spectrum"] = emi_payload
     if exploration is not None:
         data["exploration"] = exploration
     if decision:

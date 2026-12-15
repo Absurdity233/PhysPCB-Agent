@@ -591,18 +591,30 @@ def _deterministic_choose_next(
             "rationale": "清理丝印压焊盘并内移越界板边走线以满足嘉立创量产 DFM 规范。",
         }
 
-    # 6. Split-plane return vias (Tier 1 stitching before Tier 3 component relocation)
-    split_findings = [f for f in snap.loop_return.findings if f.code == "SPLIT_PLANE_CROSSING"]
-    for sf in split_findings:
+    # 6. Split-plane & layer-transition return vias (Tier 1 stitching before Tier 3 component relocation)
+    trans_by_id = {lt.via_id: lt for lt in getattr(snap.loop_return, "layer_transitions", ()) or ()}
+    ret_via_findings = [
+        f for f in snap.loop_return.findings
+        if f.code in ("SPLIT_PLANE_CROSSING", "LAYER_TRANSITION_NO_RETURN_VIA")
+    ]
+    for sf in ret_via_findings:
         key = f"return_via:{round(sf.location_mil[0])},{round(sf.location_mil[1])}"
         if key in tried_ops:
             continue
+        params: Dict[str, Any] = {"location_mil": list(sf.location_mil), "gnd_net": "GND", "count": 2}
+        if sf.code == "LAYER_TRANSITION_NO_RETURN_VIA" and sf.target_ids:
+            lt = trans_by_id.get(sf.target_ids[0])
+            if lt is not None:
+                if lt.return_kind != "stitching_via":
+                    continue
+                params["gnd_net"] = lt.ref_from_net
+                params["target_layers"] = [lt.ref_from_layer, lt.ref_to_layer]
         return {
-            "diagnostics_summary": f"高速/关键信号 {sf.net_name} 跨参考地分割槽",
-            "alternatives_considered": ["就近补打 GND 回流缝合过孔", "整段改层重布"],
+            "diagnostics_summary": sf.title,
+            "alternatives_considered": ["铜面实证就近补打回流缝合过孔（最小化 ΔL）", "整段改层重布"],
             "operator": "add_return_stitching_via",
-            "params": {"location_mil": list(sf.location_mil), "gnd_net": "GND", "count": 2},
-            "rationale": f"关键信号 {sf.net_name} 跨参考地分割，在 {sf.location_mil} 就近补打 GND 回流过孔。",
+            "params": params,
+            "rationale": f"关键信号 {sf.net_name} 回流不连续，在 {sf.location_mil} 附近验证目标参考双层铜皮并补打回流缝合过孔。",
         }
 
     # 7. Tier 3 Decoupling cap relocation (skip locked caps)
@@ -733,12 +745,20 @@ def _dispatch_operator(tx: HardwareTransactionManager, op_name: str, params: Dic
         )
     if op_name == "add_return_stitching_via":
         lxy = params.get("location_mil", [0.0, 0.0])
-        return op_add_return_stitching_via(
-            tx,
-            location_mil=(float(lxy[0]), float(lxy[1])),
-            gnd_net=str(params.get("gnd_net", "GND")),
-            count=int(params.get("count", 2)),
-        )
+        kwargs: Dict[str, Any] = {
+            "location_mil": (float(lxy[0]), float(lxy[1])),
+            "gnd_net": str(params.get("gnd_net", "GND")),
+            "count": int(params.get("count", 2)),
+        }
+        if params.get("target_layers"):
+            kwargs["target_layers"] = [int(lid) for lid in params["target_layers"]]
+        if params.get("hole_mil") is not None:
+            kwargs["hole_mil"] = float(params["hole_mil"])
+        if params.get("via_diam_mil") is not None:
+            kwargs["via_diam_mil"] = float(params["via_diam_mil"])
+        if params.get("search_radius_mil") is not None:
+            kwargs["search_radius_mil"] = float(params["search_radius_mil"])
+        return op_add_return_stitching_via(tx, **kwargs)
     if op_name == "tune_impedance_width":
         tids = _resolve_track_ids(tx.project, params.get("track_ids"))
         net_label = str(params.get("net_name") or "").strip()
@@ -959,10 +979,10 @@ def run_healing_loop(
                 for f in (list(current_snap.ir_drop.findings) + (list(current_snap.pour_fdm.findings) if current_snap.pour_fdm else []))
             ][:5]
             split_summary = [
-                {"net_name": f.net_name, "location_mil": list(f.location_mil)}
+                {"code": f.code, "net_name": f.net_name, "location_mil": list(f.location_mil)}
                 for f in current_snap.loop_return.findings
-                if f.code == "SPLIT_PLANE_CROSSING"
-            ][:3]
+                if f.code in ("SPLIT_PLANE_CROSSING", "LAYER_TRANSITION_NO_RETURN_VIA")
+            ][:5]
             ctx = {
                 "round": round_idx,
                 "power_net": power_spec.net_name,

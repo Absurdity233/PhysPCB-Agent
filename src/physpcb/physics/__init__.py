@@ -10,6 +10,18 @@ from physpcb.physics.crosstalk_si import (
     skin_depth_um,
 )
 from physpcb.physics.dfm_geom import DfmReport, analyze_dfm_geometry, ipc2221_min_clearance_mil
+from physpcb.physics.emi_spectrum import (
+    EmiHarmonicLine,
+    EmiSpectrumReport,
+    EmiWaveform,
+    cable_cm_efield_v_m,
+    cispr32_class_b_3m_limit_dbuvm,
+    compute_emi_spectrum,
+    loop_dm_efield_v_m,
+    render_cispr32_spectrum_svg,
+    trapezoid_harmonic_a,
+    twin_via_inductance_nh,
+)
 from physpcb.physics.field_2d_em import Field2DImpedanceResult, solve_2d_cross_section_impedance
 from physpcb.physics.impedance import (
     JLCPCB_STACKUPS,
@@ -28,8 +40,11 @@ from physpcb.physics.ir_drop import IrDropReport, solve_ir_drop
 from physpcb.physics.loop_return import (
     FloatingGndIsland,
     GeodesicReturnMetric,
+    LayerTransitionMetric,
     LoopReturnReport,
+    PlaneEdgeMetric,
     analyze_loop_and_return,
+    classify_signal_net,
 )
 from physpcb.physics.mech_3d import HeightKeepoutZone, Mech3DReport, analyze_3d_mechanical_clearance
 from physpcb.physics.pdn_peec import (
@@ -58,6 +73,16 @@ __all__ = [
     "DfmReport",
     "analyze_dfm_geometry",
     "ipc2221_min_clearance_mil",
+    "EmiHarmonicLine",
+    "EmiSpectrumReport",
+    "EmiWaveform",
+    "cable_cm_efield_v_m",
+    "cispr32_class_b_3m_limit_dbuvm",
+    "compute_emi_spectrum",
+    "loop_dm_efield_v_m",
+    "render_cispr32_spectrum_svg",
+    "trapezoid_harmonic_a",
+    "twin_via_inductance_nh",
     "Field2DImpedanceResult",
     "solve_2d_cross_section_impedance",
     "HeightKeepoutZone",
@@ -78,8 +103,11 @@ __all__ = [
     "solve_ir_drop",
     "FloatingGndIsland",
     "GeodesicReturnMetric",
+    "LayerTransitionMetric",
     "LoopReturnReport",
+    "PlaneEdgeMetric",
     "analyze_loop_and_return",
+    "classify_signal_net",
     "PdnImpedanceReport",
     "analyze_pdn_peec",
     "grover_trace_inductance_nh",

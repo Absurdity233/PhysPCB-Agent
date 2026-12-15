@@ -72,7 +72,16 @@ def build_delivery_zip_bytes(run_dir: Path) -> bytes:
     selected = "best/"
     if optimized and (run_dir / "optimization.json").is_file():
         manifest = json.loads((run_dir / "optimization.json").read_text(encoding="utf-8"))
-        if manifest.get("delivery", {}).get("signed_off"):
+        best_project = manifest.get("best_project")
+        if best_project:
+            try:
+                rel_best = Path(best_project).resolve().relative_to(run_dir.resolve()).as_posix().rstrip("/")
+                if rel_best:
+                    selected = f"{rel_best}/"
+            except ValueError:
+                if manifest.get("delivery", {}).get("signed_off"):
+                    selected = "official_saved/"
+        elif manifest.get("delivery", {}).get("signed_off"):
             selected = "official_saved/"
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(run_dir.rglob("*")):

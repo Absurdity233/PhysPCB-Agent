@@ -26,6 +26,7 @@ _TOOL_PRIORITY = {
     "add_parallel_layer_shunt": "via_clearance",
     "widen_and_shunt": "via_clearance",
     "add_via_array": "via_clearance",
+    "add_return_stitching_via": "return_path",
     "bridge_pour_neck": "refine_pour",
     "widen_and_bridge": "refine_pour",
     "tune_impedance_width": "impedance",
@@ -47,6 +48,7 @@ _FAILURES = {
     "operator": "修改未执行",
     "regression": "指标恶化",
     "pdn": "电源阻抗未达标",
+    "return_path": "必检回流违规",
     "rules": "仍有间距或阻抗违规",
     "corridor": "单层空间不足",
 }
@@ -111,6 +113,7 @@ class AutonomousPlanner:
             worst_temp_c=max((c["temp_c"] for c in corners if c["verified"]), default=None),
             overloads=max(len(c["element_violations"]) for c in corners),
             via_overload=any(v["kind"] == "VIA" for c in corners for v in c["element_violations"]),
+            return_path_violations=max((c.get("return_path_violations", 0) for c in corners), default=0),
             worst_pdn_ratio=self.pdn.get("worst_ratio") if self.pdn.get("verified") else None,
             power_locked=self.spec.net_name in self.config.lock.locked_nets,
             forbid_layer_change=self.config.lock.forbid_layer_change,
@@ -131,6 +134,9 @@ class AutonomousPlanner:
         for op, args in plans:
             if op in ("relocate_decoupling_cap", "decoupling"):
                 if pdn:
+                    targets.append((op, args))
+            elif op == "add_return_stitching_via":
+                if diag["return_path_violations"]:
                     targets.append((op, args))
             elif op == "bridge_pour_neck" or power:
                 targets.append((op, args))
@@ -159,10 +165,12 @@ class AutonomousPlanner:
             priority.extend(["widen_reroute_tune", "reroute_and_tune", "tune_impedance_width"])
         if "POUR_CURRENT_CROWDING" in diag["findings"]:
             priority.extend(["widen_and_bridge", "bridge_pour_neck"])
+        if diag["return_path_violations"]:
+            priority.append("add_return_stitching_via")
         if (diag["worst_pdn_ratio"] or 0) > 1:
             priority.extend(["decoupling", "relocate_decoupling_cap"])
         priority.extend(["widen_trace_in_corridor", "push_shove_corridor", "widen_and_shunt",
-                         "add_parallel_layer_shunt", "add_via_array", "reroute_and_tune"])
+                         "add_parallel_layer_shunt", "add_via_array", "add_return_stitching_via", "reroute_and_tune"])
         preferred = list(dict.fromkeys([name for name in priority if name in ops] + ops))
         tool = _TOOL_PRIORITY[preferred[0]]
         self.source = "rules"
@@ -254,6 +262,18 @@ class AutonomousPlanner:
             result = analyze_controlled_impedance(self.board, stackup_code=self.config.stackup_code,
                 tolerance_pct=self.config.thresholds.get("impedance_tolerance_pct", 10))
             return [], dict(verified=True, mismatches=len(result.findings))
+        if self.tool == "return_path":
+            from physpcb.agent.delivery_policy import required_return_findings
+            required = required_return_findings(
+                self.snap.loop_return, self.config.optimization.required_return_checks,
+            )
+            emi = getattr(self.snap.loop_return, "emi_spectrum", None)
+            return [], dict(
+                verified=True,
+                required_return_violations=len(required),
+                worst_delta_l_nh=getattr(self.snap.loop_return, "worst_delta_l_nh", 0.0),
+                emi_worst_margin_db=emi.worst_margin_db if emi is not None else None,
+            )
         if self.tool == "pdn":
             from physpcb.physics.pdn_revision import compare_pdn
             from physpcb.physics.feedback import at_temperature

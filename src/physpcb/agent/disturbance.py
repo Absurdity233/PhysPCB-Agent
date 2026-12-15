@@ -4,6 +4,7 @@ import math
 
 import shapely as shp
 
+from physpcb.agent.delivery_policy import is_offline_compliant
 from physpcb.copper import CopperModel
 from physpcb.models import MIL_TO_MM
 
@@ -78,30 +79,30 @@ def measure(before, after):
 
 
 def compliant(row):
-    corners = row.get("corners", [])
-    return bool(row.get("eligible") and corners and row.get("fidelity") == "full"
-                and row.get("file_verified", row.get("id") == "original") and row.get("objectives")
-                and all(c["verified"] and c["within_limits"] and not c["element_violations"]
-                        and not c["dfm"] and not c["impedance"] for c in corners)
-                and (not row.get("pdn_required") or (row.get("pdn_verified") and all(
-                    c.get("pdn_passed") and c.get("pdn_verified") for c in corners))))
+    return is_offline_compliant(row, require_file_verified=True)
+
+
+def rank_compliant(row, spec):
+    obj = row["objectives"]
+    utilization = max(
+        obj["drop_mv"] / spec.max_drop_mv,
+        obj["temp_c"] / spec.max_temp_rise_c,
+        obj.get("pdn_ratio", 0.0),
+    )
+    return (row["disturbance"]["cost"], utilization, row["edits"], row["id"])
 
 
 def select(rows, origin, spec):
     """Require all limits first, then minimize physical changes, then maximize margin."""
     safe = [row for row in rows if compliant(row)]
-    def rank(row):
-        obj = row["objectives"]
-        utilization = max(obj["drop_mv"]/spec.max_drop_mv, obj["temp_c"]/spec.max_temp_rise_c,
-                          obj.get("pdn_ratio", 0.))
-        return (row["disturbance"]["cost"], utilization, row["edits"], row["id"])
+    ranked = sorted(safe, key=lambda row: rank_compliant(row, spec))
 
     advice = []
     if origin in safe:
         chosen = origin
         outcome, reason = "ALREADY_COMPLIANT", "原板已满足全部必检工况，保留原设计"
-    elif safe:
-        chosen = min(safe, key=rank)
+    elif ranked:
+        chosen = ranked[0]
         outcome, reason = "REPAIRED", "先满足全部必检条件，再选择扰动代价最低的已验证方案"
     else:
         chosen = origin
@@ -111,6 +112,8 @@ def select(rows, origin, spec):
             advice.append("核对供电和回流焊盘、铜区连通性及网格收敛记录。")
         if any(c["element_violations"] or not c["within_limits"] for c in cs):
             advice.append("核对持续与脉冲载流要求，评估加厚铜箔或为分流过孔预留空间。")
+        if any(c.get("return_path_violations", 0) for c in cs):
+            advice.append("先消除关键信号跨参考地分割或悬空地孤岛等必检回流违规，补打近端回流过孔后再复验。")
         if any(c["dfm"] or c["impedance"] for c in cs):
             advice.append("先处理原有间距、丝印和受控阻抗违规，再复算制造公差。")
         if any(c.get("pdn_passed") is False for c in cs) or (
@@ -124,5 +127,5 @@ def select(rows, origin, spec):
     benefit = {k: previous[k]-current[k] for k in ("drop_mv","temp_c","pdn_ratio")
                if k in previous and k in current}
     return chosen, dict(outcome=outcome, reason=reason, advice=advice, benefit=benefit,
-                        feasible=[r["id"] for r in sorted(safe,key=rank)],
+                        feasible=[r["id"] for r in ranked],
                         scope="verified_candidates", disturbance=chosen["disturbance"])

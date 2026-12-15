@@ -7,11 +7,12 @@ emits schema-compliant V3 append-only records into HardwareTransactionManager.
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import nearest_points
+from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
 from physpcb.copper import CopperModel
@@ -21,6 +22,7 @@ from physpcb.models import (
     LAYER_MULTI,
     LAYER_TOP,
     LAYER_TOP_SILK,
+    MIL_TO_MM,
     PcbProjectModel,
     TrackModel,
 )
@@ -828,15 +830,359 @@ def op_add_parallel_layer_shunt(
     )
 
 
+def _dominant_via_size(project: PcbProjectModel) -> Tuple[float, float]:
+    """Return the board's dominant valid stitching via (hole_mil, via_diam_mil), fallback (12.0, 24.0)."""
+    normal_sizes: Counter[Tuple[float, float]] = Counter()
+    all_sizes: Counter[Tuple[float, float]] = Counter()
+    for via in project.vias.values():
+        if via.via_type.upper() != "NORMAL":
+            continue
+        hole = round(float(via.hole_diameter), 2)
+        diam = round(float(via.via_diameter), 2)
+        if not (diam > hole >= 6.0):
+            continue
+        all_sizes[(hole, diam)] += 1
+        if hole <= 20.0 and diam <= 36.0:
+            normal_sizes[(hole, diam)] += 1
+    pool = normal_sizes or all_sizes
+    if not pool:
+        return (12.0, 24.0)
+    # Most frequent size; deterministic tie-breaker favors smaller standard via
+    return min(pool.items(), key=lambda kv: (-kv[1], kv[0][1], kv[0][0]))[0]
+
+
 def op_add_return_stitching_via(
     tx: HardwareTransactionManager,
     *,
     location_mil: Tuple[float, float],
     gnd_net: str = "GND",
     count: int = 2,
+    target_layers: Optional[Iterable[int]] = None,
+    hole_mil: Optional[float] = None,
+    via_diam_mil: Optional[float] = None,
+    min_clearance_mil: float = 6.5,
+    search_radius_mil: float = 140.0,
 ) -> OperatorOutput:
-    """Tier 1: Insert nearby GND return vias adjacent to split-plane crossings."""
-    return op_add_via_array(tx, net_name=gnd_net, anchor_xy=location_mil, count=count)
+    """Tier 1: Copper-verified, delta-L-minimizing return stitching via placement.
+
+    1. Matches the board's dominant via drill/pad size unless explicitly overridden.
+    2. Verifies candidate sites land strictly inside real copper (CopperModel) on
+       the target reference layers (never inside a cutout, slot, or void).
+    3. Enforces multi-layer obstacle clearance (including pour-pad throat), mechanical
+       drill-to-drill spacing, and board-edge safety margin.
+    4. Searches concentric rings across 12 angular sectors and selects optimal
+       angularly balanced site(s) minimizing parallel-plate twin-via delta_L.
+    """
+    if tx.lock.forbid_layer_change:
+        return OperatorOutput(False, "add_return_stitching_via", 0, [], "Blocked by ConstraintLock(forbid_layer_change)", {})
+    if gnd_net in tx.lock.locked_nets:
+        return OperatorOutput(False, "add_return_stitching_via", 0, [], f"Blocked by ConstraintLock(locked_nets={gnd_net})", {})
+
+    from physpcb.physics.emi_spectrum import twin_via_inductance_nh
+    from physpcb.physics.loop_return import _collect_stitch_vias_by_layers, _layer_z_positions_mm
+
+    count = max(1, int(count))
+    ax, ay = float(location_mil[0]), float(location_mil[1])
+    dom_hole, dom_diam = _dominant_via_size(tx.project)
+    h_mil = float(hole_mil) if hole_mil is not None else dom_hole
+    d_mil = float(via_diam_mil) if via_diam_mil is not None else dom_diam
+    if d_mil <= h_mil:
+        d_mil = round(h_mil + 12.0, 2)
+    search_r = max(float(search_radius_mil), 140.0)
+
+    copper = CopperModel(tx.project)
+    copper_by_layer_list: Dict[int, List[Any]] = {}
+    for item in copper.items:
+        if item.kind in ("POUR", "FILL") and item.net_name == gnd_net:
+            copper_by_layer_list.setdefault(item.layer_id, []).append(item.shape)
+    copper_by_layer = {lid: unary_union(geoms) for lid, geoms in copper_by_layer_list.items()}
+
+    requested_layers = sorted({int(lid) for lid in target_layers}) if target_layers else []
+    copper_verified = False
+    stitch_layers: List[int] = []
+    search_disk = Point(ax, ay).buffer(search_r + d_mil)
+
+    if requested_layers:
+        if all(lid in copper_by_layer for lid in requested_layers):
+            stitch_layers = requested_layers
+            copper_verified = True
+        else:
+            missing = [lid for lid in requested_layers if lid not in copper_by_layer]
+            if copper_by_layer:
+                return OperatorOutput(
+                    False,
+                    "add_return_stitching_via",
+                    0,
+                    [],
+                    f"Missing verified {gnd_net} copper on target reference layer(s) {missing}",
+                    {"copper_verified": False, "missing_layers": missing},
+                )
+    elif copper_by_layer:
+        # Prefer pairs of reference layers that share verified copper within the local search radius.
+        local_layers = [
+            lid for lid, geom in sorted(copper_by_layer.items())
+            if not geom.intersection(search_disk).is_empty
+        ]
+        if len(local_layers) >= 2:
+            # Find the closest overlapping pair of reference layers near location_mil
+            best_pair: Optional[Tuple[int, int]] = None
+            best_pair_dist = 1e18
+            for i in range(len(local_layers)):
+                for j in range(i + 1, len(local_layers)):
+                    la, lb = local_layers[i], local_layers[j]
+                    ov = copper_by_layer[la].intersection(copper_by_layer[lb]).intersection(search_disk)
+                    if not ov.is_empty:
+                        d_ov = ov.distance(Point(ax, ay))
+                        if d_ov < best_pair_dist:
+                            best_pair_dist = d_ov
+                            best_pair = (la, lb)
+            if best_pair is not None:
+                stitch_layers = list(best_pair)
+            else:
+                nearest_l = min(local_layers, key=lambda lid: copper_by_layer[lid].distance(Point(ax, ay)))
+                stitch_layers = [nearest_l]
+            copper_verified = True
+        elif len(local_layers) == 1:
+            stitch_layers = local_layers
+            copper_verified = True
+        else:
+            # Verified copper exists on the board, but none within the search radius
+            return OperatorOutput(
+                False,
+                "add_return_stitching_via",
+                0,
+                [],
+                f"No verified {gnd_net} copper within {search_r:.0f} mil of {location_mil}",
+                {"copper_verified": True, "stitch_layers": []},
+            )
+
+    # Layer-to-layer separation for quantitative delta_L evaluation
+    z_map = _layer_z_positions_mm(tx.project, copper.layers)
+    if len(stitch_layers) >= 2:
+        plane_sep_mm = abs(z_map.get(stitch_layers[0], 0.0) - z_map.get(stitch_layers[-1], 0.0))
+    elif len(copper.layers) >= 2:
+        plane_sep_mm = abs(z_map.get(copper.layers[0], 0.0) - z_map.get(copper.layers[-1], 0.0))
+    else:
+        plane_sep_mm = max(float(getattr(tx.project, "board_thickness_mm", 1.6) or 1.6), 0.4)
+    if plane_sep_mm < 0.05:
+        plane_sep_mm = max(float(getattr(tx.project, "board_thickness_mm", 1.6) or 1.6) * 0.6, 0.2)
+    via_r_mm = max(h_mil, 8.0) * 0.5 * MIL_TO_MM
+
+    # Estimate delta_L before placement from the nearest existing stitching via
+    existing_stitches = _collect_stitch_vias_by_layers(copper).get(gnd_net, {})
+    req_set = set(stitch_layers)
+    existing_dists_mm = [
+        math.hypot(xy[0] - ax, xy[1] - ay) * MIL_TO_MM
+        for _vid, (xy, lids) in existing_stitches.items()
+        if (len(req_set) < 2 or req_set.issubset(lids))
+    ]
+    before_dist_mm = min(existing_dists_mm) if existing_dists_mm else 15.0
+    delta_l_before = twin_via_inductance_nh(before_dist_mm, via_r_mm, plane_sep_mm)
+
+    # Fallback when board has no parsed/verified GND copper polygons at all
+    if not copper_verified:
+        coords = _find_safe_via_positions(
+            tx.project,
+            gnd_net,
+            (ax, ay),
+            count=count,
+            pitch_mil=max(d_mil + 8.0, 30.0),
+            via_diam_mil=d_mil,
+            hole_diam_mil=h_mil,
+            min_clearance_mil=min_clearance_mil,
+        )
+        if not coords:
+            return OperatorOutput(
+                False,
+                "add_return_stitching_via",
+                0,
+                [],
+                f"No collision-free {gnd_net} stitching via sites near {location_mil}",
+                {"copper_verified": False},
+            )
+        records = [
+            ("VIA", new_element_id(), make_via_payload(
+                net_name=gnd_net, center_x=x, center_y=y, hole_diameter=h_mil, via_diameter=d_mil,
+            ))
+            for x, y in coords
+        ]
+        lines = tx.append_records(records)
+        best_dist_mm = min(math.hypot(x - ax, y - ay) * MIL_TO_MM for x, y in coords)
+        delta_l_after = twin_via_inductance_nh(max(best_dist_mm, via_r_mm * 2.1), via_r_mm, plane_sep_mm)
+        return OperatorOutput(
+            ok=True,
+            operator="add_return_stitching_via",
+            records_appended=len(lines),
+            appended_lines=lines,
+            summary=(
+                f"Placed {len(coords)} {gnd_net} stitching via(s) ({h_mil:g}/{d_mil:g}mil, unverified copper fallback) "
+                f"near {location_mil}"
+            ),
+            details={
+                "placed_vias": coords,
+                "hole_mil": h_mil,
+                "via_diam_mil": d_mil,
+                "stitch_layers": [],
+                "copper_verified": False,
+                "delta_l_before_nh": round(delta_l_before, 3),
+                "delta_l_after_nh": round(delta_l_after, 3),
+                "candidates_evaluated": len(coords),
+            },
+        )
+
+    # Multi-layer obstacle tree across all active copper layers
+    near_b = (ax - search_r - d_mil - 30.0, ay - search_r - d_mil - 30.0,
+              ax + search_r + d_mil + 30.0, ay + search_r + d_mil + 30.0)
+    all_obs: List[Polygon] = []
+    for lid in copper.layers:
+        all_obs.extend(
+            _foreign_obstacles(tx.project, gnd_net, lid, near_bounds=near_b, pour_pad_throat_mil=20.0)
+        )
+    obs_tree = STRtree(all_obs) if all_obs else None
+
+    existing_vias = [
+        Point(v.x, v.y)
+        for v in tx.project.vias.values()
+        if abs(v.x - ax) <= search_r + d_mil + 30.0 and abs(v.y - ay) <= search_r + d_mil + 30.0
+    ]
+    drill_holes: List[Tuple[float, float, float]] = []
+    for pad in tx.project.all_pads():
+        if pad.hole_diameter > 0.5 and abs(pad.x - ax) <= search_r + 60.0 and abs(pad.y - ay) <= search_r + 60.0:
+            drill_holes.append((pad.x, pad.y, max(pad.hole_diameter * 0.5, max(pad.width, pad.height) * 0.35)))
+    for mh in tx.project.mounting_holes:
+        if abs(mh.x - ax) <= search_r + 60.0 and abs(mh.y - ay) <= search_r + 60.0:
+            drill_holes.append((mh.x, mh.y, max(mh.hole_diameter, mh.width, mh.height, 30.0) * 0.5))
+
+    board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
+    board_safe = board_poly.buffer(-(d_mil * 0.5 + 14.0)) if board_poly and board_poly.is_valid else None
+
+    # Concentric ring + 12-sector angular sampling around location_mil
+    min_via_spacing = max(d_mil + 8.0, 28.0)
+    via_hole_r = h_mil * 0.5
+    via_pad_r = d_mil * 0.5
+    min_annular_contact = 0.50 * math.pi * (via_pad_r ** 2)
+
+    raw_points: List[Tuple[float, float, int]] = [(round(ax, 3), round(ay, 3), -1)]
+    r_start = max(d_mil + 8.0, 24.0)
+    r_cur = r_start
+    while r_cur <= search_r + 1e-6:
+        for sector in range(12):
+            ang = sector * (math.pi / 6.0)
+            cx = round(ax + r_cur * math.cos(ang), 3)
+            cy = round(ay + r_cur * math.sin(ang), 3)
+            raw_points.append((cx, cy, sector))
+        r_cur += 14.0
+
+    # Evaluate valid copper-verified candidates
+    evaluated: List[Tuple[float, float, float, float, float, int]] = []
+    # tuple: (cand_dl, spacing_mm, -copper_margin_mil, cx, cy, sector)
+    for cx, cy, sector in raw_points:
+        pt = Point(cx, cy)
+        if board_safe is not None and not board_safe.contains(pt):
+            continue
+        pad_disc = pt.buffer(via_pad_r, quad_segs=8)
+        # Strict copper verification on every target reference layer (never inside a cutout/void!)
+        copper_margins: List[float] = []
+        copper_ok = True
+        for lid in stitch_layers:
+            layer_cu = copper_by_layer[lid]
+            if not layer_cu.covers(pt):
+                copper_ok = False
+                break
+            if layer_cu.intersection(pad_disc).area < min_annular_contact:
+                copper_ok = False
+                break
+            copper_margins.append(float(pt.distance(layer_cu.boundary)))
+        if not copper_ok:
+            continue
+
+        vp = pt.buffer(via_pad_r + min_clearance_mil, quad_segs=6)
+        if obs_tree is not None and len(obs_tree.query(vp, predicate="intersects")) > 0:
+            continue
+        if any(math.hypot(cx - hx, cy - hy) < (hr + via_hole_r + 15.0) for hx, hy, hr in drill_holes):
+            continue
+        if any(pt.distance(ev) < min_via_spacing * 0.85 for ev in existing_vias):
+            continue
+
+        spacing_mm = math.hypot(cx - ax, cy - ay) * MIL_TO_MM
+        cand_dl = twin_via_inductance_nh(max(spacing_mm, via_r_mm * 2.1), via_r_mm, plane_sep_mm)
+        cu_margin = min(copper_margins) if copper_margins else 0.0
+        evaluated.append((cand_dl, spacing_mm, -cu_margin, cx, cy, sector))
+
+    if not evaluated:
+        return OperatorOutput(
+            False,
+            "add_return_stitching_via",
+            0,
+            [],
+            f"No verified copper & collision-free {gnd_net} stitching site on layers {stitch_layers} near {location_mil}",
+            {
+                "copper_verified": True,
+                "stitch_layers": stitch_layers,
+                "hole_mil": h_mil,
+                "via_diam_mil": d_mil,
+                "candidates_evaluated": len(raw_points),
+            },
+        )
+
+    evaluated.sort(key=lambda item: (item[0], item[1], item[2], item[3], item[4]))
+
+    # Pick optimal via(s): first minimize delta_L; for additional vias prefer opposite/distinct angular sectors
+    chosen: List[Tuple[float, float, float, int]] = []  # (cx, cy, cand_dl, sector)
+    for cand_dl, _sp, _neg_m, cx, cy, sector in evaluated:
+        if len(chosen) >= count:
+            break
+        if any(math.hypot(cx - px, cy - py) < min_via_spacing for px, py, _dl, _sec in chosen):
+            continue
+        if chosen and len(chosen) == 1 and sector >= 0 and chosen[0][3] >= 0:
+            # Prefer an angularly distinct sector if one exists close in delta_L
+            ang_diff = min((sector - chosen[0][3]) % 12, (chosen[0][3] - sector) % 12)
+            if ang_diff < 2:
+                alt = next(
+                    (
+                        c for c in evaluated
+                        if c[5] >= 0
+                        and min((c[5] - chosen[0][3]) % 12, (chosen[0][3] - c[5]) % 12) >= 2
+                        and c[0] <= cand_dl * 1.18 + 0.08
+                        and all(math.hypot(c[3] - px, c[4] - py) >= min_via_spacing for px, py, _dl, _sec in chosen)
+                    ),
+                    None,
+                )
+                if alt is not None:
+                    chosen.append((alt[3], alt[4], alt[0], alt[5]))
+                    continue
+        chosen.append((cx, cy, cand_dl, sector))
+
+    coords = [(cx, cy) for cx, cy, _dl, _sec in chosen]
+    records = [
+        ("VIA", new_element_id(), make_via_payload(
+            net_name=gnd_net, center_x=x, center_y=y, hole_diameter=h_mil, via_diameter=d_mil,
+        ))
+        for x, y in coords
+    ]
+    lines = tx.append_records(records)
+    delta_l_after = min(dl for _cx, _cy, dl, _sec in chosen)
+    return OperatorOutput(
+        ok=True,
+        operator="add_return_stitching_via",
+        records_appended=len(lines),
+        appended_lines=lines,
+        summary=(
+            f"Placed {len(coords)} copper-verified {gnd_net} stitching via(s) ({h_mil:g}/{d_mil:g}mil) "
+            f"on L{stitch_layers} near {location_mil}: ΔL {delta_l_before:.2f}→{delta_l_after:.2f}nH"
+        ),
+        details={
+            "placed_vias": coords,
+            "hole_mil": h_mil,
+            "via_diam_mil": d_mil,
+            "stitch_layers": stitch_layers,
+            "copper_verified": True,
+            "delta_l_before_nh": round(delta_l_before, 3),
+            "delta_l_after_nh": round(delta_l_after, 3),
+            "delta_l_reduction_nh": round(max(0.0, delta_l_before - delta_l_after), 3),
+            "candidates_evaluated": len(evaluated),
+        },
+    )
 
 
 def op_fix_silkscreen_and_dfm(
