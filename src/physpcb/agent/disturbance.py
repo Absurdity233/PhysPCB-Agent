@@ -108,6 +108,8 @@ def select(rows, origin, spec):
         chosen = origin
         outcome, reason = "REFUSED", "本次预算内未找到通过全部必检条件的方案，保留原板"
         cs = origin["corners"]
+        if any(row.get("design_limits", {}).get("failed") for row in rows):
+            advice.append("检查各候选的最差工况裕量、改铜面积和过孔变动数，优先在预算内调整走廊或分流位置。")
         if any(not c["verified"] for c in cs):
             advice.append("核对供电和回流焊盘、铜区连通性及网格收敛记录。")
         if any(c["element_violations"] or not c["within_limits"] for c in cs):

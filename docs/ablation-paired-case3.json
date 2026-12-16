@@ -1,0 +1,2268 @@
+{
+  "version": "1.7.0",
+  "schema": 1,
+  "scope": "paired_seed_descriptive",
+  "seeds": [
+    17,
+    29,
+    41
+  ],
+  "seed_count": 3,
+  "complete": true,
+  "all_offline_passed": false,
+  "all_requested_arms_passed": false,
+  "all_search_methods_passed": true,
+  "signed_off": false,
+  "official_drc": "not_requested",
+  "baseline": {
+    "mode": "rules",
+    "role": "baseline",
+    "provider": null,
+    "n_seeds": 3,
+    "comparable_seeds": 3,
+    "passed_seeds": 0,
+    "pass_rate": 0.0,
+    "seeds": [
+      {
+        "seed": 17,
+        "state": "COMPLETED",
+        "selected": null,
+        "output_sha256": "aff94f88e20ea66d55801ccaf5381746363bf68b8c74dc203401f77a70492c02",
+        "failed": [
+          "dfm"
+        ],
+        "design_limits": {
+          "passed": true,
+          "failed": [],
+          "checks": {
+            "drop_headroom_pct": {
+              "verified": true,
+              "passed": true,
+              "actual": 28.253896615725083,
+              "limit": 58.8,
+              "unit": "mV",
+              "worst_corner": "peak_thin",
+              "nominal_limit": 60.0,
+              "headroom_pct": 2
+            },
+            "thermal_headroom_pct": {
+              "verified": true,
+              "passed": true,
+              "actual": 19.797151420294345,
+              "limit": 28.5,
+              "unit": "°C",
+              "worst_corner": "peak_thin",
+              "nominal_limit": 30.0,
+              "headroom_pct": 5
+            },
+            "max_changed_copper_mm2": {
+              "verified": true,
+              "passed": true,
+              "actual": 49.85954823,
+              "limit": 100,
+              "unit": "mm²"
+            },
+            "max_via_changes": {
+              "verified": true,
+              "passed": true,
+              "actual": 8,
+              "limit": 32,
+              "unit": "count"
+            }
+          }
+        },
+        "offline_passed": false,
+        "worst": {
+          "drop_mv": 28.253896615725083,
+          "temp_c": 19.797151420294345,
+          "dfm": 10,
+          "impedance": 0
+        },
+        "disturbance": {
+          "cost": 57.85954823,
+          "original_copper_mm2": 82.33770273,
+          "changed_copper_mm2": 49.85954823,
+          "removed_copper_mm2": 0.0,
+          "added_copper_mm2": 49.85954823,
+          "via_changes": 8,
+          "changed_tracks": 14,
+          "moved_components": 0,
+          "displacement_mm": 0.0,
+          "assembly_changes": 0,
+          "silk_changes": 0,
+          "retained_pct": 100.0
+        },
+        "planning_s": 0.3697,
+        "elapsed_s": 0.7982,
+        "fallback_count": 0
+      },
+      {
+        "seed": 29,
+        "state": "COMPLETED",
+        "selected": null,
+        "output_sha256": "41f10ec298cd0e945f7a3320dbb90c9710fe14fe21ee6f96301d1c3558319564",
+        "failed": [
+          "dfm"
+        ],
+        "design_limits": {
+          "passed": true,
+          "failed": [],
+          "checks": {
+            "drop_headroom_pct": {
+              "verified": true,
+              "passed": true,
+              "actual": 28.253896615728635,
+              "limit": 58.8,
+              "unit": "mV",
+              "worst_corner": "peak_thin",
+              "nominal_limit": 60.0,
+              "headroom_pct": 2
+            },
+            "thermal_headroom_pct": {
+              "verified": true,
+              "passed": true,
+              "actual": 19.79715142029849,
+              "limit": 28.5,
+              "unit": "°C",
+              "worst_corner": "peak_thin",
+              "nominal_limit": 30.0,
+              "headroom_pct": 5
+            },
+            "max_changed_copper_mm2": {
+              "verified": true,
+              "passed": true,
+              "actual": 49.85954823,
+              "limit": 100,
+              "unit": "mm²"
+            },
+            "max_via_changes": {
+              "verified": true,
+              "passed": true,
+              "actual": 8,
+              "limit": 32,
+              "unit": "count"
+            }
+          }
+        },
+        "offline_passed": false,
+        "worst": {
+          "drop_mv": 28.253896615728635,
+          "temp_c": 19.79715142029849,
+          "dfm": 10,
+          "impedance": 0
+        },
+        "disturbance": {
+          "cost": 57.85954823,
+          "original_copper_mm2": 82.33770273,
+          "changed_copper_mm2": 49.85954823,
+          "removed_copper_mm2": 0.0,
+          "added_copper_mm2": 49.85954823,
+          "via_changes": 8,
+          "changed_tracks": 14,
+          "moved_components": 0,
+          "displacement_mm": 0.0,
+          "assembly_changes": 0,
+          "silk_changes": 0,
+          "retained_pct": 100.0
+        },
+        "planning_s": 0.3395,
+        "elapsed_s": 0.7067,
+        "fallback_count": 0
+      },
+      {
+        "seed": 41,
+        "state": "COMPLETED",
+        "selected": null,
+        "output_sha256": "2098213336a692c6ef71e8d015d5407cfaabbea93d6a6275b85e835870f1a92f",
+        "failed": [
+          "dfm"
+        ],
+        "design_limits": {
+          "passed": true,
+          "failed": [],
+          "checks": {
+            "drop_headroom_pct": {
+              "verified": true,
+              "passed": true,
+              "actual": 28.253896615725083,
+              "limit": 58.8,
+              "unit": "mV",
+              "worst_corner": "peak_thin",
+              "nominal_limit": 60.0,
+              "headroom_pct": 2
+            },
+            "thermal_headroom_pct": {
+              "verified": true,
+              "passed": true,
+              "actual": 19.79715142029324,
+              "limit": 28.5,
+              "unit": "°C",
+              "worst_corner": "peak_thin",
+              "nominal_limit": 30.0,
+              "headroom_pct": 5
+            },
+            "max_changed_copper_mm2": {
+              "verified": true,
+              "passed": true,
+              "actual": 49.85954823,
+              "limit": 100,
+              "unit": "mm²"
+            },
+            "max_via_changes": {
+              "verified": true,
+              "passed": true,
+              "actual": 8,
+              "limit": 32,
+              "unit": "count"
+            }
+          }
+        },
+        "offline_passed": false,
+        "worst": {
+          "drop_mv": 28.253896615725083,
+          "temp_c": 19.79715142029324,
+          "dfm": 10,
+          "impedance": 0
+        },
+        "disturbance": {
+          "cost": 57.85954823,
+          "original_copper_mm2": 82.33770273,
+          "changed_copper_mm2": 49.85954823,
+          "removed_copper_mm2": 0.0,
+          "added_copper_mm2": 49.85954823,
+          "via_changes": 8,
+          "changed_tracks": 14,
+          "moved_components": 0,
+          "displacement_mm": 0.0,
+          "assembly_changes": 0,
+          "silk_changes": 0,
+          "retained_pct": 100.0
+        },
+        "planning_s": 0.3598,
+        "elapsed_s": 0.728,
+        "fallback_count": 0
+      }
+    ],
+    "drop_mv": {
+      "n": 0,
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "values": []
+    },
+    "temp_c": {
+      "n": 0,
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "values": []
+    },
+    "disturbance_cost": {
+      "n": 0,
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "values": []
+    },
+    "changed_copper_mm2": {
+      "n": 0,
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "values": []
+    },
+    "via_changes": {
+      "n": 0,
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "values": []
+    },
+    "planning_s": {
+      "n": 0,
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "values": []
+    },
+    "elapsed_s": {
+      "n": 0,
+      "median": null,
+      "mean": null,
+      "min": null,
+      "max": null,
+      "values": []
+    }
+  },
+  "baseline_all_seeds_passed": false,
+  "statistical_significance_claimed": false,
+  "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+  "project_sha256": "8f4d9bd332f8d30abfb71bfd5f9ec545f816530d58f960ba66a8a3297b83f971",
+  "pcb_uuid": "31fcc6617aca97ff",
+  "benchmark_sha256": "d2967193feae320e0cb9979a96bcf35cf9e317948706af00c2f8362010be2c87",
+  "runs": [
+    {
+      "seed": 17,
+      "run_id": "seed-17",
+      "complete": true,
+      "all_offline_passed": false,
+      "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+      "project_sha256": "8f4d9bd332f8d30abfb71bfd5f9ec545f816530d58f960ba66a8a3297b83f971",
+      "config_sha256": "7fe4b24d1899a94b2eab1f12d1d737db4587b5553609b6d0b1bac92a4e0b1089",
+      "benchmark_sha256": "d2967193feae320e0cb9979a96bcf35cf9e317948706af00c2f8362010be2c87"
+    },
+    {
+      "seed": 29,
+      "run_id": "seed-29",
+      "complete": true,
+      "all_offline_passed": false,
+      "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+      "project_sha256": "8f4d9bd332f8d30abfb71bfd5f9ec545f816530d58f960ba66a8a3297b83f971",
+      "config_sha256": "93ebe759c705b2ff0368b749ef2ca44fb8ca279d70884f11c55bab24b079703d",
+      "benchmark_sha256": "d2967193feae320e0cb9979a96bcf35cf9e317948706af00c2f8362010be2c87"
+    },
+    {
+      "seed": 41,
+      "run_id": "seed-41",
+      "complete": true,
+      "all_offline_passed": false,
+      "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
+      "project_sha256": "8f4d9bd332f8d30abfb71bfd5f9ec545f816530d58f960ba66a8a3297b83f971",
+      "config_sha256": "0d382fab8ddbde869404e775c3b7f3f53234702a46a53fef0a698c975e0a036f",
+      "benchmark_sha256": "d2967193feae320e0cb9979a96bcf35cf9e317948706af00c2f8362010be2c87"
+    }
+  ],
+  "arms": [
+    {
+      "mode": "autonomous",
+      "role": "search_method",
+      "provider": null,
+      "n_seeds": 3,
+      "comparable_seeds": 3,
+      "passed_seeds": 3,
+      "pass_rate": 1.0,
+      "seeds": [
+        {
+          "seed": 17,
+          "state": "COMPLETED",
+          "selected": "c03",
+          "output_sha256": "747531fe0131e705b6f95f740edd3af298a3660bdc86b9398b02f13e73fef563",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 37.86203944375366,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 26.891937509025475,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 37.90116284,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 37.86203944375366,
+            "temp_c": 26.891937509025475,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 46.90116284,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 37.90116284,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 37.90116284,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 3.9169,
+          "elapsed_s": 4.3619,
+          "fallback_count": 0
+        },
+        {
+          "seed": 29,
+          "state": "COMPLETED",
+          "selected": "c03",
+          "output_sha256": "747531fe0131e705b6f95f740edd3af298a3660bdc86b9398b02f13e73fef563",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 37.86203944375366,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 26.891937509025475,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 37.90116284,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 37.86203944375366,
+            "temp_c": 26.891937509025475,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 46.90116284,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 37.90116284,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 37.90116284,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 4.3997,
+          "elapsed_s": 4.8317,
+          "fallback_count": 0
+        },
+        {
+          "seed": 41,
+          "state": "COMPLETED",
+          "selected": "c03",
+          "output_sha256": "747531fe0131e705b6f95f740edd3af298a3660bdc86b9398b02f13e73fef563",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 37.86203944375366,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 26.891937509025475,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 37.90116284,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 37.86203944375366,
+            "temp_c": 26.891937509025475,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 46.90116284,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 37.90116284,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 37.90116284,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 4.0151,
+          "elapsed_s": 4.5444,
+          "fallback_count": 0
+        }
+      ],
+      "drop_mv": {
+        "n": 3,
+        "median": 37.862039,
+        "mean": 37.862039,
+        "min": 37.862039,
+        "max": 37.862039,
+        "values": [
+          37.862039,
+          37.862039,
+          37.862039
+        ]
+      },
+      "temp_c": {
+        "n": 3,
+        "median": 26.891938,
+        "mean": 26.891938,
+        "min": 26.891938,
+        "max": 26.891938,
+        "values": [
+          26.891938,
+          26.891938,
+          26.891938
+        ]
+      },
+      "disturbance_cost": {
+        "n": 3,
+        "median": 46.901163,
+        "mean": 46.901163,
+        "min": 46.901163,
+        "max": 46.901163,
+        "values": [
+          46.901163,
+          46.901163,
+          46.901163
+        ]
+      },
+      "changed_copper_mm2": {
+        "n": 3,
+        "median": 37.901163,
+        "mean": 37.901163,
+        "min": 37.901163,
+        "max": 37.901163,
+        "values": [
+          37.901163,
+          37.901163,
+          37.901163
+        ]
+      },
+      "via_changes": {
+        "n": 3,
+        "median": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "max": 8.0,
+        "values": [
+          8.0,
+          8.0,
+          8.0
+        ]
+      },
+      "planning_s": {
+        "n": 3,
+        "median": 4.0151,
+        "mean": 4.110567,
+        "min": 3.9169,
+        "max": 4.3997,
+        "values": [
+          3.9169,
+          4.0151,
+          4.3997
+        ]
+      },
+      "elapsed_s": {
+        "n": 3,
+        "median": 4.5444,
+        "mean": 4.579333,
+        "min": 4.3619,
+        "max": 4.8317,
+        "values": [
+          4.3619,
+          4.5444,
+          4.8317
+        ]
+      }
+    },
+    {
+      "mode": "bayesian",
+      "role": "search_method",
+      "provider": null,
+      "n_seeds": 3,
+      "comparable_seeds": 3,
+      "passed_seeds": 3,
+      "pass_rate": 1.0,
+      "seeds": [
+        {
+          "seed": 17,
+          "state": "COMPLETED",
+          "selected": "c16",
+          "output_sha256": "3de2667db5b81919cdc37f0a56658a2ea2d7b6bf08de7b353ff67732596373ba",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 28.454357135736075,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 19.964649747486796,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 49.60604063,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 28.454357135736075,
+            "temp_c": 19.964649747486796,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 58.60604063,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 49.60604063,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 49.60604063,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 3.1992,
+          "elapsed_s": 3.6384,
+          "fallback_count": 0
+        },
+        {
+          "seed": 29,
+          "state": "COMPLETED",
+          "selected": "c04",
+          "output_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 29.288749474694953,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 20.559484450257376,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 48.168451,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 29.288749474694953,
+            "temp_c": 20.559484450257376,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.168451,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 48.168451,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 48.168451,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 3.9806,
+          "elapsed_s": 4.3679,
+          "fallback_count": 0
+        },
+        {
+          "seed": 41,
+          "state": "COMPLETED",
+          "selected": "c04",
+          "output_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 29.288749474694953,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 20.559484450257376,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 48.168451,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 29.288749474694953,
+            "temp_c": 20.559484450257376,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.168451,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 48.168451,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 48.168451,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 4.217,
+          "elapsed_s": 4.6725,
+          "fallback_count": 0
+        }
+      ],
+      "drop_mv": {
+        "n": 3,
+        "median": 29.288749,
+        "mean": 29.010619,
+        "min": 28.454357,
+        "max": 29.288749,
+        "values": [
+          28.454357,
+          29.288749,
+          29.288749
+        ]
+      },
+      "temp_c": {
+        "n": 3,
+        "median": 20.559484,
+        "mean": 20.361206,
+        "min": 19.96465,
+        "max": 20.559484,
+        "values": [
+          19.96465,
+          20.559484,
+          20.559484
+        ]
+      },
+      "disturbance_cost": {
+        "n": 3,
+        "median": 57.168451,
+        "mean": 57.647648,
+        "min": 57.168451,
+        "max": 58.606041,
+        "values": [
+          57.168451,
+          57.168451,
+          58.606041
+        ]
+      },
+      "changed_copper_mm2": {
+        "n": 3,
+        "median": 48.168451,
+        "mean": 48.647648,
+        "min": 48.168451,
+        "max": 49.606041,
+        "values": [
+          48.168451,
+          48.168451,
+          49.606041
+        ]
+      },
+      "via_changes": {
+        "n": 3,
+        "median": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "max": 8.0,
+        "values": [
+          8.0,
+          8.0,
+          8.0
+        ]
+      },
+      "planning_s": {
+        "n": 3,
+        "median": 3.9806,
+        "mean": 3.798933,
+        "min": 3.1992,
+        "max": 4.217,
+        "values": [
+          3.1992,
+          3.9806,
+          4.217
+        ]
+      },
+      "elapsed_s": {
+        "n": 3,
+        "median": 4.3679,
+        "mean": 4.226267,
+        "min": 3.6384,
+        "max": 4.6725,
+        "values": [
+          3.6384,
+          4.3679,
+          4.6725
+        ]
+      }
+    },
+    {
+      "mode": "hybrid",
+      "role": "search_method",
+      "provider": null,
+      "n_seeds": 3,
+      "comparable_seeds": 3,
+      "passed_seeds": 3,
+      "pass_rate": 1.0,
+      "seeds": [
+        {
+          "seed": 17,
+          "state": "COMPLETED",
+          "selected": "c04",
+          "output_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 29.288749474694953,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 20.559484450257376,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 48.168451,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 29.288749474694953,
+            "temp_c": 20.559484450257376,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.168451,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 48.168451,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 48.168451,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 3.9821,
+          "elapsed_s": 4.3937,
+          "fallback_count": 0
+        },
+        {
+          "seed": 29,
+          "state": "COMPLETED",
+          "selected": "c04",
+          "output_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 29.288749474694953,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 20.559484450257376,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 48.168451,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 29.288749474694953,
+            "temp_c": 20.559484450257376,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.168451,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 48.168451,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 48.168451,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 3.3871,
+          "elapsed_s": 3.8159,
+          "fallback_count": 0
+        },
+        {
+          "seed": 41,
+          "state": "COMPLETED",
+          "selected": "c04",
+          "output_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 29.288749474694953,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 20.559484450257376,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 48.168451,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 29.288749474694953,
+            "temp_c": 20.559484450257376,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.168451,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 48.168451,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 48.168451,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 3.3083,
+          "elapsed_s": 3.7431,
+          "fallback_count": 0
+        }
+      ],
+      "drop_mv": {
+        "n": 3,
+        "median": 29.288749,
+        "mean": 29.288749,
+        "min": 29.288749,
+        "max": 29.288749,
+        "values": [
+          29.288749,
+          29.288749,
+          29.288749
+        ]
+      },
+      "temp_c": {
+        "n": 3,
+        "median": 20.559484,
+        "mean": 20.559484,
+        "min": 20.559484,
+        "max": 20.559484,
+        "values": [
+          20.559484,
+          20.559484,
+          20.559484
+        ]
+      },
+      "disturbance_cost": {
+        "n": 3,
+        "median": 57.168451,
+        "mean": 57.168451,
+        "min": 57.168451,
+        "max": 57.168451,
+        "values": [
+          57.168451,
+          57.168451,
+          57.168451
+        ]
+      },
+      "changed_copper_mm2": {
+        "n": 3,
+        "median": 48.168451,
+        "mean": 48.168451,
+        "min": 48.168451,
+        "max": 48.168451,
+        "values": [
+          48.168451,
+          48.168451,
+          48.168451
+        ]
+      },
+      "via_changes": {
+        "n": 3,
+        "median": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "max": 8.0,
+        "values": [
+          8.0,
+          8.0,
+          8.0
+        ]
+      },
+      "planning_s": {
+        "n": 3,
+        "median": 3.3871,
+        "mean": 3.559167,
+        "min": 3.3083,
+        "max": 3.9821,
+        "values": [
+          3.3083,
+          3.3871,
+          3.9821
+        ]
+      },
+      "elapsed_s": {
+        "n": 3,
+        "median": 3.8159,
+        "mean": 3.984233,
+        "min": 3.7431,
+        "max": 4.3937,
+        "values": [
+          3.7431,
+          3.8159,
+          4.3937
+        ]
+      }
+    },
+    {
+      "mode": "nsga2",
+      "role": "search_method",
+      "provider": null,
+      "n_seeds": 3,
+      "comparable_seeds": 3,
+      "passed_seeds": 3,
+      "pass_rate": 1.0,
+      "seeds": [
+        {
+          "seed": 17,
+          "state": "COMPLETED",
+          "selected": "c04",
+          "output_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 29.288749474694953,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 20.559484450257376,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 48.168451,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 29.288749474694953,
+            "temp_c": 20.559484450257376,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.168451,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 48.168451,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 48.168451,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 4.2745,
+          "elapsed_s": 4.6939,
+          "fallback_count": 0
+        },
+        {
+          "seed": 29,
+          "state": "COMPLETED",
+          "selected": "c15",
+          "output_sha256": "920445ae8c20ea62105af0d7add4eb755cee1bd214d8d061505f800c8e0f840d",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 27.266889699328445,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 19.09859646074107,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 51.8153825,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 27.266889699328445,
+            "temp_c": 19.09859646074107,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 60.8153825,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 51.8153825,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 51.8153825,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 4.2199,
+          "elapsed_s": 4.7293,
+          "fallback_count": 0
+        },
+        {
+          "seed": 41,
+          "state": "COMPLETED",
+          "selected": "c15",
+          "output_sha256": "d5b136a676ae4c377b89cfd9c42b257eb570eafa09c6c7ee5c933a3765a413d4",
+          "failed": [],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 28.551145028711034,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 20.043377716038183,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 49.56554131,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": true,
+          "worst": {
+            "drop_mv": 28.551145028711034,
+            "temp_c": 20.043377716038183,
+            "dfm": 0,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 58.56554131,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 49.56554131,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 49.56554131,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 10,
+            "retained_pct": 100.0
+          },
+          "planning_s": 4.9072,
+          "elapsed_s": 5.3823,
+          "fallback_count": 0
+        }
+      ],
+      "drop_mv": {
+        "n": 3,
+        "median": 28.551145,
+        "mean": 28.368928,
+        "min": 27.26689,
+        "max": 29.288749,
+        "values": [
+          27.26689,
+          28.551145,
+          29.288749
+        ]
+      },
+      "temp_c": {
+        "n": 3,
+        "median": 20.043378,
+        "mean": 19.900486,
+        "min": 19.098596,
+        "max": 20.559484,
+        "values": [
+          19.098596,
+          20.043378,
+          20.559484
+        ]
+      },
+      "disturbance_cost": {
+        "n": 3,
+        "median": 58.565541,
+        "mean": 58.849792,
+        "min": 57.168451,
+        "max": 60.815382,
+        "values": [
+          57.168451,
+          58.565541,
+          60.815382
+        ]
+      },
+      "changed_copper_mm2": {
+        "n": 3,
+        "median": 49.565541,
+        "mean": 49.849792,
+        "min": 48.168451,
+        "max": 51.815382,
+        "values": [
+          48.168451,
+          49.565541,
+          51.815382
+        ]
+      },
+      "via_changes": {
+        "n": 3,
+        "median": 8.0,
+        "mean": 8.0,
+        "min": 8.0,
+        "max": 8.0,
+        "values": [
+          8.0,
+          8.0,
+          8.0
+        ]
+      },
+      "planning_s": {
+        "n": 3,
+        "median": 4.2745,
+        "mean": 4.4672,
+        "min": 4.2199,
+        "max": 4.9072,
+        "values": [
+          4.2199,
+          4.2745,
+          4.9072
+        ]
+      },
+      "elapsed_s": {
+        "n": 3,
+        "median": 4.7293,
+        "mean": 4.935167,
+        "min": 4.6939,
+        "max": 5.3823,
+        "values": [
+          4.6939,
+          4.7293,
+          5.3823
+        ]
+      }
+    },
+    {
+      "mode": "rules",
+      "role": "baseline",
+      "provider": null,
+      "n_seeds": 3,
+      "comparable_seeds": 3,
+      "passed_seeds": 0,
+      "pass_rate": 0.0,
+      "seeds": [
+        {
+          "seed": 17,
+          "state": "COMPLETED",
+          "selected": null,
+          "output_sha256": "aff94f88e20ea66d55801ccaf5381746363bf68b8c74dc203401f77a70492c02",
+          "failed": [
+            "dfm"
+          ],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 28.253896615725083,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 19.797151420294345,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 49.85954823,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": false,
+          "worst": {
+            "drop_mv": 28.253896615725083,
+            "temp_c": 19.797151420294345,
+            "dfm": 10,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.85954823,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 49.85954823,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 49.85954823,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 0,
+            "retained_pct": 100.0
+          },
+          "planning_s": 0.3697,
+          "elapsed_s": 0.7982,
+          "fallback_count": 0
+        },
+        {
+          "seed": 29,
+          "state": "COMPLETED",
+          "selected": null,
+          "output_sha256": "41f10ec298cd0e945f7a3320dbb90c9710fe14fe21ee6f96301d1c3558319564",
+          "failed": [
+            "dfm"
+          ],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 28.253896615728635,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 19.79715142029849,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 49.85954823,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": false,
+          "worst": {
+            "drop_mv": 28.253896615728635,
+            "temp_c": 19.79715142029849,
+            "dfm": 10,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.85954823,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 49.85954823,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 49.85954823,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 0,
+            "retained_pct": 100.0
+          },
+          "planning_s": 0.3395,
+          "elapsed_s": 0.7067,
+          "fallback_count": 0
+        },
+        {
+          "seed": 41,
+          "state": "COMPLETED",
+          "selected": null,
+          "output_sha256": "2098213336a692c6ef71e8d015d5407cfaabbea93d6a6275b85e835870f1a92f",
+          "failed": [
+            "dfm"
+          ],
+          "design_limits": {
+            "passed": true,
+            "failed": [],
+            "checks": {
+              "drop_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 28.253896615725083,
+                "limit": 58.8,
+                "unit": "mV",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 60.0,
+                "headroom_pct": 2
+              },
+              "thermal_headroom_pct": {
+                "verified": true,
+                "passed": true,
+                "actual": 19.79715142029324,
+                "limit": 28.5,
+                "unit": "°C",
+                "worst_corner": "peak_thin",
+                "nominal_limit": 30.0,
+                "headroom_pct": 5
+              },
+              "max_changed_copper_mm2": {
+                "verified": true,
+                "passed": true,
+                "actual": 49.85954823,
+                "limit": 100,
+                "unit": "mm²"
+              },
+              "max_via_changes": {
+                "verified": true,
+                "passed": true,
+                "actual": 8,
+                "limit": 32,
+                "unit": "count"
+              }
+            }
+          },
+          "offline_passed": false,
+          "worst": {
+            "drop_mv": 28.253896615725083,
+            "temp_c": 19.79715142029324,
+            "dfm": 10,
+            "impedance": 0
+          },
+          "disturbance": {
+            "cost": 57.85954823,
+            "original_copper_mm2": 82.33770273,
+            "changed_copper_mm2": 49.85954823,
+            "removed_copper_mm2": 0.0,
+            "added_copper_mm2": 49.85954823,
+            "via_changes": 8,
+            "changed_tracks": 14,
+            "moved_components": 0,
+            "displacement_mm": 0.0,
+            "assembly_changes": 0,
+            "silk_changes": 0,
+            "retained_pct": 100.0
+          },
+          "planning_s": 0.3598,
+          "elapsed_s": 0.728,
+          "fallback_count": 0
+        }
+      ],
+      "drop_mv": {
+        "n": 0,
+        "median": null,
+        "mean": null,
+        "min": null,
+        "max": null,
+        "values": []
+      },
+      "temp_c": {
+        "n": 0,
+        "median": null,
+        "mean": null,
+        "min": null,
+        "max": null,
+        "values": []
+      },
+      "disturbance_cost": {
+        "n": 0,
+        "median": null,
+        "mean": null,
+        "min": null,
+        "max": null,
+        "values": []
+      },
+      "changed_copper_mm2": {
+        "n": 0,
+        "median": null,
+        "mean": null,
+        "min": null,
+        "max": null,
+        "values": []
+      },
+      "via_changes": {
+        "n": 0,
+        "median": null,
+        "mean": null,
+        "min": null,
+        "max": null,
+        "values": []
+      },
+      "planning_s": {
+        "n": 0,
+        "median": null,
+        "mean": null,
+        "min": null,
+        "max": null,
+        "values": []
+      },
+      "elapsed_s": {
+        "n": 0,
+        "median": null,
+        "mean": null,
+        "min": null,
+        "max": null,
+        "values": []
+      }
+    }
+  ],
+  "paired_comparisons": [
+    {
+      "method": "autonomous",
+      "reference": "hybrid",
+      "paired_passed_seeds": [
+        17,
+        29,
+        41
+      ],
+      "delta_first_minus_reference": {
+        "drop_mv": {
+          "n": 3,
+          "median": 8.57329,
+          "mean": 8.57329,
+          "min": 8.57329,
+          "max": 8.57329,
+          "values": [
+            8.57329,
+            8.57329,
+            8.57329
+          ]
+        },
+        "temp_c": {
+          "n": 3,
+          "median": 6.332453,
+          "mean": 6.332453,
+          "min": 6.332453,
+          "max": 6.332453,
+          "values": [
+            6.332453,
+            6.332453,
+            6.332453
+          ]
+        },
+        "disturbance_cost": {
+          "n": 3,
+          "median": -10.267288,
+          "mean": -10.267288,
+          "min": -10.267288,
+          "max": -10.267288,
+          "values": [
+            -10.267288,
+            -10.267288,
+            -10.267288
+          ]
+        },
+        "changed_copper_mm2": {
+          "n": 3,
+          "median": -10.267288,
+          "mean": -10.267288,
+          "min": -10.267288,
+          "max": -10.267288,
+          "values": [
+            -10.267288,
+            -10.267288,
+            -10.267288
+          ]
+        },
+        "via_changes": {
+          "n": 3,
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "first_lower_disturbance": 3,
+      "interpretation": "描述性配对差值；不据少量种子推断统计显著性"
+    },
+    {
+      "method": "hybrid",
+      "reference": "bayesian",
+      "paired_passed_seeds": [
+        17,
+        29,
+        41
+      ],
+      "delta_first_minus_reference": {
+        "drop_mv": {
+          "n": 3,
+          "median": 0.0,
+          "mean": 0.278131,
+          "min": 0.0,
+          "max": 0.834392,
+          "values": [
+            0.0,
+            0.0,
+            0.834392
+          ]
+        },
+        "temp_c": {
+          "n": 3,
+          "median": 0.0,
+          "mean": 0.198278,
+          "min": 0.0,
+          "max": 0.594835,
+          "values": [
+            0.0,
+            0.0,
+            0.594835
+          ]
+        },
+        "disturbance_cost": {
+          "n": 3,
+          "median": 0.0,
+          "mean": -0.479197,
+          "min": -1.43759,
+          "max": 0.0,
+          "values": [
+            -1.43759,
+            0.0,
+            0.0
+          ]
+        },
+        "changed_copper_mm2": {
+          "n": 3,
+          "median": 0.0,
+          "mean": -0.479197,
+          "min": -1.43759,
+          "max": 0.0,
+          "values": [
+            -1.43759,
+            0.0,
+            0.0
+          ]
+        },
+        "via_changes": {
+          "n": 3,
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "first_lower_disturbance": 1,
+      "interpretation": "描述性配对差值；不据少量种子推断统计显著性"
+    },
+    {
+      "method": "hybrid",
+      "reference": "nsga2",
+      "paired_passed_seeds": [
+        17,
+        29,
+        41
+      ],
+      "delta_first_minus_reference": {
+        "drop_mv": {
+          "n": 3,
+          "median": 0.737604,
+          "mean": 0.919821,
+          "min": 0.0,
+          "max": 2.02186,
+          "values": [
+            0.0,
+            0.737604,
+            2.02186
+          ]
+        },
+        "temp_c": {
+          "n": 3,
+          "median": 0.516107,
+          "mean": 0.658998,
+          "min": 0.0,
+          "max": 1.460888,
+          "values": [
+            0.0,
+            0.516107,
+            1.460888
+          ]
+        },
+        "disturbance_cost": {
+          "n": 3,
+          "median": -1.39709,
+          "mean": -1.681341,
+          "min": -3.646932,
+          "max": 0.0,
+          "values": [
+            -3.646932,
+            -1.39709,
+            0.0
+          ]
+        },
+        "changed_copper_mm2": {
+          "n": 3,
+          "median": -1.39709,
+          "mean": -1.681341,
+          "min": -3.646932,
+          "max": 0.0,
+          "values": [
+            -3.646932,
+            -1.39709,
+            0.0
+          ]
+        },
+        "via_changes": {
+          "n": 3,
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "first_lower_disturbance": 2,
+      "interpretation": "描述性配对差值；不据少量种子推断统计显著性"
+    },
+    {
+      "method": "autonomous",
+      "reference": "nsga2",
+      "paired_passed_seeds": [
+        17,
+        29,
+        41
+      ],
+      "delta_first_minus_reference": {
+        "drop_mv": {
+          "n": 3,
+          "median": 9.310894,
+          "mean": 9.493111,
+          "min": 8.57329,
+          "max": 10.59515,
+          "values": [
+            8.57329,
+            9.310894,
+            10.59515
+          ]
+        },
+        "temp_c": {
+          "n": 3,
+          "median": 6.84856,
+          "mean": 6.991451,
+          "min": 6.332453,
+          "max": 7.793341,
+          "values": [
+            6.332453,
+            6.84856,
+            7.793341
+          ]
+        },
+        "disturbance_cost": {
+          "n": 3,
+          "median": -11.664378,
+          "mean": -11.948629,
+          "min": -13.91422,
+          "max": -10.267288,
+          "values": [
+            -13.91422,
+            -11.664378,
+            -10.267288
+          ]
+        },
+        "changed_copper_mm2": {
+          "n": 3,
+          "median": -11.664378,
+          "mean": -11.948629,
+          "min": -13.91422,
+          "max": -10.267288,
+          "values": [
+            -13.91422,
+            -11.664378,
+            -10.267288
+          ]
+        },
+        "via_changes": {
+          "n": 3,
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "first_lower_disturbance": 3,
+      "interpretation": "描述性配对差值；不据少量种子推断统计显著性"
+    },
+    {
+      "method": "autonomous",
+      "reference": "bayesian",
+      "paired_passed_seeds": [
+        17,
+        29,
+        41
+      ],
+      "delta_first_minus_reference": {
+        "drop_mv": {
+          "n": 3,
+          "median": 8.57329,
+          "mean": 8.851421,
+          "min": 8.57329,
+          "max": 9.407682,
+          "values": [
+            8.57329,
+            8.57329,
+            9.407682
+          ]
+        },
+        "temp_c": {
+          "n": 3,
+          "median": 6.332453,
+          "mean": 6.530731,
+          "min": 6.332453,
+          "max": 6.927288,
+          "values": [
+            6.332453,
+            6.332453,
+            6.927288
+          ]
+        },
+        "disturbance_cost": {
+          "n": 3,
+          "median": -10.267288,
+          "mean": -10.746485,
+          "min": -11.704878,
+          "max": -10.267288,
+          "values": [
+            -11.704878,
+            -10.267288,
+            -10.267288
+          ]
+        },
+        "changed_copper_mm2": {
+          "n": 3,
+          "median": -10.267288,
+          "mean": -10.746485,
+          "min": -11.704878,
+          "max": -10.267288,
+          "values": [
+            -11.704878,
+            -10.267288,
+            -10.267288
+          ]
+        },
+        "via_changes": {
+          "n": 3,
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "first_lower_disturbance": 3,
+      "interpretation": "描述性配对差值；不据少量种子推断统计显著性"
+    }
+  ],
+  "reused_seeds": [],
+  "config_sha256": "3dbdb73a9107579dda6335c9a8d59eb991f0aed23c90adbb6d90fff19f6fc962",
+  "settings": {
+    "workers": 2,
+    "design_limits": {
+      "drop_headroom_pct": 2,
+      "thermal_headroom_pct": 5,
+      "max_changed_copper_mm2": 100,
+      "max_via_changes": 32
+    },
+    "max_candidates": 4,
+    "max_rounds": 2,
+    "corners": [
+      {
+        "name": "nominal",
+        "current_scale": 1.0,
+        "heat_scale": 1.0,
+        "copper_scale": 1.0,
+        "width_delta_mil": 0.0,
+        "ambient_delta_c": 0.0
+      },
+      {
+        "name": "peak_thin",
+        "current_scale": 1.1,
+        "heat_scale": 1.1,
+        "copper_scale": 0.9,
+        "width_delta_mil": -0.5,
+        "ambient_delta_c": 0.0
+      },
+      {
+        "name": "wide",
+        "current_scale": 1.0,
+        "heat_scale": 1.0,
+        "copper_scale": 1.0,
+        "width_delta_mil": 0.5,
+        "ambient_delta_c": 0.0
+      }
+    ],
+    "official_drc": "not_requested"
+  }
+}

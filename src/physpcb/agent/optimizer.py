@@ -19,6 +19,7 @@ from physpcb.physics.incremental import RailCache
 from physpcb.physics.uncertainty import draws
 from physpcb.agent.robustness import corner_pdn, design_config, verify_design
 from physpcb.agent.disturbance import Reference, compliant, rank_compliant, select
+from physpcb.agent.design_limits import apply_design_limits, measure_change_budgets
 from physpcb.physics.element_limits import element_regressions
 from physpcb.physics.ir_drop import ipc_min_width_mil
 from physpcb.topology import compare_topology
@@ -368,6 +369,17 @@ def _pdn_check(row, result, required):
             row["objectives"]["pdn_ratio"] = result["worst_ratio"]
 
 
+def _apply_design_limits(row, config, before, after):
+    result = apply_design_limits(row, config, before, after)
+    if result and not result["passed"]:
+        row["eligible"] = False
+        for name in result["failed"]:
+            reason = f"Design limit failed: {name}"
+            if reason not in row["reasons"]:
+                row["reasons"].append(reason)
+    return result
+
+
 def _geometry_key(project):
     """Fingerprint geometry affected by the search operators, excluding IDs of new routes."""
     from physpcb.physics.normalization import normalize_tracks
@@ -565,6 +577,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     profile = signature(original.project, spec, base)
     pdn, require_pdn = corner_pdn(original.project, original.project, config, base, base)
     _pdn_check(origin, pdn, require_pdn)
+    _apply_design_limits(origin, config, original.project, original.project)
     t_baseline_s = perf_counter() - t_base_start
     if autonomous:
         reference = Reference(original.project)
@@ -668,17 +681,22 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 bom = design_config(config, row).power_spec.pdn_model
                 row["geometry_sha256"] = hashlib.sha256((row["geometry_sha256"] +
                     json.dumps(bom, sort_keys=True)).encode()).hexdigest()
+            stale = (_stale_foreign_pour_nets(tx.project, original.project, spec.net_name)
+                     if getattr(live_bridge, "available", False) else frozenset())
+            if not stale:
+                budgets = measure_change_budgets(row, config, original.project, tx.project)
+                if budgets and not budgets["passed"]:
+                    raise ValueError("Design change budget exceeded: " + ", ".join(budgets["failed"]))
             if autonomous:
-                stale = _stale_foreign_pour_nets(tx.project, original.project, spec.net_name)
-                if stale and getattr(live_bridge, "available", False):
+                if stale:
                     row["pending_repour_nets"] = sorted(stale)
                     row["disturbance"] = _advisory_disturbance(reference, tx.project, stale)
-                else:
+                elif "disturbance" not in row:
                     row["disturbance"] = reference.measure(tx.project)
             return row, tx.project
         except Exception as exc:
             row["reasons"].append(f"{type(exc).__name__}: {exc}")
-            if autonomous and cp is not None:
+            if (autonomous or row.get("design_limits", {}).get("failed")) and cp is not None:
                 tx.rollback(cp)
                 _require_locks(tx, cp)
                 if sha256_file(tx.epcb2_path) != cp.sha256_before:
@@ -748,6 +766,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             result, _ = corner_pdn(original.project, project, context, base, candidate, file_bound=independent,
                                    after_config=updated, require=require_pdn)
             _pdn_check(row, result, require_pdn)
+            if not nominal:
+                _apply_design_limits(row, config, original.project, project)
             if autonomous and "objectives" in row:
                 row["objectives"]["disturbance"] = row["disturbance"]["cost"]
             if independent:
@@ -851,6 +871,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
                                    after_config=cand_updated, require=require_pdn)
             _pdn_check(checked.data, result, require_pdn)
+            _apply_design_limits(checked.data, config, original.project, project)
             if autonomous:
                 checked.data["disturbance"] = reference.measure(project)
                 if "objectives" in checked.data:
@@ -863,6 +884,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         if (cand["eligible"] != cand_final.data["eligible"] or cand["corners"] != cand_final.data["corners"]
                 or cand.get("objectives") != cand_final.data.get("objectives")):
             raise ValueError("Final independent analysis differs from candidate, no result certified")
+        if cand.get("design_limits") != cand_final.data.get("design_limits"):
+            raise ValueError("Final independent design-limit verification differs from candidate")
         if (_hashes(src) != source_map or _hashes(original.project_dir) != source_map
                 or _hashes(cand_best.project_dir) != cand_files):
             raise ValueError("A protected snapshot changed during final verification")
@@ -870,7 +893,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
 
     best, final, pdn, replay = _prepare_candidate(chosen, out / "best")
     official = dict(status="not_requested", requested=False)
-    if verify_cli and autonomous and not front:
+    if verify_cli and not front:
         official.update(
             requested=True,
             status="unverified",
@@ -1082,6 +1105,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 settings=asdict(opts), selected=chosen["id"], candidates=rows,
                 limits=dict(max_drop_mv=spec.max_drop_mv, max_temp_rise_c=spec.max_temp_rise_c,
                             element_limits=spec.element_limits),
+                design_limits=final.data.get("design_limits"),
                 pareto=[r["id"] for r in front], pdn=pdn,
                 adjoint=base.snapshots[0].ir_drop.diagnostics.get("adjoint", {}),
                 topology=topology, delivery=delivery, search_rounds=rounds,

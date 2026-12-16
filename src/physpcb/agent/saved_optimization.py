@@ -137,6 +137,7 @@ def verify_optimization(best, checkpoint, config, bridge, replay, base, selected
             topology["preserved"] = False
         proof.update(
             verified_corners=assessment.data["corners"],
+            design_limits=assessment.data.get("design_limits"),
             uncertainty=assessment.data["uncertainty"],
             pdn_corners=pdn.get("corners", []),
             reasons=assessment.data["reasons"],

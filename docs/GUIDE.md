@@ -85,6 +85,7 @@ physpcb analyze cases/case5_official_4layer_ai_board/project --config docs/physp
 | `pdn_model.spectrum` | 每项含 `frequency_hz`、`rms_a`、从零开始的 `port` 及 `phase_deg`。按实际工作谱计算同频相位与板内损耗，迭代反馈器件及导体温度。电容可设置 `esr_temperature_curve`，纵轴为 ESR 倍率。 |
 | `pdn_model.transient` | `initial_source_v` 设置各电源初值，`segments` 各段设置 `duration_s`、`rise_s`、`currents_a`、`source_v`。端口按主网及附加网的正电流负载顺序排列。用 `max_drop_mv` 校核启动与阶跃跌落，采用带互感、低频 ESR 和直流铜阻的时域模型。 |
 | `optimization.decoupling` | 例如 `{"sites":["C5","C6"],"values_f":[1e-7,1e-6],"allow_dnp":true,"allow_relocate":true,"max_edits":2}`。在现有焊位试算换容、移位、装配及停装组合。改版后须复核原理图、额定电压和供应商料号。 |
+| `optimization.design_limits` | 可选工程门槛。支持压降、温升与 PDN 裕量百分比，以及 `max_changed_copper_mm2` 和 `max_via_changes`。未验证的指标视为不通过。门槛作用于候选筛选、独立文件复算及最终签核流程。 |
 
 - 每条走线和各段孔壁独立检查稳态温升及 IPC 载流风险。可在 `power_spec.element_limits` 下按 `TRACK`、`VIA` 或 ID 指定上限，例如 `{"VIA":{"max_current_a":1.2,"max_current_density_a_mm2":80},"TRACK":{"max_temp_rise_c":25}}`。这些示例值需要按实际制造条件选择。同名上限按具体 ID 优先，工程温升总限值始终生效。
 - `power_spec.source_return` 和 `loads[].return_pad` 明确回流焊盘。缺省只接受可唯一确定且连通的同器件回流，地脚断开时拒绝替代。自适应扫频同时检查峰值、峰频、峰值附近网格间距（均为相对变化或间距 ≤ 0.01%）、全带最大相对间距（≤ 0.6%）和中点误差（≤ 0.1%）。
@@ -97,6 +98,10 @@ physpcb analyze cases/case5_official_4layer_ai_board/project --config docs/physp
 physpcb optimize cases/case3_narrow_corridor_rollback/project --config docs/physpcb.case3.json --autonomous --memory-dir tmp_out/memory --no-verify-cli --strict --out tmp_out/auto-case3
 physpcb ablate cases/case3_narrow_corridor_rollback/project --config docs/physpcb.case3.json --out tmp_out/compare-case3
 ```
+
+比较随机搜索方法时，使用 `ablate --seeds 17,29,41`。每个种子会运行同一批规则、hybrid、Bayesian、NSGA-II 和 autonomous 对照臂，写入独立子目录，再生成 `repeated-ablation.json` 与 `repeated-ablation.md`。核对每个种子的 PCB 哈希、基准指纹、完整运行状态和相同的候选预算。统计仅报告中位数、范围、通过率与配对差值，不宣称小样本具有统计显著性。中断后对相同输出目录加 `--resume`，程序只复用报告和运行文件树哈希均匹配的完整种子，其他种子单独重跑。PCB、代码或配置指纹变化时拒绝续跑。
+
+查看 [v1.7.0 配对评测结果](ABLATION.md#八v170-配对多种子搜索评测与断点恢复) 和 [后续路线](ROADMAP.md)。设计约束评测配置见 `physpcb.seed_case3.json` 与 `physpcb.seed_maze.json`。
 
 在工作台勾选「Agent 精修」可查看运行进度。结果页的「三维回放 Agent 精修过程」显示试修、失败回滚和最终复验。没有有效物理场的中间步骤仅显示几何，回滚后不保留失败改版的模拟数值。
 

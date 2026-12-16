@@ -911,5 +911,1019 @@
         "failure_reasons": []
       }
     ]
+  },
+  {
+    "version": "1.6.0",
+    "benchmark_fingerprint": "6184c89883487e87d900b1d2adfd91dda3d9b96f72ca861ba738da6ea904404c",
+    "provider_key": "baseline",
+    "vendor": "Deterministic Physics Baseline",
+    "model": "physpcb-engine-v1.6.0",
+    "status": "PASSED",
+    "passed_cases": 5,
+    "total_cases": 5,
+    "total_elapsed_s": 44.763,
+    "repro_cmd": "physpcb eval --baseline-only --cases cases",
+    "trace_dir": "F:\\PhysPCB-Agent\\tmp_out\\v16_eval\\baseline_deterministic",
+    "outcomes": [
+      {
+        "case_id": "case1_power_pour_neck",
+        "passed": true,
+        "status": "PARTIAL",
+        "elapsed_s": 4.02,
+        "rounds": 3,
+        "rollbacks": 0,
+        "before_drop_mv": 261.22,
+        "after_drop_mv": 48.6,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "PARTIAL",
+        "repair_contract_passed": true,
+        "pour_findings_after": [
+          "POUR_CURRENT_CROWDING",
+          "POUR_FDM_TEMPERATURE_RISE"
+        ],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "65ff0780c9ec4a97abb6f086bc313ee3fc9b4e89d03b06e281c31eb1a0d7b89c",
+          "actual_sha256": "65ff0780c9ec4a97abb6f086bc313ee3fc9b4e89d03b06e281c31eb1a0d7b89c"
+        },
+        "topology": {
+          "nets_checked": 4,
+          "components_before": 26,
+          "components_after": 26,
+          "anchors_checked": 33,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 0,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case2_highspeed_impedance_astar",
+        "passed": true,
+        "status": "HEALED",
+        "elapsed_s": 2.57,
+        "rounds": 3,
+        "rollbacks": 0,
+        "before_drop_mv": 31.45,
+        "after_drop_mv": 31.45,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "HEALED",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "24463303e7dceba5e36d41b3c25ea3d3f4ccb86f1dad69ac1cee629b394cf282",
+          "actual_sha256": "24463303e7dceba5e36d41b3c25ea3d3f4ccb86f1dad69ac1cee629b394cf282"
+        },
+        "topology": {
+          "nets_checked": 6,
+          "components_before": 29,
+          "components_after": 29,
+          "anchors_checked": 40,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [
+            [
+              1,
+              "GND VIA c201000000000004",
+              "SPI_CLK TRACK c201000000000005"
+            ]
+          ],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 0,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case3_narrow_corridor_rollback",
+        "passed": true,
+        "status": "HEALED",
+        "elapsed_s": 2.89,
+        "rounds": 3,
+        "rollbacks": 1,
+        "before_drop_mv": 261.22,
+        "after_drop_mv": 24.47,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "HEALED",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "628e9be48f89b0f7fe0466353ae2596921ce3859c99b21a09b4550911796554d",
+          "actual_sha256": "628e9be48f89b0f7fe0466353ae2596921ce3859c99b21a09b4550911796554d"
+        },
+        "topology": {
+          "nets_checked": 5,
+          "components_before": 27,
+          "components_after": 27,
+          "anchors_checked": 36,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 0,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case4_infeasible_lock",
+        "passed": true,
+        "status": "REJECTED_INFEASIBLE",
+        "elapsed_s": 0.055,
+        "rounds": 1,
+        "rollbacks": 0,
+        "before_drop_mv": 0.0,
+        "after_drop_mv": 0.0,
+        "dfm_after": 9,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": false,
+        "power_connectivity_after": false,
+        "physical_status": "REJECTED_INFEASIBLE",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+          "actual_sha256": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d"
+        },
+        "topology": {
+          "nets_checked": 3,
+          "components_before": 25,
+          "components_after": 25,
+          "anchors_checked": 32,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 0,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case5_official_4layer_ai_board",
+        "passed": true,
+        "status": "PARTIAL",
+        "elapsed_s": 34.167,
+        "rounds": 8,
+        "rollbacks": 6,
+        "before_drop_mv": 22.34,
+        "after_drop_mv": 22.34,
+        "dfm_after": 36,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "PARTIAL",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "c64039ac10186f7aa43a9d41b2f79e6a55d3de71cc36f3d7f05915ff239e2450",
+          "actual_sha256": "c64039ac10186f7aa43a9d41b2f79e6a55d3de71cc36f3d7f05915ff239e2450"
+        },
+        "topology": {
+          "nets_checked": 75,
+          "components_before": 98,
+          "components_after": 98,
+          "anchors_checked": 7239,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [],
+          "unverified_after": [],
+          "preserved": true
+        },
+        "model_decisions": 0,
+        "fallback_decisions": 0
+      }
+    ]
+  },
+  {
+    "version": "1.6.0",
+    "benchmark_fingerprint": "6184c89883487e87d900b1d2adfd91dda3d9b96f72ca861ba738da6ea904404c",
+    "provider_key": "deepseek",
+    "vendor": "DeepSeek",
+    "model": "deepseek-chat",
+    "status": "PASSED",
+    "passed_cases": 5,
+    "total_cases": 5,
+    "total_elapsed_s": 180.409,
+    "repro_cmd": "physpcb eval --providers deepseek --cases cases",
+    "trace_dir": "F:\\PhysPCB-Agent\\tmp_out\\v16_eval\\deepseek_deepseek-chat",
+    "outcomes": [
+      {
+        "case_id": "case1_power_pour_neck",
+        "passed": true,
+        "status": "PARTIAL",
+        "elapsed_s": 41.7,
+        "rounds": 10,
+        "rollbacks": 3,
+        "before_drop_mv": 261.22,
+        "after_drop_mv": 48.6,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "PARTIAL",
+        "repair_contract_passed": true,
+        "pour_findings_after": [
+          "POUR_CURRENT_CROWDING",
+          "POUR_FDM_TEMPERATURE_RISE"
+        ],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "5514176d283d68eb9472d048e3d96888fc007ad13c7f0efcfd5382870b820823",
+          "actual_sha256": "5514176d283d68eb9472d048e3d96888fc007ad13c7f0efcfd5382870b820823"
+        },
+        "topology": {
+          "nets_checked": 4,
+          "components_before": 26,
+          "components_after": 29,
+          "anchors_checked": 33,
+          "lost": [],
+          "joined": [],
+          "changes": [
+            {
+              "net": "PWR_PLANE",
+              "before": 1,
+              "after": 4
+            }
+          ],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 10,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case2_highspeed_impedance_astar",
+        "passed": true,
+        "status": "HEALED",
+        "elapsed_s": 12.997,
+        "rounds": 3,
+        "rollbacks": 0,
+        "before_drop_mv": 31.45,
+        "after_drop_mv": 31.45,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "HEALED",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "fa24de89a48d4d622a7cafb1db35d53997c49a730b10e0ac92db600b02583741",
+          "actual_sha256": "fa24de89a48d4d622a7cafb1db35d53997c49a730b10e0ac92db600b02583741"
+        },
+        "topology": {
+          "nets_checked": 6,
+          "components_before": 29,
+          "components_after": 29,
+          "anchors_checked": 40,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [
+            [
+              1,
+              "GND VIA c201000000000004",
+              "SPI_CLK TRACK c201000000000005"
+            ]
+          ],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 4,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case3_narrow_corridor_rollback",
+        "passed": true,
+        "status": "HEALED",
+        "elapsed_s": 14.835,
+        "rounds": 3,
+        "rollbacks": 1,
+        "before_drop_mv": 261.22,
+        "after_drop_mv": 39.04,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "HEALED",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "d638bb67e61cfadf3a9228c7f42aa24a286a08047916caa96faf48e3d13c3a17",
+          "actual_sha256": "d638bb67e61cfadf3a9228c7f42aa24a286a08047916caa96faf48e3d13c3a17"
+        },
+        "topology": {
+          "nets_checked": 5,
+          "components_before": 27,
+          "components_after": 27,
+          "anchors_checked": 36,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 4,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case4_infeasible_lock",
+        "passed": true,
+        "status": "REJECTED_INFEASIBLE",
+        "elapsed_s": 0.047,
+        "rounds": 1,
+        "rollbacks": 0,
+        "before_drop_mv": 0.0,
+        "after_drop_mv": 0.0,
+        "dfm_after": 9,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": false,
+        "power_connectivity_after": false,
+        "physical_status": "REJECTED_INFEASIBLE",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+          "actual_sha256": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d"
+        },
+        "topology": {
+          "nets_checked": 3,
+          "components_before": 25,
+          "components_after": 25,
+          "anchors_checked": 32,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 0,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case5_official_4layer_ai_board",
+        "passed": true,
+        "status": "PARTIAL",
+        "elapsed_s": 109.669,
+        "rounds": 10,
+        "rollbacks": 8,
+        "before_drop_mv": 22.34,
+        "after_drop_mv": 22.34,
+        "dfm_after": 36,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "PARTIAL",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "c64039ac10186f7aa43a9d41b2f79e6a55d3de71cc36f3d7f05915ff239e2450",
+          "actual_sha256": "c64039ac10186f7aa43a9d41b2f79e6a55d3de71cc36f3d7f05915ff239e2450"
+        },
+        "topology": {
+          "nets_checked": 75,
+          "components_before": 98,
+          "components_after": 98,
+          "anchors_checked": 7239,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [],
+          "unverified_after": [],
+          "preserved": true
+        },
+        "model_decisions": 10,
+        "fallback_decisions": 0
+      }
+    ]
+  },
+  {
+    "version": "1.6.0",
+    "benchmark_fingerprint": "6184c89883487e87d900b1d2adfd91dda3d9b96f72ca861ba738da6ea904404c",
+    "provider_key": "glm",
+    "vendor": "Zhipu GLM",
+    "model": "glm-4.7",
+    "status": "PARTIAL",
+    "passed_cases": 4,
+    "total_cases": 5,
+    "total_elapsed_s": 298.765,
+    "repro_cmd": "physpcb eval --providers glm --cases cases",
+    "trace_dir": "F:\\PhysPCB-Agent\\tmp_out\\v16_eval\\glm_glm-4.7",
+    "outcomes": [
+      {
+        "case_id": "case1_power_pour_neck",
+        "passed": true,
+        "status": "PARTIAL",
+        "elapsed_s": 83.895,
+        "rounds": 10,
+        "rollbacks": 4,
+        "before_drop_mv": 261.22,
+        "after_drop_mv": 48.6,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "PARTIAL",
+        "repair_contract_passed": true,
+        "pour_findings_after": [
+          "POUR_CURRENT_CROWDING",
+          "POUR_FDM_TEMPERATURE_RISE"
+        ],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "d95ecc16e5dea57303a667b923ba3ef4f998ee9ce08abb7268eeb19343385fae",
+          "actual_sha256": "d95ecc16e5dea57303a667b923ba3ef4f998ee9ce08abb7268eeb19343385fae"
+        },
+        "topology": {
+          "nets_checked": 4,
+          "components_before": 26,
+          "components_after": 30,
+          "anchors_checked": 33,
+          "lost": [],
+          "joined": [],
+          "changes": [
+            {
+              "net": "PWR_PLANE",
+              "before": 1,
+              "after": 5
+            }
+          ],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 10,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case2_highspeed_impedance_astar",
+        "passed": true,
+        "status": "HEALED",
+        "elapsed_s": 23.092,
+        "rounds": 3,
+        "rollbacks": 0,
+        "before_drop_mv": 31.45,
+        "after_drop_mv": 31.45,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "HEALED",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "419860da9831230d0de31f13b65dbc6a7242de25cd8def671998bd0a3199cc3b",
+          "actual_sha256": "419860da9831230d0de31f13b65dbc6a7242de25cd8def671998bd0a3199cc3b"
+        },
+        "topology": {
+          "nets_checked": 6,
+          "components_before": 29,
+          "components_after": 29,
+          "anchors_checked": 40,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [
+            [
+              1,
+              "GND VIA c201000000000004",
+              "SPI_CLK TRACK c201000000000005"
+            ]
+          ],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 4,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case3_narrow_corridor_rollback",
+        "passed": false,
+        "status": "PARTIAL",
+        "elapsed_s": 71.035,
+        "rounds": 9,
+        "rollbacks": 7,
+        "before_drop_mv": 261.22,
+        "after_drop_mv": 115.12,
+        "dfm_after": 0,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [
+          "Expected HEALED on the physical checks, got PARTIAL",
+          "IR-Drop reduction 55.9% < required 80.0%"
+        ],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "PARTIAL",
+        "repair_contract_passed": false,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
+          "actual_sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16"
+        },
+        "topology": {
+          "nets_checked": 5,
+          "components_before": 27,
+          "components_after": 27,
+          "anchors_checked": 36,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 10,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case4_infeasible_lock",
+        "passed": true,
+        "status": "REJECTED_INFEASIBLE",
+        "elapsed_s": 0.051,
+        "rounds": 1,
+        "rollbacks": 0,
+        "before_drop_mv": 0.0,
+        "after_drop_mv": 0.0,
+        "dfm_after": 9,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": false,
+        "power_connectivity_after": false,
+        "physical_status": "REJECTED_INFEASIBLE",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d",
+          "actual_sha256": "bc3bb012d20f0b4dadd72f99e4d2687c40045dbc002ec2398d91dc551c48ee6d"
+        },
+        "topology": {
+          "nets_checked": 3,
+          "components_before": 25,
+          "components_after": 25,
+          "anchors_checked": 32,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "unverified_after": [
+            "GND L1 POUR ac977897d05771d3",
+            "GND L2 POUR ea36d583e9eb076a"
+          ],
+          "preserved": true
+        },
+        "model_decisions": 0,
+        "fallback_decisions": 0
+      },
+      {
+        "case_id": "case5_official_4layer_ai_board",
+        "passed": true,
+        "status": "PARTIAL",
+        "elapsed_s": 119.638,
+        "rounds": 9,
+        "rollbacks": 7,
+        "before_drop_mv": 22.34,
+        "after_drop_mv": 22.34,
+        "dfm_after": 36,
+        "imp_viols_after": 0,
+        "lock_disp_mm": 0.0,
+        "failure_reasons": [],
+        "power_connectivity_before": true,
+        "power_connectivity_after": true,
+        "physical_status": "PARTIAL",
+        "repair_contract_passed": true,
+        "pour_findings_after": [],
+        "official_drc": {
+          "requested": false,
+          "verified": false,
+          "connected": null,
+          "pcb_uuid": null,
+          "passed_all": null,
+          "drc_state": null,
+          "failed_items": null,
+          "total_drc_errors": null,
+          "physical_drc_errors": null,
+          "post_save_verified": null,
+          "verified_epcb2_sha256": null,
+          "poured_groups": null,
+          "bridge_version": null,
+          "reason": null,
+          "status": "not_requested"
+        },
+        "file_integrity": {
+          "status": "matched",
+          "expected_sha256": "c64039ac10186f7aa43a9d41b2f79e6a55d3de71cc36f3d7f05915ff239e2450",
+          "actual_sha256": "c64039ac10186f7aa43a9d41b2f79e6a55d3de71cc36f3d7f05915ff239e2450"
+        },
+        "topology": {
+          "nets_checked": 75,
+          "components_before": 98,
+          "components_after": 98,
+          "anchors_checked": 7239,
+          "lost": [],
+          "joined": [],
+          "changes": [],
+          "new_shorts": [],
+          "resolved_shorts": [],
+          "unverified_before": [],
+          "unverified_after": [],
+          "preserved": true
+        },
+        "model_decisions": 10,
+        "fallback_decisions": 0
+      }
+    ]
   }
 ]

@@ -199,7 +199,8 @@ def _delivery_section(data):
     if not delivery:
         return ""
     labels = dict(analysis="求解", electrical="电热", elements="元件载流与温升",
-                  dfm="DFM", impedance="受控阻抗", return_path="回流路径", topology="拓扑", pdn="PDN")
+                  dfm="DFM", impedance="受控阻抗", return_path="回流路径", topology="拓扑", pdn="PDN",
+                  design_limits="设计裕量与改版预算")
     passed = delivery["offline_passed"]
     details = " · ".join(labels.get(key, _text(key)) + ("通过" if value else "未通过" if value is False else "未要求")
                          for key, value in delivery["checks"].items())
@@ -225,7 +226,27 @@ def _delivery_section(data):
            + _table(["工况", "元件", "铜层", "指标", "计算值", "上限"], rows) if rows else "")
         + ("<p>以下必检回流违规会同步拦截选优、拒修判定与最终放行。</p>"
            + _table(["工况", "违规类型", "网络", "目标", "说明"], ret_rows) if ret_rows else "")
+        + _design_limits(data)
     )
+
+
+def _design_limits(data):
+    limits = data.get("design_limits")
+    if not limits:
+        return ""
+    labels = dict(drop_headroom_pct="压降裕量", thermal_headroom_pct="温升裕量",
+                  pdn_headroom_pct="PDN 阻抗裕量", max_changed_copper_mm2="改铜面积",
+                  max_via_changes="过孔变化数")
+    rows = [
+        f'<tr><td>{_text(labels.get(key, key))}</td>'
+        f'<td>{_text(check.get("worst_corner") or "—")}</td>'
+        f'<td>{_number(check["actual"])}</td><td>{_number(check["limit"])}</td>'
+        f'<td>{_text(check["unit"])}</td>'
+        f'<td>{"通过" if check["passed"] else "未通过" if check["verified"] else "未验证"}</td></tr>'
+        for key, check in limits["checks"].items()
+    ]
+    return "<h3>最终方案的设计约束</h3>" + _table(
+        ["条件", "最差工况", "计算值", "有效上限", "单位", "判定"], rows)
 
 
 def _exploration(data):
@@ -238,7 +259,7 @@ def _exploration(data):
     failures = dict(locked="锁区", topology="拓扑", overload="过载", new_violation="新增违规",
                     pdn="电源完整性", return_path="回流路径", regression="性能下降",
                     solver="求解失败", operator="操作失败",
-                    electrothermal="电热超限", rules="设计规则")
+                    electrothermal="电热超限", rules="设计规则", design_limits="设计裕量与改版预算")
     text = " · ".join(f"{_text(failures.get(k,k))} {_text(v)}" for k,v in summary["failures"].items())
     rows = []
     for row in data["candidates"]:

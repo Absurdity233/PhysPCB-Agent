@@ -126,6 +126,9 @@ def evaluate_delivery(
         ),
         "pdn": pdn_ok,
     }
+    design_limits = row.get("design_limits")
+    if design_limits is not None:
+        checks["design_limits"] = design_limits.get("passed") is True
     return {
         "offline_passed": all(value is not False for value in checks.values()),
         "checks": checks,
@@ -157,6 +160,8 @@ def is_offline_compliant(
 def first_failure_code(row: dict[str, Any]) -> str | None:
     """Classify the primary failure cause of a candidate using the shared gate order."""
     reasons = " ".join(row.get("reasons") or ()).lower()
+    if row.get("design_limits", {}).get("failed"):
+        return "design_limits"
     for needle, code in (
         ("locked", "locked"),
         ("topology", "topology"),

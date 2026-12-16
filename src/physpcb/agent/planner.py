@@ -49,6 +49,7 @@ _FAILURES = {
     "regression": "指标恶化",
     "pdn": "电源阻抗未达标",
     "return_path": "必检回流违规",
+    "design_limits": "改版预算或物理裕量不满足",
     "rules": "仍有间距或阻抗违规",
     "corridor": "单层空间不足",
 }
@@ -118,6 +119,8 @@ class AutonomousPlanner:
             power_locked=self.spec.net_name in self.config.lock.locked_nets,
             forbid_layer_change=self.config.lock.forbid_layer_change,
             forbid_trace_widening=self.config.lock.forbid_trace_widening)
+        if self.config.optimization.design_limits:
+            diag["design_limits"] = self.config.optimization.design_limits
         self.report["diagnostics"] = diag
         clean = compliant(self.base.data)
         self.emit("diagnose", "passed" if search or clean else "failed",
@@ -129,7 +132,9 @@ class AutonomousPlanner:
         power = any(not c["verified"] or c["element_violations"] or
                     c["drop_mv"] > self.spec.max_drop_mv or c["temp_c"] > self.spec.max_temp_rise_c
                     for c in corners)
-        pdn = any(c.get("pdn_passed") is False for c in corners)
+        failed_limits = set(self.base.data.get("design_limits", {}).get("failed", ()))
+        power |= bool(failed_limits & {"drop_headroom_pct", "thermal_headroom_pct"})
+        pdn = "pdn_headroom_pct" in failed_limits or any(c.get("pdn_passed") is False for c in corners)
         targets = []
         for op, args in plans:
             if op in ("relocate_decoupling_cap", "decoupling"):
@@ -302,6 +307,8 @@ class AutonomousPlanner:
         reason = "等价候选" if excluded else "已生成沙盒候选" if success else "算子受阻"
         if row.get("rolled_back"):
             reason = "算子受阻，已回滚并核对原始哈希"
+        if row.get("design_limits", {}).get("failed"):
+            reason = "改铜面积或过孔变化超出预算，已回滚"
         self.emit("trial", "skipped" if excluded else "passed" if success else "failed", reason,
                   candidate=row["id"], strategy=row["strategy"], sha256=row.get("sha256"))
 
@@ -331,6 +338,7 @@ class AutonomousPlanner:
                 self.failures[fail] += 1
             objective = details.get("objectives") or {}
             self.previous.append(dict(strategy=row["strategy"], stage=stage, failure=fail,
+                                      exceeded_limits=row.get("design_limits", {}).get("failed", []),
                                       measured_drop_mv=objective.get("drop_mv"), measured_temp_c=objective.get("temp_c"),
                                       cost=row.get("disturbance", {}).get("cost")))
         self.report["rounds"][-1]["results"] = self.previous

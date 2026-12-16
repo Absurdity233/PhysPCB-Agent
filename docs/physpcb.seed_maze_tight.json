@@ -1,0 +1,31 @@
+{
+  "pcb_uuid": "fda2ba1555e9ca0d",
+  "power_spec": {
+    "net_name": "VBAT",
+    "source_xy": [200, 600],
+    "source_layer_id": 2,
+    "loads": [
+      {"xy": [400, 600], "layer_id": 2, "current_a": 0.5},
+      {"xy": [500, 2700], "layer_id": 2, "current_a": 1.0}
+    ],
+    "nominal_voltage_v": 7.4,
+    "max_drop_mv": 60,
+    "max_temp_rise_c": 25,
+    "thermal_model": {"ambient_c": 25}
+  },
+  "lock": {
+    "locked_designators": ["BT1", "U2", "U7", "J1", "J2"]
+  },
+  "optimization": {
+    "max_candidates": 4,
+    "max_rounds": 3,
+    "workers": 2,
+    "design_limits": {
+      "drop_headroom_pct": 2,
+      "thermal_headroom_pct": 5,
+      "max_changed_copper_mm2": 60,
+      "max_via_changes": 16
+    },
+    "exploration": {"method": "hybrid", "seed": 16}
+  }
+}

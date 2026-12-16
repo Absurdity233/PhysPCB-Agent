@@ -38,6 +38,10 @@ Use a fresh output directory outside the input project. Run `physpcb doctor` to 
 
 Search modes include `hybrid`, `bayesian` and `nsga2`. Use repeatable `--experience <experience.json>` to import strategies from prior runs. Recheck each trial under the current project's constraints.
 
+An optional `optimization.design_limits` block can set extra worst-corner margin and geometry limits. Supported fields are `drop_headroom_pct`, `thermal_headroom_pct`, `pdn_headroom_pct`, `max_changed_copper_mm2` and `max_via_changes`. The optimizer screens exact geometry budgets before full physics, then recomputes all configured limits after independent file analysis and after official save. Missing required physical evidence fails the limit check.
+
+To compare local search methods across fixed seeds, run `physpcb ablate <project_dir> --config <file> --seeds 17,29,41 --out <new_dir>`. A paired run includes the rule baseline, hybrid search, Bayesian search, NSGA-II and autonomous refinement. The reports summarize pass rates and descriptive paired differences. Add `--resume` to reuse completed seeds with matching input, configuration, engine and output hashes. `--strict` requires the baseline and every search method to pass.
+
 ## Other entry points
 
 - `physpcb ui` opens the local workbench for WebGL 2 layered views, thermal playback and synchronized candidate comparison.

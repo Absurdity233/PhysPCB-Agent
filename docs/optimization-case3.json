@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "pcb_uuid": "31fcc6617aca97ff",
   "status": "IMPROVED",
   "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
@@ -68,7 +68,14 @@
     ],
     "exploration": {
       "method": "hybrid"
-    }
+    },
+    "required_return_checks": [
+      "SPLIT_PLANE_CROSSING",
+      "GND_FLOATING_ISLAND",
+      "LAYER_TRANSITION_NO_RETURN_VIA"
+    ],
+    "official_verify_budget": 2,
+    "design_limits": {}
   },
   "selected": "c04",
   "candidates": [
@@ -176,7 +183,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "peak_thin",
@@ -274,7 +285,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "wide",
@@ -372,7 +387,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         }
       ],
       "geometry_cache": [
@@ -395,6 +414,7 @@
           "layers_reused": 0
         }
       ],
+      "topology_preserved": true,
       "eligible": true,
       "rail_cache": {
         "hits": 0,
@@ -405,7 +425,8 @@
         "temp_c": 456.7918422879426,
         "dfm": 10,
         "edits": 0,
-        "overloads": 2
+        "overloads": 2,
+        "return_path": 0
       },
       "uncertainty": {},
       "pdn_required": false,
@@ -467,7 +488,8 @@
           "temp_c": 93.49034265684188,
           "dfm": 0,
           "edits": 11,
-          "overloads": 2
+          "overloads": 2,
+          "return_path": 0
         },
         "corners": [
           {
@@ -566,7 +588,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 30,
+            "items_rebuilt": 1,
+            "contacts_reused": 4,
+            "layers_reused": 1
           }
         ],
         "rank": 2,
@@ -724,7 +762,8 @@
           "temp_c": 14.76979968139113,
           "dfm": 0,
           "edits": 44,
-          "overloads": 0
+          "overloads": 0,
+          "return_path": 0
         },
         "corners": [
           {
@@ -806,7 +845,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 30,
+            "items_rebuilt": 30,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ],
         "rank": 0,
@@ -893,7 +948,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "peak_thin",
@@ -974,7 +1033,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "wide",
@@ -1055,7 +1118,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         }
       ],
       "geometry_cache": [
@@ -1078,12 +1145,14 @@
           "layers_reused": 0
         }
       ],
+      "topology_preserved": true,
       "objectives": {
         "drop_mv": 29.288749474694953,
         "temp_c": 20.559484450257376,
         "dfm": 0,
         "edits": 44,
-        "overloads": 0
+        "overloads": 0,
+        "return_path": 0
       },
       "uncertainty": {},
       "pdn_required": false,
@@ -1241,7 +1310,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 21,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -1419,7 +1504,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 21,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -1531,7 +1632,8 @@
           "temp_c": 17.759859900385976,
           "dfm": 0,
           "edits": 34,
-          "overloads": 0
+          "overloads": 0,
+          "return_path": 0
         },
         "corners": [
           {
@@ -1613,7 +1715,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 30,
+            "items_rebuilt": 22,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ],
         "rank": 1,
@@ -1700,7 +1818,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "peak_thin",
@@ -1798,7 +1920,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "wide",
@@ -1879,7 +2005,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         }
       ],
       "geometry_cache": [
@@ -1902,6 +2032,7 @@
           "layers_reused": 0
         }
       ],
+      "topology_preserved": true,
       "uncertainty": {},
       "pdn_required": false,
       "pdn_verified": false
@@ -1962,7 +2093,8 @@
           "temp_c": 17.367308791951235,
           "dfm": 0,
           "edits": 31,
-          "overloads": 0
+          "overloads": 0,
+          "return_path": 0
         },
         "corners": [
           {
@@ -2044,7 +2176,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 29,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ],
         "rank": 0,
@@ -2131,7 +2279,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "peak_thin",
@@ -2229,7 +2381,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "wide",
@@ -2310,7 +2466,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         }
       ],
       "geometry_cache": [
@@ -2333,6 +2493,7 @@
           "layers_reused": 0
         }
       ],
+      "topology_preserved": true,
       "uncertainty": {},
       "pdn_required": false,
       "pdn_verified": false
@@ -2532,7 +2693,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 5,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -2690,7 +2867,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 13,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -2751,7 +2944,8 @@
           "temp_c": 21.867310307859217,
           "dfm": 0,
           "edits": 44,
-          "overloads": 0
+          "overloads": 0,
+          "return_path": 0
         },
         "corners": [
           {
@@ -2833,7 +3027,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 30,
+            "items_rebuilt": 30,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ],
         "rank": 0,
@@ -2920,7 +3130,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "peak_thin",
@@ -3015,7 +3229,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         },
         {
           "name": "wide",
@@ -3096,7 +3314,11 @@
             "reason": "1D branch averages only, no resolved 2D sheet"
           },
           "pour_findings": [],
-          "impedance": 0
+          "impedance": 0,
+          "return_path_violations": 0,
+          "return_violations": [],
+          "worst_delta_l_nh": 0.0,
+          "emi_worst_margin_db": null
         }
       ],
       "geometry_cache": [
@@ -3119,12 +3341,14 @@
           "layers_reused": 0
         }
       ],
+      "topology_preserved": true,
       "objectives": {
         "drop_mv": 43.3903798213251,
         "temp_c": 31.06479130376755,
         "dfm": 0,
         "edits": 44,
-        "overloads": 0
+        "overloads": 0,
+        "return_path": 0
       },
       "uncertainty": {},
       "pdn_required": false,
@@ -3283,7 +3507,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 13,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -3441,7 +3681,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 13,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -3599,7 +3855,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 13,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -3971,7 +4243,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 30,
+            "items_rebuilt": 14,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -4130,7 +4418,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 13,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -4383,7 +4687,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 30,
+            "items_rebuilt": 22,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -4542,7 +4862,23 @@
               "reason": "1D branch averages only, no resolved 2D sheet"
             },
             "pour_findings": [],
-            "impedance": 0
+            "impedance": 0,
+            "return_path_violations": 0,
+            "return_violations": [],
+            "worst_delta_l_nh": 0.0,
+            "emi_worst_margin_db": null
+          }
+        ],
+        "rail_cache": {
+          "hits": 0,
+          "misses": 1
+        },
+        "geometry_cache": [
+          {
+            "items_reused": 31,
+            "items_rebuilt": 21,
+            "contacts_reused": 4,
+            "layers_reused": 0
           }
         ]
       }
@@ -4553,6 +4889,7 @@
     "max_temp_rise_c": 30.0,
     "element_limits": {}
   },
+  "design_limits": null,
   "pareto": [
     "original",
     "c04"
@@ -4631,6 +4968,7 @@
       "elements": true,
       "dfm": true,
       "impedance": true,
+      "return_path": true,
       "topology": true,
       "pdn": null
     },
@@ -4744,7 +5082,11 @@
         "reason": "1D branch averages only, no resolved 2D sheet"
       },
       "pour_findings": [],
-      "impedance": 0
+      "impedance": 0,
+      "return_path_violations": 0,
+      "return_violations": [],
+      "worst_delta_l_nh": 0.0,
+      "emi_worst_margin_db": null
     },
     {
       "name": "peak_thin",
@@ -4825,7 +5167,11 @@
         "reason": "1D branch averages only, no resolved 2D sheet"
       },
       "pour_findings": [],
-      "impedance": 0
+      "impedance": 0,
+      "return_path_violations": 0,
+      "return_violations": [],
+      "worst_delta_l_nh": 0.0,
+      "emi_worst_margin_db": null
     },
     {
       "name": "wide",
@@ -4906,7 +5252,11 @@
         "reason": "1D branch averages only, no resolved 2D sheet"
       },
       "pour_findings": [],
-      "impedance": 0
+      "impedance": 0,
+      "return_path_violations": 0,
+      "return_violations": [],
+      "worst_delta_l_nh": 0.0,
+      "emi_worst_margin_db": null
     }
   ],
   "official_drc": "not_requested",
@@ -4917,6 +5267,51 @@
   "uncertainty": {},
   "sampling_draws": [],
   "all_corners_within_limits": true,
+  "telemetry": {
+    "counts": {
+      "attempted": 32,
+      "edit_failed": 6,
+      "duplicates": 2,
+      "coarse": 24,
+      "coarse_failed": 0,
+      "adaptive": 16,
+      "adaptive_failed": 12,
+      "full": 4,
+      "full_rejected": 3,
+      "full_compliant": 1
+    },
+    "failures": {
+      "locked": 6,
+      "overload": 14,
+      "electrothermal": 1
+    },
+    "cache_stats": {
+      "rail_cache": {
+        "hits": 0,
+        "misses": 19,
+        "total": 19,
+        "hit_rate": 0.0,
+        "independent_full_bypasses_rail_cache": true
+      },
+      "geometry_cache": {
+        "items_reused": 490,
+        "items_rebuilt": 1070,
+        "contacts_reused": 64,
+        "layers_reused": 1,
+        "reuse_rate": 0.3141
+      }
+    },
+    "timings_s": {
+      "baseline_s": 0.4507,
+      "search_s": 6.0553,
+      "trial_edit_s": 2.0265,
+      "coarse_s": 0.3747,
+      "adaptive_s": 1.6118,
+      "full_s": 2.037,
+      "final_verify_s": 0.3919,
+      "total_s": 6.9755
+    }
+  },
   "exploration": {
     "method": "hybrid",
     "seed": 15,
@@ -4929,6 +5324,13 @@
       "locked": 6,
       "overload": 14,
       "electrothermal": 1
+    },
+    "failed_trials": {
+      "edit_failed": 6,
+      "duplicates": 2,
+      "coarse_failed": 0,
+      "adaptive_failed": 12,
+      "full_rejected": 3
     },
     "generated_offspring": 60,
     "skipped_locked": 4,

@@ -14,7 +14,8 @@ def corner_pdn(before, after, config, baseline, candidate, *, file_bound=False, 
         before, old_hash = _read(before, True)
         after, new_hash = _read(after, True)
     records = []
-    enabled = require or opts.require_pdn or bool(config.power_spec.pdn_model) or bool(opts.decoupling)
+    enabled = (require or opts.require_pdn or bool(config.power_spec.pdn_model) or bool(opts.decoupling)
+               or "pdn_headroom_pct" in opts.design_limits)
     for index, scenario in enumerate(opts.corners + draws(opts)):
         a, spec_a, _ = scenario.apply(before, config.power_spec, {})
         b, spec_b, _ = scenario.apply(after, after_config.power_spec, {})
@@ -32,8 +33,10 @@ def corner_pdn(before, after, config, baseline, candidate, *, file_bound=False, 
             enabled |= bool(result["verified"])
             if not enabled:
                 break
-        if not opts.exploration and result["verified"] and any(abs(result[key]-1) <= opts.near_limit_fraction
-                                      for key in ("worst_ratio","before_worst_ratio")):
+        target = 1 - opts.design_limits.get("pdn_headroom_pct", 0) / 100
+        if not opts.exploration and result["verified"] and any(
+                abs(result[key] / limit - 1) <= opts.near_limit_fraction
+                for key in ("worst_ratio", "before_worst_ratio") for limit in (1., target)):
             result = run(True)
             if not index:
                 nominal = result

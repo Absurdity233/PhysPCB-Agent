@@ -9794,7 +9794,7 @@
   },
   "four_layer_board": {
     "case_id": "case5_official_4layer_ai_board",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "status": "PARTIAL",
     "before": {
       "max_drop_mv": 22.34,
@@ -9802,16 +9802,16 @@
       "pour_peak_j_a_mm2": null,
       "pour_peak_dt_c": null,
       "avg_loop_area_mm2": 7.1,
-      "split_crossings": 2.0,
+      "split_crossings": 1.0,
       "impedance_max_err_pct": 12.1,
       "impedance_violations": 1.0,
       "worst_next_db": -99.0,
       "pdn_max_z_mohm": 0.0,
-      "dfm_violations": 54.0,
+      "dfm_violations": 49.0,
       "clearance_violations": 0.0,
       "silk_violations": 13.0,
       "edge_violations": 0.0,
-      "total_findings": 62.0
+      "total_findings": 71.0
     },
     "after": {
       "max_drop_mv": 22.34,
@@ -9819,16 +9819,16 @@
       "pour_peak_j_a_mm2": null,
       "pour_peak_dt_c": null,
       "avg_loop_area_mm2": 7.1,
-      "split_crossings": 2.0,
+      "split_crossings": 1.0,
       "impedance_max_err_pct": 2.6,
       "impedance_violations": 0.0,
       "worst_next_db": -99.0,
       "pdn_max_z_mohm": 0.0,
-      "dfm_violations": 41.0,
+      "dfm_violations": 36.0,
       "clearance_violations": 0.0,
       "silk_violations": 0.0,
       "edge_violations": 0.0,
-      "total_findings": 48.0
+      "total_findings": 57.0
     },
     "solver_diagnostics": {
       "before": {

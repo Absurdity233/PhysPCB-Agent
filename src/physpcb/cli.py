@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import sys
 from dataclasses import asdict
@@ -85,6 +86,10 @@ def _read_project_config(parser: argparse.ArgumentParser, args: argparse.Namespa
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    # Windows pipes otherwise inherit the ANSI code page, which cannot represent units such as mm².
+    if (sys.platform == "win32" and argv is None and not os.getenv("PYTHONIOENCODING")
+            and hasattr(sys.stdout, "reconfigure") and not sys.stdout.isatty()):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="physpcb", description="PhysPCB-Agent (铜场智修) CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
     from physpcb.agent import ablation

@@ -70,6 +70,23 @@ def test_report_escapes_board_data_and_hides_unverified_readings():
         assert token not in report
 
 
+def test_report_displays_each_active_design_limit_and_result():
+    report = render_optimization({
+        "status": "IMPROVED",
+        "delivery": {"offline_passed": False, "checks": {"design_limits": False}},
+        "design_limits": {"passed": False, "failed": ["max_via_changes"], "checks": {
+            "drop_headroom_pct": {"actual": 58.2, "limit": 58.8, "unit": "mV",
+                                  "passed": True, "verified": True, "worst_corner": "peak"},
+            "max_via_changes": {"actual": 18, "limit": 16, "unit": "count",
+                                "passed": False, "verified": True},
+        }},
+    })
+    assert "设计裕量与改版预算未通过" in report
+    assert "最终方案的设计约束" in report
+    for token in ("压降裕量", "peak", "58.200", "58.800", "过孔变化数", "18.000", "16.000", "未通过"):
+        assert token in report
+
+
 @pytest.mark.parametrize("data, expected", [({}, "优化结果未验证"),
                                           ({"status": "UNCHANGED", "selected": "original"}, "保留原板")])
 def test_partial_report_is_self_contained(data, expected):

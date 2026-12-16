@@ -4,12 +4,15 @@ from __future__ import annotations
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
+from statistics import mean, median
 from time import perf_counter
 from typing import Any
 
 from physpcb import __version__
 from physpcb.agent.delivery_policy import is_offline_compliant
+from physpcb.agent.design_limits import apply_design_limits
 from physpcb.agent.disturbance import Reference, measure, rank_compliant
 from physpcb.agent.evaluator import _fingerprint
 from physpcb.agent.optimizer import (
@@ -33,9 +36,11 @@ def register(sub):
                      help="Add separate memory-assisted arms (repeatable)")
     cmd.add_argument("--include-search-methods", action="store_true",
                      help="Also run matched-budget bayesian and nsga2 end-to-end search arms")
+    cmd.add_argument("--seeds", help="Comma-separated paired search seeds (2-12); reruns all four search methods")
+    cmd.add_argument("--resume", action="store_true", help="Reuse completed and hash-checked seeds under the same --out")
     cmd.add_argument("--report-md", help="Optional path to write a standalone Chinese Markdown comparison report")
     cmd.add_argument("--strict", action="store_true",
-                     help="Require every requested arm to run without fallback and pass offline delivery")
+                     help="Require all requested arms to run and pass their offline delivery checks")
 
 
 def _digest(obj):
@@ -286,8 +291,9 @@ def _audit(path, expected_sha, selected, config, before, checkpoint, base, requi
                               after_config=updated, require=require_pdn)
     _pdn_check(row, pdn, required)
     topology = compare_topology(base.models[0], check.models[0]).summary()
+    limits = apply_design_limits(row, updated, before, tx.project)
+    disturbance = row.get("disturbance") or measure(before, tx.project)
     delivery = _delivery(row, pdn, required, topology)
-    disturbance = measure(before, tx.project)
     if _hashes(path) != files:
         raise ValueError("Output changed during verification")
     worst = _worst(row["corners"])
@@ -295,7 +301,7 @@ def _audit(path, expected_sha, selected, config, before, checkpoint, base, requi
     return dict(output_sha256=expected_sha, offline_passed=delivery["offline_passed"],
                 checks=delivery["checks"], failed=delivery["failed"], worst=worst,
                 margins=_margins(worst, config.power_spec, pdn_ratio=pdn_ratio),
-                pdn_ratio=pdn_ratio, disturbance=disturbance,
+                pdn_ratio=pdn_ratio, disturbance=disturbance, design_limits=limits,
                 corners=[{key: c.get(key) for key in ("name","verified","within_limits","drop_mv","temp_c",
                                                       "dfm","impedance","pdn_ratio","failure_code")}
                          for c in row["corners"]])
@@ -316,9 +322,11 @@ def _collect_verified_pool(mode: str, folder: Path, result: dict[str, Any], conf
         if tx.project.pcb_doc_uuid != config.pcb_uuid or sha256_file(tx.epcb2_path) != row["sha256"]:
             raise ValueError(f"Frozen candidate {mode}/{row['id']} identity mismatch on disk")
         _require_locks(tx, checkpoint)
-        dist = ref.measure(tx.project)
         cloned = dict(row)
-        cloned["disturbance"] = dist
+        cloned.pop("disturbance", None)
+        apply_design_limits(cloned, design_config(config, cloned), ref.board, tx.project)
+        if "disturbance" not in cloned:
+            cloned["disturbance"] = ref.measure(tx.project)
         cloned["source_arm"] = mode
         pool.append(cloned)
     return pool
@@ -383,6 +391,228 @@ def _arms(providers, experience, *, include_search_methods: bool = False):
         yield "llm_hybrid", key, ()
         if experience:
             yield "llm_hybrid_memory", key, experience
+
+
+def parse_seeds(raw: str) -> list[int]:
+    """Validate a bounded, explicit list of seeds for a paired search comparison."""
+    try:
+        values = [int(part.strip()) for part in raw.split(",")]
+    except (AttributeError, ValueError) as exc:
+        raise ValueError("Seeds must be comma-separated integers") from exc
+    if (not 2 <= len(values) <= 12 or len(set(values)) != len(values)
+            or any(not 0 <= value <= 2**32-1 for value in values)):
+        raise ValueError("Provide 2 to 12 distinct seeds between 0 and 2^32-1")
+    return values
+
+
+def _distribution(values: list[float]) -> dict[str, Any]:
+    ordered = sorted(values)
+    if not ordered:
+        return dict(n=0, median=None, mean=None, min=None, max=None, values=[])
+    return dict(n=len(ordered), median=round(median(ordered), 6), mean=round(mean(ordered), 6),
+                min=round(ordered[0], 6), max=round(ordered[-1], 6),
+                values=[round(value, 6) for value in ordered])
+
+
+def aggregate_repeated(results: list[dict[str, Any]], seeds: list[int]) -> dict[str, Any]:
+    """Summarize paired seeds descriptively, without claiming significance from small samples."""
+    if not results or len(set(seeds)) != len(seeds) or [item["seed"] for item in results] != seeds:
+        raise ValueError("Repeated runs must match the requested seed order")
+    for key in ("original_sha256", "project_sha256", "pcb_uuid", "benchmark_sha256"):
+        values = {run["result"].get(key) for run in results}
+        if None in values or len(values) != 1:
+            raise ValueError(f"Repeated run {key} does not match")
+    expected = {(mode, None) for mode in ("rules", "hybrid", "bayesian", "nsga2", "autonomous")}
+    grouped: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
+    for run in results:
+        seen = set()
+        for arm in run["result"].get("arms", []):
+            key = (arm["mode"], arm.get("provider"))
+            if key not in expected or key in seen:
+                raise ValueError(f"Unexpected or duplicate arm for seed {run['seed']}")
+            grouped.setdefault(key, []).append(dict(seed=run["seed"], **arm))
+            seen.add(key)
+    numeric = ("drop_mv", "temp_c", "disturbance_cost", "changed_copper_mm2", "via_changes",
+               "planning_s", "elapsed_s")
+    summaries = []
+    for (mode, provider), arms in sorted(grouped.items()):
+        ok = [item for item in arms if item.get("comparable") and item.get("offline_passed")]
+        summary = dict(mode=mode, role="baseline" if mode == "rules" else "search_method",
+                       provider=provider, n_seeds=len(arms),
+                       comparable_seeds=sum(bool(item.get("comparable")) for item in arms),
+                       passed_seeds=len(ok), pass_rate=len(ok)/len(arms), seeds=[])
+        def measured(item, metric):
+            if metric == "disturbance_cost":
+                return (item.get("disturbance") or {}).get("cost")
+            if metric == "changed_copper_mm2":
+                return (item.get("disturbance") or {}).get("changed_copper_mm2")
+            if metric == "via_changes":
+                return (item.get("disturbance") or {}).get("via_changes")
+            if metric in ("drop_mv", "temp_c"):
+                return (item.get("worst") or {}).get(metric)
+            return item.get(metric)
+        for metric in numeric:
+            summary[metric] = _distribution(
+                [float(value) for item in ok
+                 if isinstance((value := measured(item, metric)), (int,float)) and math.isfinite(value)])
+        for item in arms:
+            summary["seeds"].append(dict(seed=item["seed"], state=item.get("state"),
+                selected=item.get("selected"), output_sha256=item.get("output_sha256"),
+                failed=item.get("failed"), design_limits=item.get("design_limits"),
+                offline_passed=item.get("offline_passed"), worst=item.get("worst"),
+                disturbance=item.get("disturbance"), planning_s=item.get("planning_s"),
+                elapsed_s=item.get("elapsed_s"), fallback_count=item.get("fallback_count", 0)))
+        summaries.append(summary)
+
+    by_seed = {run["seed"]: {arm["mode"]: arm for arm in run["result"].get("arms", [])}
+               for run in results}
+    paired = []
+    for pair in (("autonomous", "hybrid"), ("hybrid", "bayesian"),
+                 ("hybrid", "nsga2"), ("autonomous", "nsga2"), ("autonomous", "bayesian")):
+        name, reference = pair
+        deltas = {metric: [] for metric in ("drop_mv", "temp_c", "disturbance_cost", "changed_copper_mm2", "via_changes")}
+        included = []
+        for seed in seeds:
+            a, b = by_seed[seed].get(name), by_seed[seed].get(reference)
+            if (not a or not b or not a.get("comparable") or not b.get("comparable")
+                    or not a.get("offline_passed") or not b.get("offline_passed")):
+                continue
+            av, bv = a.get("worst") or {}, b.get("worst") or {}
+            ad, bd = a.get("disturbance") or {}, b.get("disturbance") or {}
+            source_a, source_b = dict(**av, **ad), dict(**bv, **bd)
+            source_a["disturbance_cost"] = ad.get("cost")
+            source_b["disturbance_cost"] = bd.get("cost")
+            if any(not isinstance(source_a.get(k), (int,float)) or
+                   not isinstance(source_b.get(k), (int,float)) for k in deltas):
+                continue
+            included.append(seed)
+            for metric in deltas:
+                deltas[metric].append(float(source_a[metric]-source_b[metric]))
+        paired.append(dict(method=name, reference=reference, paired_passed_seeds=included,
+                           delta_first_minus_reference={key:_distribution(value) for key,value in deltas.items()},
+                           first_lower_disturbance=sum(x < 0 for x in deltas["disturbance_cost"]),
+                           interpretation="描述性配对差值；不据少量种子推断统计显著性"))
+    complete = all(run["result"].get("complete") for run in results) and all(
+        len(run["result"].get("arms", [])) == len(expected)
+        for run in results)
+    search_modes = {"hybrid", "bayesian", "nsga2", "autonomous"}
+    search_arms = [arm for arm in summaries if arm["mode"] in search_modes]
+    search_passed = complete and all(arm["pass_rate"] == 1 for arm in search_arms)
+    baseline = next((arm for arm in summaries if arm["mode"] == "rules"), None)
+    passed = complete and all(arm["pass_rate"] == 1 for arm in summaries)
+    return dict(version=__version__, schema=1, scope="paired_seed_descriptive",
+                seeds=seeds, seed_count=len(seeds), complete=complete,
+                all_offline_passed=passed, all_requested_arms_passed=passed,
+                all_search_methods_passed=search_passed,
+                signed_off=False, official_drc="not_requested",
+                baseline=baseline,
+                baseline_all_seeds_passed=bool(baseline and baseline["pass_rate"] == 1),
+                statistical_significance_claimed=False,
+                original_sha256=results[0]["result"]["original_sha256"],
+                project_sha256=results[0]["result"]["project_sha256"],
+                pcb_uuid=results[0]["result"]["pcb_uuid"],
+                benchmark_sha256=results[0]["result"]["benchmark_sha256"],
+                runs=[dict(seed=run["seed"], run_id=run["run_id"], complete=run["complete"],
+                           all_offline_passed=run["all_offline_passed"],
+                           original_sha256=run["result"]["original_sha256"],
+                           project_sha256=run["result"]["project_sha256"],
+                           config_sha256=run["result"].get("config_sha256"),
+                           benchmark_sha256=run["result"]["benchmark_sha256"])
+                      for run in results], arms=summaries, paired_comparisons=paired)
+
+
+def compare_repeated(src, out, config, *, seeds, resume=False, report_md=None):
+    """Run matched-budget local methods under each requested seed."""
+    from physpcb.agent.seed_checkpoint import open_seed_run, write_atomic_text
+
+    seeds = parse_seeds(",".join(map(str,seeds)) if not isinstance(seeds,str) else seeds)
+    src, out = Path(src).resolve(), Path(out).resolve()
+    if not src.is_dir() or src.is_relative_to(out) or out.is_relative_to(src):
+        raise ValueError("Expected an input project and a separate output directory")
+    if not config:
+        raise ValueError("Explicit project configuration required")
+    config = config.with_search("hybrid")
+    if config.optimization.exploration.get("experience"):
+        raise ValueError("Paired search seeds require an exploration configuration without experience")
+    settings = asdict(config)
+    settings.pop("path")
+    manifest = dict(schema=1, version=__version__, seeds=seeds, pcb_uuid=config.pcb_uuid,
+                    project_sha256=_digest(_hashes(src)), config_sha256=_digest(settings),
+                    benchmark_sha256=_fingerprint(src, False))
+    report = Path(report_md).resolve() if report_md else None
+    if report and (report.is_relative_to(src) or report.is_relative_to(out)):
+        raise ValueError("Use the generated report inside --out or specify a separate --report-md path")
+    with open_seed_run(out, manifest, resume=resume) as batch:
+        summary = _run_seed_batch(src, batch, config, seeds, manifest)
+        text = _render_seed_markdown(summary)
+        write_atomic_text(out/"repeated-ablation.json",
+                          json.dumps(summary, ensure_ascii=False, allow_nan=False, indent=2)+"\n")
+        write_atomic_text(out/"repeated-ablation.md", text)
+        if report:
+            write_atomic_text(report, text)
+    return summary
+
+
+def _run_seed_batch(src, batch, config, seeds, manifest):
+    runs = []
+    for seed in seeds:
+        completed = batch.reuse(seed)
+        if completed is None:
+            exploration = dict(config.optimization.exploration, seed=seed)
+            seeded = replace(config, optimization=replace(config.optimization, exploration=exploration))
+            run_dir = batch.new_dir(seed)
+            result = compare(src, run_dir, seeded, include_search_methods=True)
+        else:
+            run_dir, result = completed
+        for key in ("project_sha256", "pcb_uuid", "benchmark_sha256"):
+            if result[key] != manifest[key]:
+                raise ValueError(f"Seed {seed} {key} differs from the batch manifest")
+        if result.get("search_seed") != seed:
+            raise ValueError(f"Seed {seed} report was produced with a different search seed")
+        if completed is None and result["complete"]:
+            batch.complete(seed, run_dir, result)
+        runs.append(dict(seed=seed, run_id=run_dir.name, complete=result["complete"],
+                         all_offline_passed=result["all_offline_passed"],
+                         reused=completed is not None,
+                         original_sha256=result["original_sha256"], result=result))
+    if _digest(_hashes(src)) != manifest["project_sha256"]:
+        raise ValueError("Paired seed input changed")
+    summary = aggregate_repeated(runs, seeds)
+    summary["reused_seeds"] = [run["seed"] for run in runs if run["reused"]]
+    summary["config_sha256"] = manifest["config_sha256"]
+    summary["settings"] = dict(workers=config.optimization.workers,
+                               design_limits=config.optimization.design_limits,
+                               max_candidates=config.optimization.max_candidates,
+                               max_rounds=config.optimization.max_rounds,
+                               corners=[asdict(c) for c in config.optimization.corners],
+                               official_drc="not_requested")
+    return summary
+
+
+def _render_seed_markdown(summary):
+    seeds = summary["seeds"]
+    lines = ["# 配对多随机种子搜索对照", "",
+             f"种子为 {', '.join(map(str,seeds))}。每个种子使用同一工程、工况、搜索预算与门禁。未请求官方 DRC。",
+             "规则规划作为基线单列。`all_search_methods_passed` 只检查四种搜索方法。`--strict` 还要求规则基线达标。中位数仅统计达标运行。", "",
+             f"附加设计约束为 `{json.dumps(summary['settings']['design_limits'], sort_keys=True)}`。", "",
+             "| 角色 / 方法 | 达标种子 | 压降中位数 mV | 温升中位数 °C | 扰动代价中位数 | 改铜面积中位数 mm² | 过孔变化中位数 |",
+             "|---|---:|---:|---:|---:|---:|---:|"]
+    for arm in summary["arms"]:
+        def value(key):
+            item=arm[key]
+            return "—" if item["median"] is None else f'{item["median"]:.4g}'
+        lines.append(f'| {arm["role"]} / {arm["mode"]} | {arm["passed_seeds"]}/{arm["n_seeds"]} | '
+                     f'{value("drop_mv")} | {value("temp_c")} | {value("disturbance_cost")} | '
+                     f'{value("changed_copper_mm2")} | {value("via_changes")} |')
+    lines += ["", "## 配对差值", "", "| 方法 − 对照 | 有效配对种子 | 改铜面积差中位数 mm² | 扰动代价差中位数 |",
+              "|---|---:|---:|---:|"]
+    for row in summary["paired_comparisons"]:
+        delta=row["delta_first_minus_reference"]
+        copper=delta["changed_copper_mm2"]["median"]
+        cost=delta["disturbance_cost"]["median"]
+        lines.append(f'| {row["method"]} − {row["reference"]} | {len(row["paired_passed_seeds"])} | '
+                     f'{"—" if copper is None else f"{copper:.4g}"} | {"—" if cost is None else f"{cost:.4g}"} |')
+    return "\n".join(lines)+"\n"
 
 
 def _analyze_search_attribution(
@@ -1039,6 +1269,7 @@ def compare(src, out, config, *, providers=(), experience=(), include_search_met
 
     result = dict(version=__version__, benchmark_sha256=_fingerprint(src, False),
                   project_sha256=_digest(original), config_sha256=_digest(manifest), memory_sha256=memory_hashes,
+                  search_seed=opts.exploration.get("seed"),
                   pcb_uuid=config.pcb_uuid, original_sha256=input_sha,
                   limits=dict(max_drop_mv=config.power_spec.max_drop_mv,
                               max_temp_rise_c=config.power_spec.max_temp_rise_c),
@@ -1064,6 +1295,16 @@ def run(args):
     try:
         config = load_project_config(args.path, args.config)
         keys = [] if args.providers is None else [key.strip().lower() for key in args.providers.split(",")]
+        seeds_raw = getattr(args, "seeds", None)
+        if seeds_raw is not None:
+            if keys or args.experience:
+                raise ValueError("Paired search seeds currently compare local rules/search methods; run cloud and memory arms separately")
+            result = compare_repeated(args.path, args.out, config, seeds=seeds_raw,
+                                      resume=args.resume, report_md=args.report_md)
+            print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
+            return int(not result["complete"] or (args.strict and not result["all_requested_arms_passed"]))
+        if getattr(args, "resume", False):
+            raise ValueError("--resume requires --seeds")
         result = compare(
             args.path,
             args.out,

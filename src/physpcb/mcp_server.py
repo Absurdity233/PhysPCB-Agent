@@ -298,7 +298,7 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                                       verify_cli=arguments.get("verify_cli", True))
             if arguments.get("handoff"):
                 result = {k:result.get(k) for k in ("version","pcb_uuid","original_sha256","best_sha256",
-                          "decision","delivery","status","selected","best_project","report_path","official_drc")}
+                          "decision","delivery","design_limits","status","selected","best_project","report_path","official_drc")}
                 result["can_release"] = result["delivery"]["signed_off"]
                 result["next_action"] = ("release" if result["can_release"] else "review_constraints"
                                          if not result["delivery"]["offline_passed"] else "review_official_drc")

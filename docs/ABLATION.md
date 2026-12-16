@@ -138,7 +138,7 @@
 
 ## 五、同版本云端模型实跑对照（DeepSeek & GLM：真实决策 vs 规则接管）
 
-在当前同一代码版本（`v1.6.0`）上，于两块主陌生板分别实跑 DeepSeek（`deepseek-chat`）与 GLM（`glm-4.7`），归档数据见 [ablation-maze-llm.json](ablation-maze-llm.json) 与 [ablation-volti_dmx-llm.json](ablation-volti_dmx-llm.json)（API 凭据仅以进程环境变量传入，任何文档与 JSON 零保存）。
+`v1.6.0` 的云端对照在两块陌生板上分别实跑 DeepSeek（`deepseek-chat`）与 GLM（`glm-4.7`），归档数据见 [ablation-maze-llm.json](ablation-maze-llm.json) 与 [ablation-volti_dmx-llm.json](ablation-volti_dmx-llm.json)。凭据通过环境变量传入。下文 v1.7.0 的配对评测只运行本地方法。
 
 ### 5.1 `maze-car` (`VBAT`, 限值 `60.0 mV`) 同版本模型对照
 
@@ -187,7 +187,41 @@
 
 ---
 
-## 八、一键复现命令
+## 八、v1.7.0 配对多种子搜索评测与断点恢复
+
+对 Case 3 和此前用于陌生板对照的 maze-car，分别以三个相同固定种子（17、29、41）运行规则基线、hybrid、Bayesian、NSGA-II 和 autonomous。每个种子均有独立候选目录和离线磁盘复验。两块板的四个搜索方法均 **3/3 达标**，规则规划均 0/3。摘要中的 `all_search_methods_passed=true` 表示四种搜索方法均达标，`all_offline_passed=false` 表示包含规则基线的整批方法仍有未达标项。`--strict` 检查全部请求方法。统计只描述这两个工程和既定预算。
+
+| 工程 | 搜索方法 | 最差压降中位数 | 温升中位数 | 扰动代价中位数 | 改铜面积中位数 | 过孔变化中位数 |
+|---|---|---:|---:|---:|---:|---:|
+| Case 3 | autonomous | 37.86 mV | 26.89 °C | 46.90 | 37.90 mm² | 8 |
+| Case 3 | hybrid / Bayesian | 29.29 mV | 20.56 °C | 57.17 | 48.17 mm² | 8 |
+| Case 3 | NSGA-II | 28.55 mV | 20.04 °C | 58.57 | 49.57 mm² | 8 |
+| maze-car | autonomous | 57.49 mV | 4.28 °C | 53.92 | 45.92 mm² | 8 |
+| maze-car | hybrid / Bayesian | 44.49 mV | 3.02 °C | 121.22 | 89.22 mm² | 32 |
+| maze-car | NSGA-II | 40.50 mV | 2.93 °C | 118.66 | 94.62 mm² | 24 |
+
+上表的改铜和过孔变化上限分别为 100 mm²、32 个。两块板上的自主精修各有三次配对运行的扰动代价低于 hybrid，代价差中位数分别为 −10.27、−67.29。同时，自主精修留下的压降和温升裕量更小。各指标独立取中位数，可能来自不同候选。Case 3 的规则基线仍有 10 处 DFM 违规，maze-car 的规则基线最差压降为 69.88 mV。
+
+### 收紧改版预算后，哪些方法仍能找到解
+
+第一次在 maze-car 设定 **60 mm² 和 16 个过孔变化**，hybrid 和 Bayesian 各 0/3，autonomous 和 NSGA-II 各 3/3。随后增加了上表的宽预算对照，并调整搜索流程，在生成沙盒候选后提前回滚超预算几何，把全工况名额留给其余候选。两档都要求预留 2% 压降和 5% 温升裕量。每次搜索至多完整复算 4 个候选，Case 3 最多 2 轮，maze-car 最多 3 轮。
+
+以相同工程、配置和种子重跑 60 mm² 档，四种搜索方法均 3/3 通过，规则基线 0/3。autonomous、hybrid 和 Bayesian 的压降中位数均为 55.05 mV，改铜 53.06 mm²，过孔变化 16 个。NSGA-II 的对应值为 52.72 mV、55.94 mm²、0 个，扰动代价中位数更低。两次运行的代码指纹不同，结果只描述本组试验。
+
+[调整前的完整记录](ablation-paired-maze-tight-before.json) · [调整后的完整记录](ablation-paired-maze-tight.json) · [相同的收紧预算配置](physpcb.seed_maze_tight.json)
+
+结果绑定输入 PCB 哈希、PCB UUID、工程和代码基准指纹及配置摘要。[Case 3 完整结果](ablation-paired-case3.json) · [maze-car 完整结果](ablation-paired-maze.json) · [Case 3 配置](physpcb.seed_case3.json) · [maze-car 配置](physpcb.seed_maze.json)
+
+```bash
+physpcb ablate cases/case3_narrow_corridor_rollback/project --config docs/physpcb.seed_case3.json --seeds 17,29,41 --out tmp_out/paired-seeds
+physpcb ablate cases/case3_narrow_corridor_rollback/project --config docs/physpcb.seed_case3.json --seeds 17,29,41 --resume --out tmp_out/paired-seeds
+```
+
+若运行中断，`--resume` 只复用报告和文件树哈希均与回执一致的完整种子。中断的结果保留在磁盘，程序会新建重试目录从该种子开头重跑。清单绑定版本、代码基准、配置、PCB UUID 和源目录哈希，任一变化时停止恢复。maze-car 的源工程见第一节的固定提交，使用其 `eda/` 目录及上面的对应配置复现。
+
+---
+
+## 九、一键复现命令
 
 ### 1. 复现内置 `case3`（无需联网）
 
