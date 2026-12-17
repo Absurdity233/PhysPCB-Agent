@@ -10,6 +10,8 @@ import random
 from time import perf_counter
 
 from physpcb.agent.delivery_policy import first_failure_code
+from physpcb.agent.dfm_repair import width_extremes
+from physpcb.physics.dfm_geom import MIN_TRACE_WIDTH_MIL
 from physpcb.agent.robustness import design_config
 from physpcb.agent.search_experience import retrieve, validate
 from physpcb.agent.search_model import features, nsga_order, offspring, posterior
@@ -97,6 +99,23 @@ def _cost(axes):
     return math.log1p(max(axes[:3])) + .08 * math.log1p(axes[3])
 
 
+def _constraint_residual(row, board, nominal, thin_delta):
+    """Rank partial solutions without crediting a screen as full verification."""
+    counts = [corner.get("dfm", 0) for corner in nominal["corners"]]
+    counts.extend(s["after"] for s in row.get("dfm_repair", {}).get("screens", ()))
+    # Adaptive physics runs at nominal. A thin corner can still expose narrow
+    # tracks even when the nominal violation count is zero.
+    if thin_delta < 0:
+        counts.append(sum(t.width + thin_delta < MIN_TRACE_WIDTH_MIL for t in board.tracks.values()))
+    # Rank remaining mismatches by severity as well as count. A compliant
+    # impedance must not incur a penalty or affect least-change selection.
+    error = max((abs(check["error_pct"]) for c in nominal["corners"] if c.get("impedance")
+                 for check in c.get("impedance_checks", ())), default=0.)
+    return dict(dfm=max(counts), impedance_severity=error/(100 + error),
+                impedance=max(c.get("impedance", 0) for c in nominal["corners"]),
+                return_path=max(c.get("return_path_violations", 0) for c in nominal["corners"]))
+
+
 def _key(plan):
     return json.dumps(plan, sort_keys=True, allow_nan=False)
 
@@ -108,6 +127,7 @@ class Explorer:
         self.config = config
         self.width = profile["width_mil"]
         self.rng = random.Random(cfg["seed"])
+        self.thin_delta = width_extremes(config)[0]
         matches, requests = retrieve(profile, cfg["experience"], plans)
         self.priors = {_key(p): m["similarity"] for m, p in zip(matches, requests)}
         self.seeds = requests + plans
@@ -183,6 +203,8 @@ class Explorer:
                 keys.insert(amount-1, keys.pop(self.rng.randrange(amount, len(keys))))
         if self.planner:
             keys = self.planner.prioritize(keys, options)
+        # Retain a measured parent's follow-up even under a tight edit budget.
+        keys.sort(key=lambda k: not (options[k][0] == "dfm_repair" and "parent" in options[k][1]))
         requests = []
         for key in keys[:amount]:
             self.tried.add(key)
@@ -222,6 +244,10 @@ class Explorer:
         if self.planner:
             variety.sort(key=lambda item: self.planner.priority(item[0]["strategy"]))
             first = min(len(variety), count)
+        variety.sort(key=lambda item: not (item[0]["strategy"] == "dfm_repair"
+                                            and "parent" in item[0]["parameters"]))
+        if not self.planner:
+            variety.sort(key=lambda item: {"pair_route": 0, "signal_repair": 1}.get(item[0]["strategy"], 2))
         preferred = variety[:first]
         ids = {row["id"] for row, _ in preferred}
         return preferred + [item for item in ranked if item[0]["id"] not in ids][:count-first]
@@ -238,7 +264,12 @@ class Explorer:
             if axes is None or not nominal["eligible"]:
                 row["reasons"].extend(nominal["reasons"] or ["Adaptive solve unverified"])
                 continue
-            violation = sum(max(0., v-1) for v in axes[:3]) + int(bool(failure))
+            residual = _constraint_residual(row, board, nominal, self.thin_delta)
+            n = sum(residual.values())
+            # Bound the discrete residual below one gate so it cannot grow
+            # without limit relative to normalized voltage, heat and PDN excess.
+            violation = sum(max(0., v-1) for v in axes[:3]) + int(bool(failure or n)) + n/(1+n)
+            row["adaptive"]["residual"] = residual
             member = dict(id=row["id"], plan=(row["strategy"],row["parameters"]),
                           axes=axes, violation=violation, score=_cost(axes))
             members.append(member)
@@ -262,7 +293,8 @@ class Explorer:
                                        m["axes"][3] if m["violation"] == 0 else m["violation"]))
         return [by_id[m["id"]] for m in ranked[:quota]]
 
-    def run(self, pool, evaluate, adaptive, solve, refinements):
+    def run(self, pool, evaluate, adaptive, solve, refinements, journal=None, publish_cache=None):
+        from physpcb.agent.search_checkpoint import stage
         plans = self.seeds
         opts = self.config.optimization
         remaining = opts.max_candidates
@@ -275,13 +307,16 @@ class Explorer:
                 break
             quota = math.ceil(remaining / (opts.max_rounds - generation + 1))
             if self.planner:
-                plans = self.planner.plan(generation, plans, remaining)
+                plans = self.planner.plan(generation, plans, remaining, journal)
             requests = self._options(plans, min(attempts_left, self.cfg["screen_factor"] * quota))
+            if journal:
+                journal.generation(generation, remaining, attempts_left=attempts_left,
+                                   adaptive_left=adaptive_left, rng_state=self.rng.getstate())
             if not requests:
                 break
             t0 = perf_counter()
             unique, batch = [], []
-            for (_, plan), (row, board) in zip(requests, pool.map(evaluate, requests)):
+            for (_, plan), (row, board) in zip(requests, stage(pool, journal, "edit", evaluate, requests)):
                 row.update(round=generation, fidelity="edit")
                 batch.append(row)
                 if board is None:
@@ -311,26 +346,28 @@ class Explorer:
             t_edit += perf_counter() - t0
 
             t0 = perf_counter()
-            estimates = list(pool.map(lambda item: _coarse(item, self.config), unique))
+            estimates = list(stage(pool, journal, "coarse", lambda item: _coarse(item, self.config), unique))
             coarse_failed += sum(row.get("coarse", {}).get("drop_mv") is None for row, _ in estimates)
             promoted = self._promote(estimates, min(adaptive_left, self.cfg["promotion_factor"] * quota))
             t_coarse += perf_counter() - t0
 
             t0 = perf_counter()
             assessed = []
-            for item in pool.map(adaptive, promoted):
+            for item in stage(pool, journal, "adaptive", adaptive, promoted):
                 assessed.append(item)
                 fail_code = _failure(item[2])
                 if not item[2].get("eligible") or fail_code:
                     adaptive_failed += 1
                 if self.planner:
                     self.planner.result(item[2], fail_code)
+            if publish_cache:
+                publish_cache()
             selected = self._select(assessed, quota)
             t_adaptive += perf_counter() - t0
 
             t0 = perf_counter()
             solved = []
-            for row in pool.map(solve, selected):
+            for row in stage(pool, journal, "full", solve, selected):
                 solved.append(row)
                 fail_code = _failure(row)
                 if not row.get("eligible") or fail_code:

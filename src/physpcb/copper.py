@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Iterable, List, Tuple
 
-from shapely.affinity import rotate, scale
+from shapely.affinity import rotate, scale, translate
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.strtree import STRtree
@@ -32,7 +32,12 @@ def solid_components(geom: BaseGeometry) -> list[Polygon]:
 def pad_shape(pad: PadModel) -> BaseGeometry:
     center = Point(pad.x, pad.y)
     w, h = pad.width, pad.height
-    if pad.pad_type.upper() in {"ELLIPSE", "CIRCLE"}:
+    if pad.pad_type.upper() == "POLYGON":
+        area = ring_area(pad.polygon_rings)
+        if area.is_empty or not isinstance(area, Polygon):
+            return Polygon()
+        copper = translate(area, xoff=pad.x, yoff=pad.y)
+    elif pad.pad_type.upper() in {"ELLIPSE", "CIRCLE"}:
         copper = scale(center.buffer(1.0), w / 2.0, h / 2.0)
     elif pad.pad_type.upper() == "OVAL" and w != h:
         span = abs(w - h) / 2.0
@@ -49,7 +54,10 @@ def pad_shape(pad: PadModel) -> BaseGeometry:
         return Polygon()
     copper = rotate(copper, pad.angle, origin=(pad.x, pad.y))
     if pad.hole_diameter > 0:
-        copper = copper.difference(center.buffer(pad.hole_diameter / 2.0))
+        drill = center.buffer(pad.hole_diameter / 2.0)
+        if pad.pad_type.upper() == "POLYGON" and not copper.contains(drill):
+            return Polygon()
+        copper = copper.difference(drill)
     return copper
 
 
@@ -119,7 +127,8 @@ def _sources(project: PcbProjectModel):
             records.append(((kind, key, region.net_name, region.layer_id, rings), region))
     for pad in sorted(pads, key=lambda p: p.pad_id):
         key = ("PAD", pad.pad_id, pad.net_name, pad.layer_id, pad.x, pad.y, pad.width, pad.height,
-               pad.angle, pad.hole_diameter, pad.pad_type, layers if pad.layer_id == LAYER_MULTI else ())
+               pad.angle, pad.hole_diameter, pad.pad_type, pad.polygon_rings,
+               layers if pad.layer_id == LAYER_MULTI else ())
         records.append((key, pad))
     for via in sorted(project.vias.values(), key=lambda v: v.via_id):
         unused = {str(lid) for lid in via.raw.get("unusedInnerLayers") or []}
@@ -150,8 +159,11 @@ def _build_items(key, record) -> Iterable[CopperItem]:
             shape = via_shape(record)
             lids = key[-1]
         if not shape.is_empty:
+            xy = (record.x, record.y)
+            if kind == "PAD" and record.polygon_rings and not record.hole_diameter and not shape.covers(Point(xy)):
+                xy = shape.representative_point().coords[0]
             for lid in lids:
-                yield CopperItem(kind, identifier, net, lid, shape, (record.x, record.y))
+                yield CopperItem(kind, identifier, net, lid, shape, xy)
 
 
 class CopperModel:

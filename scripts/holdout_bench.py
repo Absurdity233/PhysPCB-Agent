@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 from statistics import median
+from tempfile import TemporaryDirectory
 from urllib.parse import quote
 from urllib.request import urlopen
 
@@ -26,15 +27,34 @@ MEASURES = ("drop_mv", "temp_c", "changed_copper_mm2", "via_changes")
 
 
 def fetch(pin, dst):
-    """Materialize the pinned upstream bytes in a new input directory, without Git EOL conversion."""
+    """Publish a complete snapshot only after matching every frozen checkout hash."""
+    if dst.exists() or dst.is_symlink():
+        raise FileExistsError(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=dst.parent) as tmp:
+        stage = Path(tmp) / "checkout"
+        stage.mkdir()
+        _download(pin, stage)
+        stage.rename(dst)
+
+
+def _download(pin, dst):
     base = f"https://raw.githubusercontent.com/{pin['repository']}/{pin['commit']}/"
-    dst.mkdir(parents=True, exist_ok=False)
+    eol = pin.get("checkout_eol", "raw")
+    if eol not in ("raw", "crlf"):
+        raise ValueError("Unknown checkout_eol")
     for name, digest in pin["files"].items():
         target = (dst / name).resolve()
         if not target.is_relative_to(dst.resolve()) or target.exists():
             raise ValueError("Invalid upstream file path")
         with urlopen(base + quote(pin["subdir"] + "/" + name), timeout=60) as stream:
             data = stream.read()
+        # These snapshots were frozen from Git for Windows checkouts. Require
+        # pure LF upstream so the transformation is reversible, then hash it.
+        if eol == "crlf":
+            if b"\r" in data or b"\0" in data:
+                raise ValueError(f"Expected LF text for {name}")
+            data = data.replace(b"\n", b"\r\n")
         if sha256(data).hexdigest() != digest:
             raise ValueError(f"Unexpected bytes for {name}")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -143,14 +163,14 @@ def audit_run(run, pin, seed, fingerprint, settings, corners):
     return rows
 
 
-def evaluate(name, src, out, manifest, resume):
+def evaluate(name, src, out, manifest, resume, *, seed_workers=1):
     pin = manifest["boards"][name]
     cfg = load_project_config(src, FROZEN / f"{name}.json")
     board = preflight(src, pin, cfg)
     negative = controls(board, cfg)
     fingerprint = _fingerprint(src, False)
     seeds = manifest["seeds"]
-    batch = compare_repeated(src, out, cfg, seeds=seeds, resume=resume)
+    batch = compare_repeated(src, out, cfg, seeds=seeds, resume=resume, seed_workers=seed_workers)
     if not batch["complete"] or fingerprint != _fingerprint(src, False):
         raise ValueError("Incomplete batch or source changed during evaluation")
     preflight(src, pin, cfg)
@@ -193,13 +213,16 @@ def main():
     parser.add_argument("--sources", type=Path, help="Offline parent of pinned project directories")
     parser.add_argument("--board", choices=manifest["boards"], help="Evaluate a single holdout")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--seed-workers", type=int, choices=range(1, 9), default=1)
     args = parser.parse_args()
     root = args.out.resolve()
     for name in ([args.board] if args.board else manifest["boards"]):
         src = ((args.sources or root / "sources") / name).resolve()
-        if args.sources is None and not args.resume:
+        run_dir = root / f"run-{name}"
+        if args.sources is None and not (args.resume and src.exists()):
             fetch(manifest["boards"][name], src)
-        result = evaluate(name, src, root / f"run-{name}", manifest, args.resume)
+        result = evaluate(name, src, run_dir, manifest, args.resume and run_dir.exists(),
+                          seed_workers=args.seed_workers)
         write_atomic_text(root / f"{name}.result.json", json.dumps(
             result, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
         print(name, {k: v["passed"] for k, v in result["methods"].items()}, flush=True)

@@ -49,6 +49,8 @@ class PadModel:
     angle: float = 0.0
     hole_diameter: float = 0.0
     pad_type: str = "RECT"
+    # Closed contours relative to the pad anchor, before its global rotation.
+    polygon_rings: tuple[tuple[tuple[float, float], ...], ...] = ()
 
 
 @dataclass

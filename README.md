@@ -9,6 +9,21 @@
 
 ![本地三维工作台中的四层 AI 板，右侧显示直流压降、温升、结温与违规位置](docs/assets/workbench-4layer.png)
 
+## 工作区新增功能
+
+- 长任务可在开始时启用 [`--checkpoint-search`](docs/SEARCH_RECOVERY.md)。中断后用 `--resume-search <原运行目录>` 继续求解，结果写入新目录。CLI 和 MCP 使用相同的检查和恢复逻辑。
+- 配对评测可用 [`--seed-workers 3`](docs/ABLATION.md) 让三个种子并行运行。种子回执和汇总仍按给定顺序核对。标称求解可跨轮次复用已验证的电源网络结果。
+- [多工况 DFM 联合修复](docs/DFM_REPAIR.md)按蚀刻偏差补偿线宽，处理同网焊盘内的冗余折返、丝印冲突和局部间距问题。搜索可在新沙盒内复现上轮的电气修复，再消除剩余制造违规。
+- [共享回流缝合](docs/SHARED_RETURN.md)按过孔预算合并相邻回流需求，并根据原工程间距和蚀刻公差调节差分线宽。
+- [差分对协同重布线](docs/PAIR_ROUTING.md)在固定信号过孔之间联合搜索走线、长度补偿和引出过渡。`envmon` 已通过三工况复算及嘉立创重铺与重开 DRC。两处局部阻抗估算超限，主干参考地覆盖不完整，报告单列这些信号完整性风险。
+- 可按真实轮廓解析 V3 的 `POLYGON` 焊盘。[USB-C 输入板](docs/HOLDOUT.md)用于检查源端连通、轮廓缺失拒算、规则基线拒签和联合修复后的官方复验。
+
+## v1.8.0 · 交付恢复与发布前审计
+
+搜索结束后，`optimize` 会保留候选工程和 `delivery-checkpoint.json`。编辑器中断时，在新目录使用 [`--resume-delivery`](docs/DELIVERY_RECOVERY.md) 复查原候选。四层板的[多工况优化报告](docs/optimization-case5.html)、[六板留出评测](docs/HOLDOUT.md)与[实板测量对照](docs/CALIBRATION.md)分别记录了改版结果、拒修边界和模型误差。
+
+在安装开发依赖、Node.js 和 ngspice 的环境中，用 `python scripts/release_audit.py --fetch --out tmp_out/rc-01` 生成[发布审计回执](docs/RELEASE_AUDIT.md)。该命令下载固定版本的测试板，复跑离线测试、配对种子和证书验真，并重新生成事实账本与展台。加 `--verify-cli` 可同时验证嘉立创首次签核、恢复签核和预期拒签。
+
 ## 工程验证与 v1.6.0 历史归档
 
 | 能力维度 | 实测结论（均附固定哈希与复现命令） | 归档证据 |
@@ -39,7 +54,7 @@ Case 3 和陌生开源 maze-car 均以三个固定种子实跑。两块板的 hy
 
 **收紧预算后再测**。maze-car 的首轮试验把改铜限制为 60 mm²，过孔变化限制为 16 个。hybrid 和 Bayesian 均为 0/3。将几何预算检查提前到多保真求解前，再用相同配置和种子复测，四种搜索方法各 3/3 达标。其中 NSGA-II 的扰动代价中位数最低。查看[首轮记录](docs/ablation-paired-maze-tight-before.json)、[复测结果](docs/ablation-paired-maze-tight.json)与[配置](docs/physpcb.seed_maze_tight.json)。
 
-未来三天的建议任务及逐项验收条件见 [开发路线](docs/ROADMAP.md)。
+各阶段的验收条件和后续计划见[开发路线](docs/ROADMAP.md)。
 
 ## 快速开始
 
@@ -135,6 +150,8 @@ PhysPCB-Bench 按每个案例的验收条件计分。**5/5 包含正确拒绝不
 | [Case 4](cases/case4_infeasible_lock) | 锁区限制使目标不可达 | `REJECTED_INFEASIBLE` |
 | [Case 5](cases/case5_official_4layer_ai_board) | 四层板电热、拓扑与剩余 DFM 违规 | `PARTIAL` |
 
+上表记录规则基线。[Case 5 多候选优化](docs/optimization-case5.json)另行使用三个工况检查联合修复，查看其中的 `delivery` 字段可区分离线达标和官方签核。
+
 - [陌生板与最小扰动评测](docs/ABLATION.md) · [官方签核正例](docs/optimization-robot_power.json) · [事实账本](docs/FACTS.md) · [模型范围](docs/COVERAGE.md)
-- [本版模型矩阵](evals/V1.6_MATRIX.md) · [历史模型矩阵 (v0.8.0)](evals/MODEL_MATRIX.md) · [社区开源板历史试修](community/README.md)
+- [v1.6 模型矩阵](evals/V1.6_MATRIX.md) · [历史模型矩阵 (v0.8.0)](evals/MODEL_MATRIX.md) · [社区开源板历史试修](community/README.md)
 - [开发与调用地图](AGENTS.md) · [项目定位](docs/COMPETITOR_DIFFERENTIATION.md) · [目标验收表](docs/目标验收表.md)

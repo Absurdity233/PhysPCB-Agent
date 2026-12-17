@@ -24,6 +24,7 @@ from shapely.ops import nearest_points
 from physpcb.copper import (
     CopperItem,
     CopperModel,
+    pad_shape,
     ordered_active_copper_layers as _ordered_active_copper_layers,
 )
 from physpcb.models import (
@@ -227,6 +228,13 @@ def render_ir_heatmap_svg(
 
     # Component pads
     for pad in project.all_pads():
+        if pad.pad_type.upper() == "POLYGON":
+            shape = pad_shape(pad)
+            if not shape.is_empty:
+                path = " ".join("M" + " L".join(f"{tx(x):.2f},{ty(y):.2f}" for x, y in ring.coords) + " Z"
+                                for ring in (shape.exterior, *shape.interiors))
+                parts.append(f'<path d="{path}" fill-rule="evenodd" fill="#475569" stroke="#94a3b8" stroke-width="0.6"/>')
+            continue
         pw = max(4.0, pad.width * scale)
         ph = max(4.0, pad.height * scale)
         parts.append(

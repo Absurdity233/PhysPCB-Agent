@@ -3,6 +3,7 @@ and zero-dependency flagship GitHub Pages interactive showcase docs/index.html."
 
 from __future__ import annotations
 
+import argparse
 import base64
 import html
 import json
@@ -18,6 +19,7 @@ from physpcb.agent.evaluator import evaluate_provider_on_bench
 from physpcb.agent.optimizer import optimize_project
 from physpcb.project_config import load_project_config
 from physpcb.selftest import run_full_selftest
+from physpcb.tx_engine import sha256_file
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = ROOT / "docs" / "assets"
@@ -50,7 +52,7 @@ def _copy_real_cli_renders() -> Dict[str, bool]:
     return copied
 
 
-def _export_pour_fdm_svgs() -> Tuple[Path, Path, float, float, str]:
+def _export_pour_fdm_svgs(work_dir: Path) -> Tuple[Path, Path, float, float, str]:
     from physpcb.agent.runtime import run_healing_loop
     from physpcb.models import PowerSpec
 
@@ -64,7 +66,7 @@ def _export_pour_fdm_svgs() -> Tuple[Path, Path, float, float, str]:
     )
     res = run_healing_loop(
         c1_dir,
-        ROOT / "tmp_out" / "showcase_c1_fdm",
+        work_dir / "showcase_c1_fdm",
         spec,
         pour_net="PWR_PLANE",
         pour_source_xy=(150.0, 860.0),
@@ -224,7 +226,7 @@ def _independent_evidence(validation):
     return " ".join(text)
 
 
-def _search_evidence():
+def _search_evidence(work_dir: Path):
     summary = []
     for case, name, label in (("case3_narrow_corridor_rollback", "case3", "窄走廊"),
                                ("case5_official_4layer_ai_board", "case5", "四层板")):
@@ -232,7 +234,7 @@ def _search_evidence():
         config = load_project_config(project, ROOT / "docs" / f"physpcb.{name}.json")
         if name == "case3":
             config = config.with_search("hybrid")
-        with TemporaryDirectory(dir=ROOT / "tmp_out") as tmp:
+        with TemporaryDirectory(dir=work_dir) as tmp:
             report = optimize_project(project, Path(tmp) / "trial", config, verify_cli=False)
             if report["status"] != "IMPROVED" or not report["all_corners_within_limits"] or not report["delivery"]["offline_passed"]:
                 raise ValueError(f"Delivery regression in {case}: {report['delivery']['failed']}")
@@ -439,7 +441,7 @@ def write_facts_md(
         "| 陌生开源板与最小扰动对照 | 3 块不同拓扑开源板 + Case 3 冻结池改铜减少 **-42.1% ~ -72.1%**；跨板经验门禁拦截不相似先验并在相似 Volti 电源网上减少 **-30.8%** 改铜 | [对照评测](ABLATION.md) · physpcb ablate <工程> --config <配置> --include-search-methods |",
         f"| 配对多种子离线评测 | {paired_text}仅作描述性统计。{paired_links} | `physpcb ablate <工程> --config <配置> --seeds 17,29,41 --out <新目录>` |",
         "| 候选持久化与交付恢复 | 搜索结束原子落盘 `delivery-checkpoint.json`，支持 CLI/MCP `--resume-delivery` 与 `--checkpoint-sha256` 独立重验恢复，无须重跑搜索（[说明](DELIVERY_RECOVERY.md)） | `physpcb optimize <工程> --config <配置> --resume-delivery <原目录> --out <新目录>` |",
-        "| 嘉立创 CLI 会话稳定性 | 默认自动隐藏→可见窗口回退（`PHYSPCB_CLI_WINDOW=auto`），写入前检测挂载就绪且不重放写入，3/3 真实联调通过 | `pytest -v -k test_live_cli` |",
+        "| 嘉立创 CLI 会话稳定性 | 默认自动隐藏→可见窗口回退（`PHYSPCB_CLI_WINDOW=auto`）。本次账本生成未执行桌面联调，当前签核结果请查阅[发布审计](RELEASE_AUDIT.md)的独立回执。 | `pytest -v -k test_live_cli` |",
         f"| v1.6.0 历史双云模型实跑 | DeepSeek (deepseek-chat) & GLM (glm-4.7) 在两块陌生板累计 **{v16_llm_calls} 次调用 / {v16_llm_dec} 次有效决策 / {v16_llm_fb} 次规则接管**（[v1.6 矩阵](../evals/V1.6_MATRIX.md)） | physpcb ablate <工程> --config <配置> --providers deepseek,glm |",
         "| 入口 | CLI、13 个 MCP 工具、Agent Skill、中文工作台与 WebGL 2 三维视图 | `physpcb ui --port 8765` |",
         f"| 社区历史试修与历史模型评测 | [社区历史记录](../community/README.md)（{len(community)} 板）与 [v0.8.0 历史模型矩阵](../evals/MODEL_MATRIX.md)单列归档 | `physpcb eval --help` |",
@@ -504,7 +506,9 @@ def write_facts_md(
     if ho and ho.get("boards"):
         lines.extend([
             "",
-            f"### 陌生真实 PCB 留出评测（{len(ho['boards'])} 板多拓扑 · 零经验 · 3 种子）",
+            f"### 陌生真实 PCB 留出评测历史归档（{len(ho['boards'])} 板多拓扑 · 零经验 · 3 种子）",
+            "",
+            "下表保留历史数据。当前开发版的 USB-C 供电端连通检查、多工况 DFM 修复及重开验证见[联合修复说明](DFM_REPAIR.md)和[发布审计](RELEASE_AUDIT.md)。",
             "",
             "固定上游 commit 与文件 SHA-256、关闭经验检索（`memory_sha256=[]`）、全部通过 4/4 缺配置硬拦截，未请求官方 DRC。详见 [留出评测报告](HOLDOUT.md) 与 [汇总数据](holdout/results-summary.json)。",
             "",
@@ -1239,7 +1243,15 @@ physpcb ui --port 8765</code></pre>
     return out
 
 
-def main() -> None:
+def main(work_dir: Path | None = None) -> None:
+    if work_dir is None:
+        work_dir = ROOT / "tmp_out"
+        work_dir.mkdir(exist_ok=True)
+    else:
+        work_dir = work_dir.resolve()
+        if work_dir.is_relative_to(CASES_DIR) or work_dir.is_relative_to(ROOT / "tests"):
+            raise ValueError("Keep build output separate from benchmark inputs")
+        work_dir.mkdir(parents=True, exist_ok=False)
     if __package__:
         from .validate_multiphysics import run_validation
         from . import validate_spice, validate_thermal
@@ -1272,11 +1284,11 @@ def main() -> None:
     validation["ok"] = validation["ok"] and validation["thermal"]["ok"] and validation["spice"]["ok"]
     validation_path = ROOT / "docs" / "multiphysics-validation.json"
     copied = _copy_real_cli_renders()
-    pour_before, pour_after, jb, ja, pour_status = _export_pour_fdm_svgs()
+    pour_before, pour_after, jb, ja, pour_status = _export_pour_fdm_svgs(work_dir)
     pdn_svg_path, pdn_meta = _export_pdn_bode_svg()
     field2d_svg_path, field2d_meta = _export_field_2d_svg()
     selftest = run_full_selftest(ROOT / "tests" / "fixtures" / "official_example")
-    bench = evaluate_provider_on_bench(CASES_DIR, ROOT / "tmp_out" / "facts_bench", provider_key=None, verify_cli=False)
+    bench = evaluate_provider_on_bench(CASES_DIR, work_dir / "facts_bench", provider_key=None, verify_cli=False)
     trace_path = Path(bench["trace_dir"]) / "case5_official_4layer_ai_board" / "trace.json"
     trace = json.loads(trace_path.read_text(encoding="utf-8"))
     validation["four_layer_board"] = {
@@ -1286,7 +1298,7 @@ def main() -> None:
         json.dumps(validation, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
     )
     stats = _count_source_stats()
-    validation["optimization"] = _search_evidence()
+    validation["optimization"] = _search_evidence(work_dir)
     community = _load_community_trials()
     llm_traces = _load_llm_traces()
     v16 = _load_v16_evidence()
@@ -1312,6 +1324,10 @@ def main() -> None:
                 "validation_json": str(validation_path),
                 "selftest_score": f"{selftest['passed']}/{selftest['total']}",
                 "bench_score": f"{bench['passed_cases']}/{bench['total_cases']}",
+                "version": __version__,
+                "document_sha256": {
+                    path.name: sha256_file(path) for path in (facts_path, showcase_path, validation_path)
+                },
                 "facts_md": str(facts_path),
                 "showcase_html": str(showcase_path),
             },
@@ -1324,4 +1340,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work-dir", type=Path, help="Fresh directory for benchmark sandboxes")
+    main(parser.parse_args().work_dir)

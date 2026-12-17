@@ -370,23 +370,30 @@ class LcedaBridge:
                 expect_pcb = False
         attempts = []
         visible_mount_retries = 0
-        open_timeout_retries = 0
+        open_retries = 0
         retry_pause_s = float(getattr(self, "_retry_pause_s", 0.8))
         with _EDITOR_LOCK:
             while True:
                 try:
                     opened = self.open_project(project_path, headless=hidden)
                 except subprocess.TimeoutExpired:
-                    if open_timeout_retries >= 1 or mode == "hidden":
+                    if open_retries or mode == "hidden":
                         raise
-                    open_timeout_retries += 1
+                    opened = None
+                # 4.1.128 can report a connected desktop while the new renderer
+                # has no command space. Retry only the open, never invoke_js.
+                if opened is not None and not opened.ok:
+                    error = opened.data.get("error") or opened.stderr
+                    if (open_retries or mode == "hidden" or not isinstance(error, dict)
+                            or error.get("code") != "BRIDGE_NOT_READY"):
+                        raise ValueError(f"Failed to open project: {error}")
+                if opened is None or not opened.ok:
+                    open_retries += 1
                     self._cleanup_alive_sessions_for(project_path)
                     hidden = False
                     if retry_pause_s > 0:
                         time.sleep(retry_pause_s)
                     continue
-                if not opened.ok:
-                    raise ValueError(f"Failed to open project: {opened.data.get('error') or opened.stderr}")
                 val = opened.data.get("value") or {}
                 session_id = str(val.get("sessionId") or val.get("id") or "")
                 if not session_id:

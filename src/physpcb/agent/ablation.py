@@ -21,9 +21,10 @@ from physpcb.agent.optimizer import (
 from physpcb.agent.providers import BUILTIN_PROVIDERS, UnifiedLLMClient
 from physpcb.agent.robustness import corner_pdn, design_config, verify_design
 from physpcb.agent.runtime import run_healing_loop
+from physpcb.parser import parse_epcb2
 from physpcb.project_config import load_project_config
 from physpcb.topology import compare_topology
-from physpcb.tx_engine import HardwareTransactionManager as Tx, sha256_file
+from physpcb.tx_engine import HardwareTransactionManager as Tx, candidate_ids, sha256_file
 
 
 def register(sub):
@@ -37,6 +38,8 @@ def register(sub):
     cmd.add_argument("--include-search-methods", action="store_true",
                      help="Also run matched-budget bayesian and nsga2 end-to-end search arms")
     cmd.add_argument("--seeds", help="Comma-separated paired search seeds (2-12); reruns all four search methods")
+    cmd.add_argument("--seed-workers", type=int, default=1, choices=range(1, 9),
+                     help="Run independent seeds in up to 8 processes (default 1)")
     cmd.add_argument("--resume", action="store_true", help="Reuse completed and hash-checked seeds under the same --out")
     cmd.add_argument("--report-md", help="Optional path to write a standalone Chinese Markdown comparison report")
     cmd.add_argument("--strict", action="store_true",
@@ -521,11 +524,13 @@ def aggregate_repeated(results: list[dict[str, Any]], seeds: list[int]) -> dict[
                       for run in results], arms=summaries, paired_comparisons=paired)
 
 
-def compare_repeated(src, out, config, *, seeds, resume=False, report_md=None):
+def compare_repeated(src, out, config, *, seeds, resume=False, report_md=None, seed_workers=1):
     """Run matched-budget local methods under each requested seed."""
     from physpcb.agent.seed_checkpoint import open_seed_run, write_atomic_text
 
     seeds = parse_seeds(",".join(map(str,seeds)) if not isinstance(seeds,str) else seeds)
+    if type(seed_workers) is not int or not 1 <= seed_workers <= 8:
+        raise ValueError("seed_workers must be an integer from 1 to 8")
     src, out = Path(src).resolve(), Path(out).resolve()
     if not src.is_dir() or src.is_relative_to(out) or out.is_relative_to(src):
         raise ValueError("Expected an input project and a separate output directory")
@@ -543,7 +548,7 @@ def compare_repeated(src, out, config, *, seeds, resume=False, report_md=None):
     if report and (report.is_relative_to(src) or report.is_relative_to(out)):
         raise ValueError("Use the generated report inside --out or specify a separate --report-md path")
     with open_seed_run(out, manifest, resume=resume) as batch:
-        summary = _run_seed_batch(src, batch, config, seeds, manifest)
+        summary = _run_seed_batch(src, batch, config, seeds, manifest, seed_workers)
         text = _render_seed_markdown(summary)
         write_atomic_text(out/"repeated-ablation.json",
                           json.dumps(summary, ensure_ascii=False, allow_nan=False, indent=2)+"\n")
@@ -553,28 +558,63 @@ def compare_repeated(src, out, config, *, seeds, resume=False, report_md=None):
     return summary
 
 
-def _run_seed_batch(src, batch, config, seeds, manifest):
-    runs = []
+def _with_board_defaults(config, board):
+    # The receipt binds the effective thermal model, including the implicit ambient.
+    if not config.power_spec.thermal_model and board.board_outline:
+        return replace(config, power_spec=replace(config.power_spec, thermal_model={"ambient_c": 25.}))
+    return config
+
+
+def _seed_results(src, batch, config, seeds, seed_workers):
+    """Only the parent reads receipts. Workers get disjoint output directories."""
+    pending = []
     for seed in seeds:
+        exploration = dict(config.optimization.exploration, seed=seed)
+        seeded = replace(config, optimization=replace(config.optimization, exploration=exploration))
         completed = batch.reuse(seed)
-        if completed is None:
-            exploration = dict(config.optimization.exploration, seed=seed)
-            seeded = replace(config, optimization=replace(config.optimization, exploration=exploration))
-            run_dir = batch.new_dir(seed)
-            result = compare(src, run_dir, seeded, include_search_methods=True)
+        if completed is not None:
+            yield seed, seeded, *completed, True
         else:
-            run_dir, result = completed
+            pending.append((seed, seeded, batch.new_dir(seed)))
+    if len(pending) < 2 or seed_workers == 1:
+        for seed, seeded, folder in pending:
+            yield seed, seeded, folder, compare(src, folder, seeded, include_search_methods=True), False
+        return
+
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from multiprocessing import get_context
+
+    with ProcessPoolExecutor(max_workers=min(len(pending), seed_workers), mp_context=get_context("spawn")) as pool:
+        jobs = {pool.submit(compare, src, folder, seeded, include_search_methods=True): (seed, seeded, folder)
+                for seed, seeded, folder in pending}
+        for job in as_completed(jobs):
+            seed, seeded, folder = jobs[job]
+            yield seed, seeded, folder, job.result(), False
+
+
+def _run_seed_batch(src, batch, config, seeds, manifest, seed_workers):
+    board = parse_epcb2(src, pcb_uuid=config.pcb_uuid)
+    original_sha = sha256_file(board.epcb2_path)
+    config = _with_board_defaults(config, board)
+    by_seed = {}
+    for seed, seeded, run_dir, result, reused in _seed_results(src, batch, config, seeds, seed_workers):
+        settings = asdict(seeded)
+        settings.pop("path")
         for key in ("project_sha256", "pcb_uuid", "benchmark_sha256"):
             if result[key] != manifest[key]:
                 raise ValueError(f"Seed {seed} {key} differs from the batch manifest")
         if result.get("search_seed") != seed:
             raise ValueError(f"Seed {seed} report was produced with a different search seed")
-        if completed is None and result["complete"]:
+        if result.get("config_sha256") != _digest(settings):
+            raise ValueError(f"Seed {seed} effective configuration differs from the requested run")
+        if result.get("original_sha256") != original_sha:
+            raise ValueError(f"Seed {seed} original PCB differs from the requested run")
+        if not reused and result["complete"]:
             batch.complete(seed, run_dir, result)
-        runs.append(dict(seed=seed, run_id=run_dir.name, complete=result["complete"],
-                         all_offline_passed=result["all_offline_passed"],
-                         reused=completed is not None,
-                         original_sha256=result["original_sha256"], result=result))
+        by_seed[seed] = dict(seed=seed, run_id=run_dir.name, complete=result["complete"],
+                             all_offline_passed=result["all_offline_passed"], reused=reused,
+                             original_sha256=result["original_sha256"], result=result)
+    runs = [by_seed[seed] for seed in seeds]
     if _digest(_hashes(src)) != manifest["project_sha256"]:
         raise ValueError("Paired seed input changed")
     summary = aggregate_repeated(runs, seeds)
@@ -1188,8 +1228,7 @@ def compare(src, out, config, *, providers=(), experience=(), include_search_met
     if original != _hashes(tx.project_dir):
         raise ValueError("Source copy differs")
     # Hybrid search defaults to a layered board. Apply this consistently to every arm.
-    if not config.power_spec.thermal_model and tx.project.board_outline:
-        config = replace(config, power_spec=replace(config.power_spec, thermal_model={"ambient_c":25.}))
+    config = _with_board_defaults(config, tx.project)
     opts = config.optimization
     input_sha = sha256_file(tx.epcb2_path)
     manifest = asdict(config)
@@ -1226,7 +1265,10 @@ def compare(src, out, config, *, providers=(), experience=(), include_search_met
         started = perf_counter()
         folder = out / (f"{mode}_{key}" if key else mode)
         try:
-            path, digest, selected, details = _execute(mode, tx.project_dir, folder, config, client, paths)
+            # The rules arm has no search RNG. Random element IDs would still
+            # change its PCB bytes and the traversal order of the DC solver.
+            with candidate_ids(input_sha + "/" + mode, (key[1] for key in tx._log.records)):
+                path, digest, selected, details = _execute(mode, tx.project_dir, folder, config, client, paths)
             raw_result = details.pop("_raw_result", None) if isinstance(details, dict) else None
             record.update(details)
             record["planning_s"] = round(perf_counter()-started, 4)
@@ -1300,11 +1342,13 @@ def run(args):
             if keys or args.experience:
                 raise ValueError("Paired search seeds currently compare local rules/search methods; run cloud and memory arms separately")
             result = compare_repeated(args.path, args.out, config, seeds=seeds_raw,
-                                      resume=args.resume, report_md=args.report_md)
+                                      resume=args.resume, report_md=args.report_md, seed_workers=args.seed_workers)
             print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
             return int(not result["complete"] or (args.strict and not result["all_requested_arms_passed"]))
         if getattr(args, "resume", False):
             raise ValueError("--resume requires --seeds")
+        if getattr(args, "seed_workers", 1) != 1:
+            raise ValueError("--seed-workers requires --seeds")
         result = compare(
             args.path,
             args.out,

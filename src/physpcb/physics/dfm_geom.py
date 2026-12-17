@@ -26,6 +26,9 @@ from physpcb.models import (
 )
 
 
+MIN_TRACE_WIDTH_MIL = 5.0
+
+
 @dataclass
 class DfmReport:
     total_violations: int
@@ -92,7 +95,7 @@ def analyze_dfm_geometry(
     copper: CopperModel | None = None,
     min_clearance_mil: float = 5.0,
     min_edge_clearance_mil: float = 12.0,
-    min_trace_width_mil: float = 5.0,
+    min_trace_width_mil: float = MIN_TRACE_WIDTH_MIL,
 ) -> DfmReport:
     """Run JLCPCB-aligned geometric DFM & clearance checks using STRtree."""
     findings: List[PhysicsFinding] = []

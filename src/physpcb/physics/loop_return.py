@@ -189,6 +189,8 @@ class LoopReturnReport:
     emi_spectrum_svg: str = ""
     return_path_svg: str = ""
     findings: List[PhysicsFinding] = field(default_factory=list)
+    # A split can lack a geodesic path. Keep the selected reference even then.
+    split_references: Dict[str, Tuple[str, int, float]] = field(default_factory=dict)
 
 
 def _is_power_net(net: str) -> bool:
@@ -493,6 +495,7 @@ def analyze_loop_and_return(
 
     # 1. Split-plane crossing & plane-edge proximity (high-speed 'fast' tracks only)
     split_count = 0
+    split_references = {}
     geodesic_detours: List[GeodesicReturnMetric] = []
     plane_edge_metrics: List[PlaneEdgeMetric] = []
 
@@ -523,6 +526,7 @@ def analyze_loop_and_return(
                     else f"no verified {ref_net} return via"
                 )
                 split_count += 1
+                split_references[tr.line_id] = (ref_net, ref_layer, max_return_via_dist_mm)
                 gdet = _compute_geodesic_return_detour(
                     tr_id=tr.line_id,
                     net_name=tr.net_name,
@@ -836,6 +840,7 @@ def analyze_loop_and_return(
         decoupling_loops=loops,
         avg_loop_area_mm2=avg_area,
         split_crossing_count=split_count,
+        split_references=split_references,
         floating_gnd_islands=floating_islands,
         geodesic_detours=geodesic_detours,
         layer_transitions=layer_transitions,

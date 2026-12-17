@@ -123,10 +123,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     search.add_argument("--experience", action="append", default=[], metavar="FILE",
                         help="Retrieve repair strategies from a prior experience.json (repeatable)")
     search.add_argument("--out", required=True, help="New directory for candidates, protected snapshots and reports")
+    search.add_argument("--checkpoint-search", action="store_true",
+                        help="Atomically save the search queue and each ordered result")
+    search.add_argument("--resume-search", metavar="RUN",
+                        help="Resume an interrupted search in a fresh output directory")
     search.add_argument("--resume-delivery", metavar="RUN",
                         help="Recheck a frozen candidate pool in a new directory and retry official delivery")
     search.add_argument("--checkpoint-sha256", metavar="HEX",
-                        help="Expected file SHA-256 of the saved delivery-checkpoint.json")
+                        help="Expected file SHA-256 of the search or delivery checkpoint")
     search.add_argument("--strict", action="store_true", help="Fail unless every required offline delivery check passes")
     search.add_argument("--verify-cli", action=argparse.BooleanOptionalAction, default=True,
                         help="Repour and recheck the saved winner using JLCEDA Pro (default enabled)")
@@ -267,11 +271,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             parser.error("--model requires --provider")
         if args.resume_delivery is not None and (args.provider or args.memory_dir or args.experience or not args.verify_cli):
             parser.error("--resume-delivery requires official verification and no new search inputs")
-        if args.checkpoint_sha256 is not None and args.resume_delivery is None:
-            parser.error("--checkpoint-sha256 requires --resume-delivery")
+        if args.checkpoint_sha256 is not None and args.resume_delivery is None and args.resume_search is None:
+            parser.error("--checkpoint-sha256 requires --resume-delivery or --resume-search")
         try:
             result = optimize_project(args.path, args.out, config.with_search(args.search), verify_cli=args.verify_cli,
                                       resume_delivery=args.resume_delivery, expected_checkpoint_sha256=args.checkpoint_sha256,
+                                      resume_search=args.resume_search, checkpoint_search=args.checkpoint_search,
                                       autonomous=args.autonomous, memory_dir=args.memory_dir,
                                       llm_client=UnifiedLLMClient(args.provider, model=args.model) if args.provider else None,
                                       experience_paths=args.experience)

@@ -300,7 +300,8 @@ def test_transient_visible_mount_stall_retries_once_and_fails_on_second_stall(mo
     assert calls == [False, False]
 
 
-def test_open_project_timeout_cleans_up_and_retries_visible_once(monkeypatch):
+@pytest.mark.parametrize("failure", ["timeout", "BRIDGE_NOT_READY"])
+def test_open_project_timeout_cleans_up_and_retries_visible_once(monkeypatch, failure):
     monkeypatch.delenv("PHYSPCB_CLI_WINDOW", raising=False)
     opened = []
     cleaned = []
@@ -319,6 +320,8 @@ def test_open_project_timeout_cleans_up_and_retries_visible_once(monkeypatch):
         def open_project(self, project_path, headless=True):
             opened.append(headless)
             if len(opened) == 1:
+                if failure == "BRIDGE_NOT_READY":
+                    return CliResult(False, 1, {"error": {"code": failure}}, "", "")
                 raise subprocess.TimeoutExpired("lceda-pro open", 90)
             return CliResult(True, 0, {"value": {"sessionId": "s2"}}, "", "")
 
@@ -335,5 +338,38 @@ def test_open_project_timeout_cleans_up_and_retries_visible_once(monkeypatch):
     assert rep["passed_all"] is True
     assert opened == [True, False]
     assert len(cleaned) == 1
+
+
+@pytest.mark.parametrize("stage, code, expected_opens", [
+    ("invoke", "BRIDGE_NOT_READY", [True]),
+    ("open", "BRIDGE_NOT_READY", [True, False]),
+    ("open", "INVALID_PROJECT", [True]),
+])
+def test_renderer_retry_is_bounded_and_cannot_replay_writes(monkeypatch, stage, code, expected_opens):
+    monkeypatch.delenv("PHYSPCB_CLI_WINDOW", raising=False)
+    opened, invoked = [], []
+    error = CliResult(False, 1, {"error": {"code": code}}, "", "")
+
+    class Unavailable(StubBridge):
+        _retry_pause_s = 0
+
+        def open_project(self, project_path, *, headless=True):
+            opened.append(headless)
+            return error if stage == "open" else super().open_project(project_path, headless=headless)
+
+        def invoke_js(self, session_id, code, **kwargs):
+            invoked.append(session_id)
+            return error
+
+        def _cleanup_alive_sessions_for(self, project_path):
+            assert stage == "open"
+
+    bridge = Unavailable(None)
+    result = bridge.verify_and_render_with_cli(".", expected_pcb_uuid="board1", rebuild_pour=True,
+                                               save_after_rebuild=True)
+    assert result["passed_all"] is False and code in result["reason"]
+    assert opened == expected_opens
+    assert invoked == (["sandbox"] if stage == "invoke" else [])
+    assert bridge.closed_sessions == [(sid, True) for sid in invoked]
 
 

@@ -13,18 +13,19 @@ OPERATORS = ("widen_trace_in_corridor", "add_parallel_layer_shunt", "widen_and_s
              "push_shove_corridor", "add_via_array", "add_return_stitching_via", "bridge_pour_neck",
              "relocate_decoupling_cap", "decoupling", "local_astar_reroute",
              "tune_impedance_width", "reroute_and_tune", "fix_silkscreen_and_dfm",
-             "widen_and_bridge", "widen_reroute_tune")
+             "widen_and_bridge", "widen_reroute_tune", "dfm_repair", "plane_repair", "signal_repair", "pair_route")
 WIDTHS = ("target_width_mil", "required_width_mil", "shunt_width_mil", "tie_width_mil")
 
 
 def features(op, params, width):
     """Dimensionless operator embedding, independent of PCB names and record IDs."""
     changes = params.get("changes", [])
-    return [float(op == name) for name in OPERATORS] + [
+    return [float(op == name or (op == "dfm_repair" and params.get("operation") == name))
+            for name in OPERATORS] + [
         math.log1p(params.get(k, 0) / width) for k in WIDTHS] + [
         params.get("count", params.get("vias_per_end", 0)) / 3,
         len(params.get("track_ids", [])) / 4,
-        len(changes), sum(1 for c in changes if c["dnp"]),
+        float(params.get("trim", False)), len(changes), sum(1 for c in changes if c["dnp"]),
         sum(1 for c in changes if c.get("move")),
         sum(math.log10(c["capacitance_f"] / c["previous_f"]) for c in changes if not c["dnp"]),
     ]

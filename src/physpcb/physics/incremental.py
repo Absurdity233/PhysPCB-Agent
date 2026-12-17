@@ -1,10 +1,11 @@
-"""Candidate-local cache of verified DC solves, invalidated at rail granularity."""
+"""Verified DC solves with isolated readers and ordered publication between generations."""
 
 from __future__ import annotations
 
 from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import astuple
+from threading import Lock
 
 from physpcb.copper import CopperModel
 from physpcb.models import ConstraintLock, PcbProjectModel, PowerSpec
@@ -28,6 +29,8 @@ class RailCache:
         self._max_entries = max_entries
         self._entries: OrderedDict[tuple, IrDropReport] = OrderedDict()
         self._copper: CopperModel | None = None
+        self._pending = {}
+        self._lock = Lock()
         self.stats = {"hits": 0, "misses": 0}
 
     def fork(self) -> RailCache:
@@ -36,6 +39,23 @@ class RailCache:
         branch._entries = self._entries.copy()
         branch._copper = self._copper
         return branch
+
+    def stage(self, candidate_id: str, branch: RailCache) -> None:
+        """Workers publish only new verified reports. Never retain a worker's PCB."""
+        with self._lock:
+            self._pending[candidate_id] = [(key, report) for key, report in branch._entries.items()
+                                           if key not in self._entries]
+
+    def publish(self) -> None:
+        """Call after all readers finish. Thread completion order must not affect eviction."""
+        with self._lock:
+            for cid in sorted(self._pending):
+                for key, report in self._pending[cid]:
+                    self._entries[key] = report
+                    self._entries.move_to_end(key)
+                    if len(self._entries) > self._max_entries:
+                        self._entries.popitem(last=False)
+            self._pending.clear()
 
     def solve(self, project: PcbProjectModel, spec: PowerSpec, *, copper: CopperModel | None = None,
               lock: ConstraintLock | None = None, solver_options: dict | None = None) -> IrDropReport:
@@ -53,7 +73,7 @@ class RailCache:
             project.pcb_doc_uuid, copper.board_key() if layered else copper.rail_key(spec.net_name),
             tuple((c.designator, c.layer_id, tuple(p.pad_id for p in c.pads))
                   for c in project.components.values()) if layered else (),
-            tuple(astuple(p) for p in project.all_pads() if p.net_name == spec.net_name),
+            tuple(astuple(p) for p in project.all_pads() if layered or p.net_name == spec.net_name),
             tuple(astuple(layer) for layer in project.layers.values()),
             project.board_thickness_mm, project.copper_oz, _freeze(project.board_outline),
             _freeze(astuple(spec)), _freeze(astuple(lock)) if lock else None, _freeze(solver_options),

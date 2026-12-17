@@ -34,6 +34,10 @@ _TOOL_PRIORITY = {
     "widen_reroute_tune": "impedance",
     "local_astar_reroute": "dfm",
     "fix_silkscreen_and_dfm": "dfm",
+    "dfm_repair": "dfm",
+    "signal_repair": "return_path",
+    "pair_route": "impedance",
+    "plane_repair": "dfm",
     "decoupling": "pdn",
     "relocate_decoupling_cap": "pdn",
 }
@@ -57,10 +61,11 @@ _FAILURES = {
 
 def _signal_plans(board, snap, config):
     """Limit tuning to measured violations with actionable unlocked tracks."""
+    from physpcb.agent.dfm_repair import _editable
     lock = config.lock
     def editable(tid):
         track = board.tracks.get(tid)
-        return track and not track.locked and track.net_name not in lock.locked_nets
+        return track and _editable(track, lock)
 
     routes, tuning = [], []
     for finding in snap.dfm.findings:
@@ -143,13 +148,18 @@ class AutonomousPlanner:
             elif op == "add_return_stitching_via":
                 if diag["return_path_violations"]:
                     targets.append((op, args))
-            elif op == "bridge_pour_neck" or power:
+            elif op in ("bridge_pour_neck", "dfm_repair", "signal_repair", "pair_route") or power:
                 targets.append((op, args))
         widen = next((p for name, p in targets if name == "widen_trace_in_corridor"), None)
         bridge = next((p for name, p in targets if name == "bridge_pour_neck"), None)
         if widen and bridge:
             targets.append(("widen_and_bridge", dict(widen, **bridge)))
         for op, args in _signal_plans(self.board, self.snap, self.config):
+            if op == "tune_impedance_width" and any(name == "signal_repair" for name, _ in targets):
+                # The joint operator already checks widening against native
+                # spacing and both etch extremes. Keep separate narrowing plans.
+                if all(self.board.tracks[k].width <= args["target_width_mil"] for k in args["track_ids"]):
+                    continue
             if op == "reroute_and_tune" and widen and not set(widen["track_ids"]).intersection(
                     [args["track_id"], *args["track_ids"]]):
                 targets.append(("widen_reroute_tune", dict(args, power=widen)))
@@ -160,7 +170,7 @@ class AutonomousPlanner:
     def _choices(self, ops, tools, remaining):
         diag = self.report["diagnostics"]
         previous = self.previous
-        priority = []
+        priority = [op for op in ("pair_route", "signal_repair") if op in ops]
         if any(r["failure"] in ("locked", "corridor", "overload", "electrothermal")
                and r["strategy"] in ("push_shove_corridor", "widen_trace_in_corridor") for r in previous):
             priority.extend(["widen_and_shunt", "add_parallel_layer_shunt"])
@@ -168,6 +178,8 @@ class AutonomousPlanner:
             priority.append("add_via_array")
         if "IMPEDANCE_MISMATCH" in diag["findings"]:
             priority.extend(["widen_reroute_tune", "reroute_and_tune", "tune_impedance_width"])
+        if "dfm_repair" in ops:
+            priority.append("dfm_repair")
         if "POUR_CURRENT_CROWDING" in diag["findings"]:
             priority.extend(["widen_and_bridge", "bridge_pour_neck"])
         if diag["return_path_violations"]:
@@ -203,11 +215,12 @@ class AutonomousPlanner:
             self.source = "fallback"
         return tool, preferred
 
-    def plan(self, generation, plans, remaining):
+    def plan(self, generation, plans, remaining, journal=None):
         self.generation = generation
         ops = list(dict.fromkeys(name for name, _ in plans))
         tools = list(dict.fromkeys(_TOOL_PRIORITY[name] for name in ops))
-        self.tool, self.operators = self._choices(ops, tools, remaining)
+        self.tool, self.operators = (self._choices(ops, tools, remaining) if journal is None
+                                     else journal.choose(self, ops, tools, remaining))
         action = dict(round=generation, source=self.source, tool=self.tool,
                       operators=self.operators, failures=dict(self.failures))
         self.report["rounds"].append(action)

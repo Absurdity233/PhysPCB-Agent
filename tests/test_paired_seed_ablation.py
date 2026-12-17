@@ -1,5 +1,5 @@
 """Paired seed summaries stay descriptive and bind every search arm to each seed."""
-from dataclasses import replace
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 
@@ -35,6 +35,23 @@ def _run(seed, *, complete=True, autonomous_pass=True, rules_pass=True):
     return dict(seed=seed,run_id=f"seed-{seed}",complete=complete,
                 all_offline_passed=complete and autonomous_pass and rules_pass,
                 original_sha256="a"*64,result=run_result)
+
+
+def test_seed_processes_preserve_requested_order_and_reuse_across_worker_counts(tmp_path):
+    cfg = load_project_config(SRC, CONFIG)
+    cfg.optimization = replace(cfg.optimization, max_candidates=1, max_rounds=1, workers=1)
+    out = tmp_path / "parallel"
+    for invalid in (False, 0, 9, 1.5):
+        with pytest.raises(ValueError, match="seed_workers"):
+            ablation.compare_repeated(SRC, out, cfg, seeds=[19, 7], seed_workers=invalid)
+    parallel = ablation.compare_repeated(SRC, out, cfg, seeds=[19, 7], seed_workers=2)
+    assert parallel["complete"] and not parallel["reused_seeds"]
+    for arm in parallel["arms"]:
+        assert [s["seed"] for s in arm["seeds"]] == [19, 7]
+        if arm["mode"] == "rules":
+            assert len({s["output_sha256"] for s in arm["seeds"]}) == 1
+    replay = ablation.compare_repeated(SRC, out, cfg, seeds=[19, 7], resume=True)
+    assert replay == dict(parallel, reused_seeds=[19, 7])
 
 
 def test_seed_parser_is_bounded_unique_and_ordered():
@@ -118,7 +135,10 @@ def test_repeated_runner_recovers_after_interruption_and_verifies_completed_snap
         if len(seen) == 2:
             raise KeyboardInterrupt
         result = _run(seed)["result"]
+        settings = asdict(cfg)
+        settings.pop("path")
         result.update(project_sha256=ablation._digest(before), pcb_uuid=cfg.pcb_uuid,
+                      config_sha256=ablation._digest(settings), original_sha256=before["pcb/PCB1.epcb2"],
                       benchmark_sha256=ablation._fingerprint(src, False), search_seed=seed)
         (output / "ablation.json").write_text(json.dumps(result), encoding="utf-8")
         return result
@@ -142,6 +162,37 @@ def test_repeated_runner_recovers_after_interruption_and_verifies_completed_snap
     with pytest.raises(ValueError, match="files changed"):
         ablation.compare_repeated(src, out, config, seeds=[7, 19], resume=True)
     assert ablation._hashes(src) == before
+
+
+@pytest.mark.parametrize("wrong_field, reason", [
+    ("config_sha256", "effective configuration"),
+    ("original_sha256", "original PCB"),
+])
+def test_intact_seed_receipt_from_another_run_is_rejected(tmp_path, wrong_field, reason):
+    from physpcb.agent.seed_checkpoint import _SeedRun, open_seed_run
+
+    cfg = load_project_config(SRC, CONFIG).with_search("hybrid")
+    files = ablation._hashes(SRC)
+    settings = asdict(cfg)
+    settings.pop("path")
+    manifest = dict(schema=1, version=ablation.__version__, seeds=[7, 19], pcb_uuid=cfg.pcb_uuid,
+                    project_sha256=ablation._digest(files), config_sha256=ablation._digest(settings),
+                    benchmark_sha256=ablation._fingerprint(SRC, False))
+    out = (tmp_path / "paired").resolve()
+    with open_seed_run(out, manifest, resume=False) as batch:
+        folder = batch.new_dir(7)
+        folder.mkdir()
+        settings["optimization"]["exploration"]["seed"] = 7
+        settings["power_spec"]["thermal_model"] = {"ambient_c": 25.}
+        result = dict(manifest, complete=True, search_seed=7, original_sha256=files["pcb/PCB1.epcb2"],
+                      config_sha256=ablation._digest(settings))
+        result[wrong_field] = "0" * 64
+        (folder / "ablation.json").write_text(json.dumps(result), encoding="utf-8")
+        batch.complete(7, folder, result)
+    assert _SeedRun(out).reuse(7) is not None  # All files match the transplanted receipt.
+    with pytest.raises(ValueError, match=reason):
+        ablation.compare_repeated(SRC, out, cfg, seeds=[7, 19], resume=True)
+    assert not (out / "seed-19").exists()
 
 
 def test_paired_strict_gate_requires_baseline_as_well_as_all_search_methods(tmp_path, monkeypatch):

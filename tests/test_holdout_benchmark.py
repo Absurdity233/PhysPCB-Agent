@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+from hashlib import sha256
+from io import BytesIO
 import importlib.util
 import json
 from pathlib import Path
@@ -54,6 +56,42 @@ def _synthetic_board_and_cfg():
     )
     lock = replace(cfg.lock, locked_designators=["U1", "U2"])
     return board, replace(cfg, power_spec=spec, lock=lock)
+
+
+@pytest.mark.parametrize("policy,expected", [("raw", b"line\n"), ("crlf", b"line\r\n")])
+def test_fetch_requires_exact_pinned_bytes_and_publishes_only_complete_snapshots(
+        tmp_path, monkeypatch, policy, expected):
+    hb = _load_holdout_module()
+    dst = tmp_path / "board"
+    digest = sha256(expected).hexdigest()
+    pin = dict(repository="org/board", commit="abc", subdir="eda", checkout_eol=policy,
+               files={"first.txt": digest, "sub/second.txt": digest})
+    responses = iter((b"line\n", b"changed\n", b"line\n", b"line\n"))
+    monkeypatch.setattr(hb, "urlopen", lambda *a, **kw: BytesIO(next(responses)))
+    with pytest.raises(ValueError, match="Unexpected bytes"):
+        hb.fetch(pin, dst)
+    assert not dst.exists()
+    hb.fetch(pin, dst)
+    assert (dst / "sub/second.txt").read_bytes() == expected
+    with pytest.raises(FileExistsError):
+        hb.fetch(pin, dst)
+
+
+@pytest.mark.parametrize("extra, workers", [([], 1), (["--seed-workers", "3"], 3)])
+def test_resume_handles_unstarted_boards_without_reusing_missing_receipts(tmp_path, monkeypatch, extra, workers):
+    hb = _load_holdout_module()
+    manifest = json.loads((HOLDOUT_DIR / "manifest.json").read_text(encoding="utf-8"))
+    names = list(manifest["boards"])
+    (tmp_path / "sources" / names[0]).mkdir(parents=True)
+    (tmp_path / f"run-{names[0]}").mkdir()
+    downloads, calls = [], {}
+    monkeypatch.setattr(hb, "fetch", lambda pin, dst: downloads.append(dst.name))
+    monkeypatch.setattr(hb, "evaluate", lambda name, src, out, manifest, resume, *, seed_workers:
+                        (calls.update({name: (resume, seed_workers)}) or {"methods": {}}))
+    monkeypatch.setattr("sys.argv", ["holdout_bench", "--out", str(tmp_path), "--resume", *extra])
+    hb.main()
+    assert downloads == names[1:]
+    assert calls == {name: (i == 0, workers) for i, name in enumerate(names)}
 
 
 def test_frozen_holdout_manifest_and_configs_match_hashes_with_zero_experience():

@@ -213,11 +213,15 @@
 结果绑定输入 PCB 哈希、PCB UUID、工程和代码基准指纹及配置摘要。[Case 3 完整结果](ablation-paired-case3.json) · [maze-car 完整结果](ablation-paired-maze.json) · [Case 3 配置](physpcb.seed_case3.json) · [maze-car 配置](physpcb.seed_maze.json)
 
 ```bash
-physpcb ablate cases/case3_narrow_corridor_rollback/project --config docs/physpcb.seed_case3.json --seeds 17,29,41 --out tmp_out/paired-seeds
+physpcb ablate cases/case3_narrow_corridor_rollback/project --config docs/physpcb.seed_case3.json --seeds 17,29,41 --seed-workers 3 --out tmp_out/paired-seeds
 physpcb ablate cases/case3_narrow_corridor_rollback/project --config docs/physpcb.seed_case3.json --seeds 17,29,41 --resume --out tmp_out/paired-seeds
 ```
 
 若运行中断，`--resume` 只复用报告和文件树哈希均与回执一致的完整种子。中断的结果保留在磁盘，程序会新建重试目录从该种子开头重跑。清单绑定版本、代码基准、配置、PCB UUID 和源目录哈希，任一变化时停止恢复。maze-car 的源工程见第一节的固定提交，使用其 `eda/` 目录及上面的对应配置复现。
+
+`--seed-workers` 取 1 到 8，默认 1。父进程校验回执、写入新回执，并按输入顺序汇总。只有两个或更多未完成的种子且进程上限大于 1 时才启动子进程。各子进程仍按 `optimization.workers` 运行候选线程。多进程会增加峰值内存占用，机器资源有限时可降低进程数。恢复时允许更改进程上限。规则基线新增元素的 ID 由输入板摘要和评测方法确定，便于核对串并行输出 PCB 的字节。
+
+在单次 `optimize` 中恢复未完成的候选队列，请参阅[搜索中断恢复](SEARCH_RECOVERY.md)。
 
 ---
 

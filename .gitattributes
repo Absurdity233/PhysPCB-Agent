@@ -5,5 +5,7 @@ docs/assets/*.svg linguist-generated=true
 community/**/*.html linguist-generated=true
 community/**/*.json linguist-generated=true
 cases/** linguist-vendored=true
+# Keep the frozen project fingerprints identical on Git for Windows and Linux.
+cases/**/project/** -text
 tests/fixtures/** linguist-vendored=true
 evals/traces/*.json linguist-generated=true

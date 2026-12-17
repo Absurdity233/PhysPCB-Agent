@@ -16,6 +16,7 @@ from physpcb.tx_engine import sha256_file
 
 
 FILENAME = "delivery-checkpoint.json"
+SEARCH_FILENAME = "search-checkpoint.json"
 
 
 def _digest(value):
@@ -45,23 +46,27 @@ def check_replay(saved, replayed):
 
 
 def save(out, *, source_files, original_sha256, requested_config, config, autonomous,
-         solver_sha256, rows, rounds, exploration, resumed_from=None):
+         solver_sha256, rows, rounds, exploration, resumed_from=None, search_state=None):
     """Publish before the first delivery attempt, including before selection callbacks."""
     body = dict(schema=1, version=__version__, solver_sha256=solver_sha256,
                 pcb_uuid=config.pcb_uuid, original_sha256=original_sha256, source_files=source_files,
                 requested_config_sha256=_digest(requested_config), config=settings(config),
                 autonomous=autonomous, candidates=rows, search_rounds=rounds, exploration=exploration)
+    if search_state is not None:
+        body["search_state"] = search_state
     # JSON normalizes tuples and numeric mapping keys. Hash the recorded representation.
     payload = json.loads(json.dumps(body, allow_nan=False))
     payload["content_sha256"] = _digest(payload)
-    path = out / FILENAME
-    write_atomic_text(path, json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
-    return dict(file=FILENAME, sha256=sha256_file(path), resumed_from_sha256=resumed_from,
+    path = out / (SEARCH_FILENAME if search_state is not None else FILENAME)
+    write_atomic_text(path, json.dumps(payload, ensure_ascii=False, allow_nan=False,
+                                       indent=None if search_state is not None else 2) + "\n")
+    return dict(file=path.name, sha256=sha256_file(path), resumed_from_sha256=resumed_from,
                 search_reused=resumed_from is not None)
 
 
 @dataclass
 class FrozenPool:
+    filename = FILENAME
     path: Path
     digest: str
     data: dict
@@ -69,9 +74,9 @@ class FrozenPool:
     @classmethod
     def load(cls, location, *, expected_digest, src, out, source_files, config, solver_sha256):
         root = Path(location)
-        path = root / FILENAME if root.is_dir() else root
-        if path.is_symlink() or path.name != FILENAME or not path.is_file():
-            raise ValueError(f"Expected a completed search containing {FILENAME}")
+        path = root / cls.filename if root.is_dir() else root
+        if path.is_symlink() or path.name != cls.filename or not path.is_file():
+            raise ValueError(f"Expected {cls.filename}")
         path = path.resolve()
         for other in (src, out):
             if other.is_relative_to(path.parent) or path.parent.is_relative_to(other):
@@ -86,6 +91,8 @@ class FrozenPool:
         recorded_digest = body.pop("content_sha256", None)
         if recorded_digest != _digest(body):
             raise ValueError("Delivery checkpoint content changed")
+        if ("search_state" in body) != (cls.filename == SEARCH_FILENAME):
+            raise ValueError("Wrong checkpoint type")
         if body.get("schema") != 1 or body.get("version") != __version__ or body.get("solver_sha256") != solver_sha256:
             raise ValueError("Delivery checkpoint version or solver changed")
         if body.get("source_files") != source_files:

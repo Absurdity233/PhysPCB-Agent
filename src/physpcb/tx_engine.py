@@ -257,6 +257,7 @@ class HardwareTransactionManager:
                 snap[f"PAD:{pad.pad_id}"] = (
                     pad.net_name, pad.layer_id, round(pad.x, 4), round(pad.y, 4),
                     round(pad.width, 4), round(pad.height, 4), round(pad.angle, 4),
+                    pad.pad_type, pad.hole_diameter, pad.polygon_rings,
                 )
         for comp in proj.components.values():
             for pad in comp.pads:
@@ -264,6 +265,7 @@ class HardwareTransactionManager:
                     snap[f"PAD:{comp.comp_id}:{pad.pad_id}"] = (
                         pad.net_name, pad.layer_id, round(pad.x, 4), round(pad.y, 4),
                         round(pad.width, 4), round(pad.height, 4), round(pad.angle, 4),
+                        pad.pad_type, pad.hole_diameter, pad.polygon_rings,
                     )
         return snap
 

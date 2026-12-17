@@ -9794,7 +9794,7 @@
   },
   "four_layer_board": {
     "case_id": "case5_official_4layer_ai_board",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "status": "PARTIAL",
     "before": {
       "max_drop_mv": 22.34,

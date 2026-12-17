@@ -1,9 +1,9 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.0",
   "pcb_uuid": "66ca923537ac7ac5",
   "delivery_checkpoint": {
     "file": "delivery-checkpoint.json",
-    "sha256": "d19607288e08864a9779bf75ae28156ba10ff00bb774ac00adcb4634501c1c65",
+    "sha256": "2db8d9ad3838e3a6056816f738dca2e2ada2f745e47062a4d88614cbb958de0f",
     "resumed_from_sha256": null,
     "search_reused": false
   },
@@ -224,6 +224,14 @@
           },
           "pour_findings": [],
           "impedance": 1,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 100.88,
+              "target_ohm": 90.0,
+              "error_pct": 12.1
+            }
+          ],
           "return_path_violations": 10,
           "return_violations": [
             {
@@ -349,6 +357,10 @@
           ],
           "worst_delta_l_nh": 14.844,
           "emi_worst_margin_db": -21.56,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP",
+            "SILKSCREEN_ON_PAD"
+          ],
           "pdn_verified": true,
           "pdn_ratio": 14.84170199509176,
           "pdn_passed": false,
@@ -549,6 +561,14 @@
           },
           "pour_findings": [],
           "impedance": 1,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 105.5,
+              "target_ohm": 90.0,
+              "error_pct": 17.2
+            }
+          ],
           "return_path_violations": 10,
           "return_violations": [
             {
@@ -674,6 +694,11 @@
           ],
           "worst_delta_l_nh": 14.844,
           "emi_worst_margin_db": -21.56,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP",
+            "SILKSCREEN_ON_PAD",
+            "TRACE_WIDTH_BELOW_MIN"
+          ],
           "pdn_verified": true,
           "pdn_ratio": 16.583429111016397,
           "pdn_passed": false,
@@ -826,6 +851,14 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 96.43,
+              "target_ohm": 90.0,
+              "error_pct": 7.1
+            }
+          ],
           "return_path_violations": 10,
           "return_violations": [
             {
@@ -951,6 +984,10 @@
           ],
           "worst_delta_l_nh": 14.844,
           "emi_worst_margin_db": -21.56,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP",
+            "SILKSCREEN_ON_PAD"
+          ],
           "pdn_verified": true,
           "pdn_ratio": 14.669548472901793,
           "pdn_passed": false,
@@ -1211,10 +1248,19 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 94.44,
+              "target_ohm": 90.0,
+              "error_pct": 4.9
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [],
           "pdn_verified": true,
           "pdn_ratio": 0.7326154237960846,
           "pdn_passed": true,
@@ -1326,10 +1372,19 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 98.8,
+              "target_ohm": 90.0,
+              "error_pct": 9.8
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [],
           "pdn_verified": true,
           "pdn_ratio": 0.8060464484864951,
           "pdn_passed": true,
@@ -1441,10 +1496,19 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 90.23,
+              "target_ohm": 90.0,
+              "error_pct": 0.3
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [],
           "pdn_verified": true,
           "pdn_ratio": 0.7324978682815275,
           "pdn_passed": true,
@@ -1509,10 +1573,10 @@
         "nominal: Disconnected decoupling capacitor C1"
       ],
       "eligible": false,
-      "sha256": "11e3d9d20522f0ca2a4ca01ab1160e6573401a831473771271b70099cb2e585b",
-      "edits": 16,
+      "sha256": "8cb9da73cb8c55ca196159230fe08fc1c3458d4f16265a86df74b487a7205f59",
+      "edits": 15,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "6b016033c355ebc29e2490e5a8cb7400ca2df95b634c0ee5ba71987b14f6015b",
+      "geometry_sha256": "82c7dcbe142eaa35bbc4204456a2926150132d8f4fa0aa2d3d49f8d8c48c10db",
       "round": 1,
       "corners": [
         {
@@ -1537,10 +1601,21 @@
           },
           "pour_findings": [],
           "impedance": 1,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 100.88,
+              "target_ohm": 90.0,
+              "error_pct": 12.1
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP"
+          ],
           "pdn_verified": false,
           "pdn_ratio": null,
           "pdn_passed": null,
@@ -1568,10 +1643,22 @@
           },
           "pour_findings": [],
           "impedance": 1,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 105.5,
+              "target_ohm": 90.0,
+              "error_pct": 17.2
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP",
+            "TRACE_WIDTH_BELOW_MIN"
+          ],
           "pdn_verified": false,
           "pdn_ratio": null,
           "pdn_passed": null,
@@ -1599,10 +1686,21 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 96.43,
+              "target_ohm": 90.0,
+              "error_pct": 7.1
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP"
+          ],
           "pdn_verified": false,
           "pdn_ratio": null,
           "pdn_passed": null,
@@ -1612,19 +1710,19 @@
       "geometry_cache": [
         {
           "items_reused": 4762,
-          "items_rebuilt": 9,
+          "items_rebuilt": 5,
           "contacts_reused": 5696,
           "layers_reused": 0
         },
         {
           "items_reused": 4762,
-          "items_rebuilt": 9,
+          "items_rebuilt": 5,
           "contacts_reused": 5683,
           "layers_reused": 0
         },
         {
           "items_reused": 4762,
-          "items_rebuilt": 9,
+          "items_rebuilt": 5,
           "contacts_reused": 5764,
           "layers_reused": 0
         }
@@ -1657,10 +1755,10 @@
         "nominal: Disconnected decoupling capacitor C1"
       ],
       "eligible": false,
-      "sha256": "0614f250841e394a688c4cc655900b9fca8533021ff457e4b3b9d6f53b1c0eef",
-      "edits": 16,
+      "sha256": "dd1084f17eb170dd5b66471c6ec1ee5ce098586f1b51453abf18625b7318e126",
+      "edits": 15,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "41af1fc7b18ce729f05537fc7dece785aeaec615657ce728f040420ced70197a",
+      "geometry_sha256": "475b057207a0b3c0f07a2f919633c5993d55e7410b6e99814dbeed1163a17ed8",
       "round": 2,
       "corners": [
         {
@@ -1685,10 +1783,21 @@
           },
           "pour_findings": [],
           "impedance": 1,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 100.88,
+              "target_ohm": 90.0,
+              "error_pct": 12.1
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP"
+          ],
           "pdn_verified": false,
           "pdn_ratio": null,
           "pdn_passed": null,
@@ -1716,10 +1825,22 @@
           },
           "pour_findings": [],
           "impedance": 1,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 105.5,
+              "target_ohm": 90.0,
+              "error_pct": 17.2
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP",
+            "TRACE_WIDTH_BELOW_MIN"
+          ],
           "pdn_verified": false,
           "pdn_ratio": null,
           "pdn_passed": null,
@@ -1747,10 +1868,21 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [
+            {
+              "net": "USB_DM/USB_DP",
+              "measured_ohm": 96.43,
+              "target_ohm": 90.0,
+              "error_pct": 7.1
+            }
+          ],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
           "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "ACUTE_ACID_TRAP"
+          ],
           "pdn_verified": false,
           "pdn_ratio": null,
           "pdn_passed": null,
@@ -1760,19 +1892,19 @@
       "geometry_cache": [
         {
           "items_reused": 4762,
-          "items_rebuilt": 9,
+          "items_rebuilt": 5,
           "contacts_reused": 5697,
           "layers_reused": 0
         },
         {
           "items_reused": 4762,
-          "items_rebuilt": 9,
+          "items_rebuilt": 5,
           "contacts_reused": 5684,
           "layers_reused": 0
         },
         {
           "items_reused": 4762,
-          "items_rebuilt": 9,
+          "items_rebuilt": 5,
           "contacts_reused": 5765,
           "layers_reused": 0
         }
@@ -20582,10 +20714,19 @@
       },
       "pour_findings": [],
       "impedance": 0,
+      "impedance_checks": [
+        {
+          "net": "USB_DM/USB_DP",
+          "measured_ohm": 94.44,
+          "target_ohm": 90.0,
+          "error_pct": 4.9
+        }
+      ],
       "return_path_violations": 0,
       "return_violations": [],
       "worst_delta_l_nh": 0.0,
       "emi_worst_margin_db": null,
+      "dfm_codes": [],
       "pdn_verified": true,
       "pdn_ratio": 0.7326154237960846,
       "pdn_passed": true,
@@ -20697,10 +20838,19 @@
       },
       "pour_findings": [],
       "impedance": 0,
+      "impedance_checks": [
+        {
+          "net": "USB_DM/USB_DP",
+          "measured_ohm": 98.8,
+          "target_ohm": 90.0,
+          "error_pct": 9.8
+        }
+      ],
       "return_path_violations": 0,
       "return_violations": [],
       "worst_delta_l_nh": 0.0,
       "emi_worst_margin_db": null,
+      "dfm_codes": [],
       "pdn_verified": true,
       "pdn_ratio": 0.8060464484864951,
       "pdn_passed": true,
@@ -20812,10 +20962,19 @@
       },
       "pour_findings": [],
       "impedance": 0,
+      "impedance_checks": [
+        {
+          "net": "USB_DM/USB_DP",
+          "measured_ohm": 90.23,
+          "target_ohm": 90.0,
+          "error_pct": 0.3
+        }
+      ],
       "return_path_violations": 0,
       "return_violations": [],
       "worst_delta_l_nh": 0.0,
       "emi_worst_margin_db": null,
+      "dfm_codes": [],
       "pdn_verified": true,
       "pdn_ratio": 0.7324978682815275,
       "pdn_passed": true,
@@ -20854,21 +21013,21 @@
       },
       "geometry_cache": {
         "items_reused": 42447,
-        "items_rebuilt": 15390,
+        "items_rebuilt": 15366,
         "contacts_reused": 50037,
         "layers_reused": 0,
-        "reuse_rate": 0.7339
+        "reuse_rate": 0.7342
       }
     },
     "timings_s": {
-      "baseline_s": 27.2246,
-      "search_s": 96.217,
-      "trial_edit_s": 13.3847,
+      "baseline_s": 46.6116,
+      "search_s": 121.0975,
+      "trial_edit_s": 16.1511,
       "coarse_s": 0.0,
       "adaptive_s": 0.0,
-      "full_s": 82.8278,
-      "final_verify_s": 52.3272,
-      "total_s": 176.6283
+      "full_s": 104.9342,
+      "final_verify_s": 58.9671,
+      "total_s": 227.9812
     }
   },
   "emi_spectrum": {

@@ -1,0 +1,24 @@
+{
+  "case3": {
+    "pcb_uuid": "31fcc6617aca97ff",
+    "project_sha256": "8f4d9bd332f8d30abfb71bfd5f9ec545f816530d58f960ba66a8a3297b83f971",
+    "config": "physpcb.seed_case3.json",
+    "config_sha256": "3dbdb73a9107579dda6335c9a8d59eb991f0aed23c90adbb6d90fff19f6fc962"
+  },
+  "robot_power": {
+    "pcb_uuid": "07cf9457a4f723eb",
+    "project_sha256": "da56182d474c1328dc1415ed8095fbf529f4bbb75c9e5df3b84068bae2a94626",
+    "config": "physpcb.robot_power.json",
+    "config_sha256": "997fd464e51ea49334232451d0504a3e080265804c8c206909a6037547c37fd3",
+    "repository": "Tinsiag/EdgeMind-Robot",
+    "commit": "e3d64ce65715364e1635d1e5aba9d775a6a9515a",
+    "subdir": "pcb/power",
+    "files": {
+      "panel/Panel1.epan2": "00b98f109406a23ef9c027fb2ea1594a8c598caf2168cb6781dd30980270b029",
+      "pcb/PCB1.epcb2": "df4e8064cb60570cd353754c15e59aac0b3baefe4951bc203a32b6bdad363cc0",
+      "power——1.eprj3": "aa977eebf15f94788232cf7cbe4765240fab84ac3123a1f9e6a5ec7763947abf",
+      "sch/Schematic1/P1.esch2": "e60bad442c83ab4b80d58ddb13a2151c7ac64681646a6abf707b353f110db47c",
+      "sch/Schematic1/Schematic1.ecfg": "dcbcb06920cba41f3745a14812a77a2ae7992a46a18ed3c9bb5e17455e57201a"
+    }
+  }
+}

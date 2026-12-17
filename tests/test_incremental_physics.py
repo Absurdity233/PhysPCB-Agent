@@ -135,6 +135,34 @@ def test_rail_invalidation_includes_landing_identity_stack_loads_limits_and_solv
     check()  # An unverified solve is never cached.
 
 
+def test_generation_cache_only_publishes_verified_reports_after_barrier():
+    parent, board, spec = RailCache(max_entries=2), _board(), _spec()
+
+    def evaluate(width):
+        local, variant = parent.fork(), deepcopy(board)
+        variant.tracks["left"].width = width
+        result = local.solve(variant, spec)
+        assert result.connectivity_verified
+        result.endpoints.clear()
+        parent.stage(f"c{width}", local)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(evaluate, [14, 12, 13]))
+    before = parent.fork()
+    before.solve(board, spec)
+    assert before.stats["misses"] == 1
+    bad, invalid = parent.fork(), deepcopy(spec)
+    invalid.source_xy = (-999, -999)
+    assert not bad.solve(board, invalid).connectivity_verified
+    parent.stage("c15", bad)
+    parent.publish()
+    for width in (12, 13, 14):
+        board.tracks["left"].width = width
+        branch = parent.fork()
+        assert branch.solve(board, spec) == solve_ir_drop(board, spec)
+        assert branch.stats["hits"] == int(width > 12)
+
+
 def test_candidate_forks_are_independent():
     board, spec = _board(), _spec()
     baseline = RailCache()

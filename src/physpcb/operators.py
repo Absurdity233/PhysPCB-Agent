@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
-from physpcb.copper import CopperModel
+from physpcb.copper import CopperModel, pad_shape
 from physpcb.models import (
     LAYER_BOTTOM,
     LAYER_BOTTOM_SILK,
@@ -44,6 +44,15 @@ class OperatorOutput:
     appended_lines: List[str]
     summary: str
     details: Dict[str, Any]
+
+
+def _pad_obstacle(pad):
+    if pad.pad_type.upper() == "POLYGON":
+        shape = pad_shape(pad)
+        if shape.is_empty:
+            raise ValueError(f"Unverified polygon pad {pad.pad_id}")
+        return shape
+    return pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle)
 
 
 def _foreign_obstacles(
@@ -90,11 +99,11 @@ def _foreign_obstacles(
 
     for pad in project.all_pads():
         if pad.net_name != net_name and pad.layer_id in (layer_id, LAYER_MULTI):
-            if near_bounds is not None:
+            if near_bounds is not None and pad.pad_type.upper() != "POLYGON":
                 pr = max(pad.width, pad.height) * 0.75 + pour_pad_throat_mil + 8.0
                 if pad.x + pr < bx0 or pad.x - pr > bx1 or pad.y + pr < by0 or pad.y - pr > by1:
                     continue
-            pp = pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle)
+            pp = _pad_obstacle(pad)
             if (
                 pour_pad_throat_mil > 0.0
                 and pad.net_name
@@ -1196,8 +1205,8 @@ def op_fix_silkscreen_and_dfm(
     nudged_tracks: List[str] = []
 
     all_pads = tx.project.all_pads()
-    pad_polys_top = [pad_polygon(p.x, p.y, p.width, p.height, p.angle) for p in all_pads if p.layer_id in (LAYER_TOP, LAYER_MULTI)]
-    pad_polys_bot = [pad_polygon(p.x, p.y, p.width, p.height, p.angle) for p in all_pads if p.layer_id in (LAYER_BOTTOM, LAYER_MULTI)]
+    pad_polys_top = [_pad_obstacle(p) for p in all_pads if p.layer_id in (LAYER_TOP, LAYER_MULTI)]
+    pad_polys_bot = [_pad_obstacle(p) for p in all_pads if p.layer_id in (LAYER_BOTTOM, LAYER_MULTI)]
     tree_top = STRtree(pad_polys_top) if pad_polys_top else None
     tree_bot = STRtree(pad_polys_bot) if pad_polys_bot else None
 
@@ -1315,7 +1324,7 @@ def op_relocate_decoupling_cap(
         if pad.pad_id in cap_pad_ids:
             continue
         if pad.layer_id in (comp.layer_id, LAYER_MULTI) and near_b[0] <= pad.x <= near_b[2] and near_b[1] <= pad.y <= near_b[3]:
-            obs_all.append(pad_polygon(pad.x, pad.y, pad.width, pad.height, pad.angle))
+            obs_all.append(_pad_obstacle(pad))
     obs_tree = STRtree(obs_all) if obs_all else None
     board_poly = Polygon(tx.project.board_outline) if len(tx.project.board_outline) >= 4 else None
     board_safe = board_poly.buffer(-20.0) if board_poly and board_poly.is_valid else None
@@ -1340,10 +1349,12 @@ def op_relocate_decoupling_cap(
                 cand_pwr_xy: Optional[Tuple[float, float]] = None
                 cand_gnd_xy: Optional[Tuple[float, float]] = None
                 valid_pos = True
-                for pnet, lx, ly, pw, ph, pang in pad_locals:
+                for idx, (pnet, lx, ly, pw, ph, pang) in enumerate(pad_locals):
                     px = cx + lx * ca - ly * sa
                     py = cy + lx * sa + ly * ca
-                    pp = pad_polygon(px, py, pw, ph, pang + drot).buffer(6.0)
+                    shape = (_pad_obstacle(replace(comp.pads[idx], x=px, y=py, angle=pang + drot))
+                             if comp.pads else pad_polygon(px, py, pw, ph, pang + drot))
+                    pp = shape.buffer(6.0)
                     if board_safe is not None and not board_safe.contains(pp):
                         valid_pos = False
                         break

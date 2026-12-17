@@ -12,6 +12,7 @@
 2. CLI、MCP 和工作台共用 `physpcb.json`。显式提供 PCB UUID、供电端、各负载电流、回流端、锁区和工程限值。用 `analyze` 的 `power_connectivity_verified`、`power_endpoints` 和 `solver_diagnostics` 核对求解依据。
 3. `heal` 通过 `--verify-cli` 请求官方复验。`optimize` 默认执行官方复验，用 `--no-verify-cli --strict` 可单独检查离线交付条件。输出目录应与输入工程分离，优化时使用全新目录。
 4. 查看 `optimization.json` 中的 `delivery.offline_passed` 和 `delivery.signed_off`。仅在后者为真时报告已签核，交付路径与哈希读取 `best_project` 和 `best_sha256`。出现 `IMPROVED` 或收到 HTML 报告时仍需检查这两项判定。
+5. 长搜索可开启 `--checkpoint-search`。使用 `--resume-search <旧目录>` 继续未完成的任务，或在候选池已冻结时用 `--resume-delivery <旧目录>` 重试官方交付。两者都需全新的输出目录。配对评测 `ablate --seeds` 可用 `--seed-workers`，复用完整种子时仍在原目录加 `--resume`。
 
 ### 源码模块路由（`src/physpcb/`）
 
@@ -35,6 +36,10 @@
 | | `physics/astar_router.py` | 45° 障碍感知微布线 A* 求解器 |
 | **分级物理修复算子** | `operators.py` | Tier 1 走廊加宽/阻抗调宽/丝印避让/回流过孔；Tier 1.5 KiCad PNS 45° 局部推挤；Tier 2 异层并联分流/覆铜跨桥/过孔阵列/45° A*；Tier 3 去耦电容 4 角度试摆 |
 | **候选搜索** | `agent/optimizer.py`、`agent/exploration.py`、`agent/search_model.py`、`agent/search_experience.py`、`agent/decoupling.py` | 受约束贝叶斯、NSGA-II、跨工程策略检索、去耦方案和多保真度筛选 |
+| **中断恢复** | `agent/search_checkpoint.py`、`agent/delivery_checkpoint.py`、`physics/incremental.py` | 重建搜索队列、预算与已记录的规划动作，核对冻结候选，按轮次共享已验证的标称直流结果。详见 `docs/SEARCH_RECOVERY.md` |
+| **多工况 DFM 联合修复** | `agent/dfm_repair.py`、`physics/dfm_geom.py`、`agent/exploration.py` | 按蚀刻工况确定最小线宽，检查冗余折返、丝印与间距，并在新沙盒内复现前轮策略。示例见 `docs/DFM_REPAIR.md` |
+| **共享回流缝合与阻抗** | `agent/return_stitch.py`、`agent/signal_repair.py` | 联合检查孔环与参考层接触、剩余过孔预算、工程间距及各工况阻抗。`decision.signal_review` 仅供诊断。示例见 `docs/SHARED_RETURN.md` |
+| **差分对协同重布线** | `agent/paired_route.py`、`agent/pair_review.py` | 对双层板的两条固定过孔链联合选路。查阅 `pair_review` 的平行区估算和主地铜投影覆盖率。交付签核不保证全程阻抗，见 `docs/PAIR_ROUTING.md` |
 | **搜索复现评测** | `agent/ablation.py`、`agent/seed_checkpoint.py`、`tests/test_paired_seed_ablation.py` | `physpcb ablate --seeds` 按配对随机种子复跑规则、贝叶斯、NSGA-II、混合与自主精修；通过文件哈希回执恢复完整种子，汇总中位数、范围、通过率和配对差值 |
 | **最小扰动精修** | `agent/planner.py`、`agent/disturbance.py`、`agent/ablation.py` | `optimize --autonomous` 按反馈调整试修顺序，`ablate` 独立复核对照组。MCP 可传 `autonomous=true`、`expected_pcb_uuid`、`expected_sha256`、`handoff=true`。 |
 | **鲁棒性与签核** | `physics/corners.py`、`physics/uncertainty.py`、`agent/design_limits.py`、`agent/robustness.py`、`agent/saved_optimization.py` | 工况、公差抽样、可选物理裕量与改版预算、保存后复算、文件一致性和官方 DRC 检查 |

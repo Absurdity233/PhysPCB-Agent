@@ -1,9 +1,9 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.0",
   "pcb_uuid": "31fcc6617aca97ff",
   "delivery_checkpoint": {
     "file": "delivery-checkpoint.json",
-    "sha256": "c502326b51cb38f962b3aaee54795685b6bbacba60495f245a3bf64eff83d503",
+    "sha256": "75bb82d8b4fa0a1cdbfb519354c187723099e7993a4de3cac0bc93dedadd3304",
     "resumed_from_sha256": null,
     "search_reused": false
   },
@@ -190,10 +190,14 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "SILKSCREEN_ON_PAD"
+          ]
         },
         {
           "name": "peak_thin",
@@ -292,10 +296,14 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "SILKSCREEN_ON_PAD"
+          ]
         },
         {
           "name": "wide",
@@ -394,10 +402,14 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": [
+            "SILKSCREEN_ON_PAD"
+          ]
         }
       ],
       "geometry_cache": [
@@ -595,10 +607,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -613,6 +627,12 @@
             "layers_reused": 1
           }
         ],
+        "residual": {
+          "dfm": 0,
+          "impedance_severity": 0.0,
+          "impedance": 0,
+          "return_path": 0
+        },
         "rank": 2,
         "crowding": 0.0
       }
@@ -852,10 +872,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -870,6 +892,12 @@
             "layers_reused": 0
           }
         ],
+        "residual": {
+          "dfm": 0,
+          "impedance_severity": 0.0,
+          "impedance": 0,
+          "return_path": 0
+        },
         "rank": 0,
         "crowding": "boundary"
       },
@@ -955,10 +983,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "peak_thin",
@@ -1040,10 +1070,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "wide",
@@ -1125,10 +1157,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         }
       ],
       "geometry_cache": [
@@ -1317,10 +1351,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -1511,10 +1547,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -1722,10 +1760,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -1740,6 +1780,12 @@
             "layers_reused": 0
           }
         ],
+        "residual": {
+          "dfm": 0,
+          "impedance_severity": 0.0,
+          "impedance": 0,
+          "return_path": 0
+        },
         "rank": 1,
         "crowding": 0.0
       },
@@ -1825,10 +1871,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "peak_thin",
@@ -1927,10 +1975,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "wide",
@@ -2012,10 +2062,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         }
       ],
       "geometry_cache": [
@@ -2183,10 +2235,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -2201,6 +2255,12 @@
             "layers_reused": 0
           }
         ],
+        "residual": {
+          "dfm": 0,
+          "impedance_severity": 0.0,
+          "impedance": 0,
+          "return_path": 0
+        },
         "rank": 0,
         "crowding": "boundary"
       },
@@ -2286,10 +2346,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "peak_thin",
@@ -2388,10 +2450,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "wide",
@@ -2473,10 +2537,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         }
       ],
       "geometry_cache": [
@@ -2700,10 +2766,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -2874,10 +2942,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -3034,10 +3104,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -3052,6 +3124,12 @@
             "layers_reused": 0
           }
         ],
+        "residual": {
+          "dfm": 0,
+          "impedance_severity": 0.0,
+          "impedance": 0,
+          "return_path": 0
+        },
         "rank": 0,
         "crowding": 0.0
       },
@@ -3137,10 +3215,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "peak_thin",
@@ -3236,10 +3316,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         },
         {
           "name": "wide",
@@ -3321,10 +3403,12 @@
           },
           "pour_findings": [],
           "impedance": 0,
+          "impedance_checks": [],
           "return_path_violations": 0,
           "return_violations": [],
           "worst_delta_l_nh": 0.0,
-          "emi_worst_margin_db": null
+          "emi_worst_margin_db": null,
+          "dfm_codes": []
         }
       ],
       "geometry_cache": [
@@ -3514,10 +3598,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -3688,10 +3774,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -3862,10 +3950,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -4250,10 +4340,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -4425,10 +4517,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -4694,10 +4788,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -4869,10 +4965,12 @@
             },
             "pour_findings": [],
             "impedance": 0,
+            "impedance_checks": [],
             "return_path_violations": 0,
             "return_violations": [],
             "worst_delta_l_nh": 0.0,
-            "emi_worst_margin_db": null
+            "emi_worst_margin_db": null,
+            "dfm_codes": []
           }
         ],
         "rail_cache": {
@@ -5089,10 +5187,12 @@
       },
       "pour_findings": [],
       "impedance": 0,
+      "impedance_checks": [],
       "return_path_violations": 0,
       "return_violations": [],
       "worst_delta_l_nh": 0.0,
-      "emi_worst_margin_db": null
+      "emi_worst_margin_db": null,
+      "dfm_codes": []
     },
     {
       "name": "peak_thin",
@@ -5174,10 +5274,12 @@
       },
       "pour_findings": [],
       "impedance": 0,
+      "impedance_checks": [],
       "return_path_violations": 0,
       "return_violations": [],
       "worst_delta_l_nh": 0.0,
-      "emi_worst_margin_db": null
+      "emi_worst_margin_db": null,
+      "dfm_codes": []
     },
     {
       "name": "wide",
@@ -5259,10 +5361,12 @@
       },
       "pour_findings": [],
       "impedance": 0,
+      "impedance_checks": [],
       "return_path_violations": 0,
       "return_violations": [],
       "worst_delta_l_nh": 0.0,
-      "emi_worst_margin_db": null
+      "emi_worst_margin_db": null,
+      "dfm_codes": []
     }
   ],
   "official_drc": "not_requested",
@@ -5308,14 +5412,14 @@
       }
     },
     "timings_s": {
-      "baseline_s": 0.2524,
-      "search_s": 4.5228,
-      "trial_edit_s": 1.487,
-      "coarse_s": 0.3273,
-      "adaptive_s": 1.3842,
-      "full_s": 1.3203,
-      "final_verify_s": 0.3359,
-      "total_s": 5.1637
+      "baseline_s": 0.4327,
+      "search_s": 7.3356,
+      "trial_edit_s": 2.6049,
+      "coarse_s": 0.4741,
+      "adaptive_s": 2.061,
+      "full_s": 2.1888,
+      "final_verify_s": 0.6345,
+      "total_s": 8.4761
     }
   },
   "exploration": {

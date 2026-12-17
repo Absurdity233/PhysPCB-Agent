@@ -30,6 +30,10 @@ th,td{padding:.2rem;white-space:normal;overflow-wrap:anywhere}tr,dl{break-inside
 
 _STRATEGY = {
     "original": "原始工程",
+    "dfm_repair": "多工况 DFM 联合修复",
+    "signal_repair": "阻抗、回流与 DFM 联合修复",
+    "pair_route": "差分对协同重布线",
+    "plane_repair": "平面与去耦联合修复",
     "decoupling": "去耦布局与装配",
     "widen_and_shunt": "单层加宽并异层分流",
     "widen_trace_in_corridor": "走廊内加宽",
@@ -46,6 +50,31 @@ def _strategy(item):
     key = item.get("strategy")
     params = item.get("parameters") or {}
     output = [_text(_STRATEGY.get(key, key))]
+    if key == "dfm_repair" and params.get("parent"):
+        output.append(f'复用 {_text(params["parent"])} 的 {_text(_STRATEGY.get(params["operation"], params["operation"]))}')
+    if item.get("dfm_repair"):
+        fix = item["dfm_repair"]
+        output.append(f'加宽 {len(fix["widened"])} 段，清除 {len(fix["removed_stubs"])} 段冗余折返，'
+                      f'重布 {len(fix["rerouted"])} 段，调整 {len(fix["moved_labels"])} 处丝印')
+    if pair := item.get("pair_route"):
+        def skew(key):
+            lengths = pair[key].values()
+            return (max(lengths) - min(lengths)) * 0.0254
+        output.append(f'{_text(pair["pair"])} 在第 {pair["layer"]} 层试算 {pair["tested"]} 组路径，'
+                      f'全网走线长度差 {skew("before_mil"):.4f} → {skew("after_mil"):.4f} mm，'
+                      f'最宽工况线间距 {pair["wide_gap_mil"]:.3f} mil')
+        output.append(f'标称差分阻抗估算 {pair["before_ohm"]} → {pair["after_ohm"]} Ω。'
+                      '全网估算不能保证每个局部截面达标。')
+    for result in item.get("signal_tuning", {}).get("results", []):
+        output.append(f'{_text(result["net"])} 标称阻抗估算 {_number(result["before_ohm"])} → '
+                      f'{_number(result["after_ohm"])} Ω，目标 {_number(result["target_ohm"])} Ω')
+        if limit := result.get("pair_limit"):
+            output.append(f'原路径最小中心距 {_number(limit["min_pitch_mil"])} mil，'
+                          f'按线间距与正蚀刻偏差计算的统一线宽上限 {_number(limit["max_uniform_width_mil"])} mil')
+    if item.get("return_stitching"):
+        sites = item["return_stitching"]
+        output.append(f'新增 {len(sites["placements"])} 个回流过孔，选址时 {sites["targets"]} 处风险中'
+                      f'剩余 {len(sites["uncovered"])} 处')
     for change in params.get("changes", []):
         value = "停装" if change["dnp"] else f'{change["capacitance_f"]*1e9:g} nF'
         output.append(f'{_text(change["designator"])} {value}' + (" · 移位" if change.get("move") else ""))
@@ -192,6 +221,32 @@ def _pdn_details(record):
     return (f'<p>互感对 {_text(em.get("mutual_pair_count"))}，最大互感 '
             f'{_number(em.get("peak_mutual_h", 0)*1e9)} nH，介质损耗角正切 {_number(em.get("loss_tangent"))}。'
             f'缺少完整偏压或温度曲线的去耦器件 {sum(bool(m["uncharacterized"]) for m in materials.values())} 个。</p>')
+
+
+def _pair_section(data):
+    review = data.get("pair_review")
+    if not review:
+        return ""
+    sections = "".join(
+        f'<tr class="{"good" if s["within_target"] else "warn"}"><td>{s["layer"]}</td><td>{s["width_mil"]}</td><td>{s["gap_mil"]}</td>'
+        f'<td>{s["overlap_mil"]}</td><td>{s["estimated_ohm"]}</td></tr>'
+        for s in review["parallel_sections"])
+    segments = "".join(
+        f'<tr><td>{_text(s["net"])}</td><td>{_text(s["line"])}</td><td>{s["layer"]}</td>'
+        f'<td>{s["width_mil"]}</td><td>{s["length_mil"]}</td><td>{_text(s["reference_net"] or "—")}</td>'
+        f'<td>{s["ground_overlap_pct"]:.1f}%</td></tr>' for s in review["segments"])
+    coverage = "、".join(f'{v:g}%' for v in review["trunk_reference_pct"]) or "未知"
+    return f"""<section><h2>差分对逐段复查 · {_text(review["pair"])}</h2>
+<p class="warn"><b>全程阻抗尚未验证。</b> {review["out_of_target_sections"]} 个平行区估算超限。
+主干线段在对面主地铜的投影覆盖率为 {coverage}。覆盖不完整时，下表的理想参考面假设不成立。</p>
+<p>最终文件走线长度差 {review["skew_mm"]:.6f} mm，标称最小线间距 {review["min_gap_mil"]} mil。
+交付判定使用全网阻抗估算。下表只估算等宽平行投影区，假设参考面完整。短段、变宽、过孔和弯角仍需场求解或测量。</p>
+<div class="table"><table><thead><tr><th>层</th><th>宽度 mil</th><th>线间距 mil</th>
+<th>平行长度 mil</th><th>标称估算 Ω</th></tr></thead><tbody>{sections}</tbody></table></div>
+<details><summary>逐段查看对面主地铜在走线中心线下的覆盖率</summary>
+<p>按连通地铜与线段的投影交集计算。覆盖率仅反映几何重合，实际回流还受缝合孔和绕行路径影响。</p>
+<div class="table"><table><thead><tr><th>网络</th><th>线段</th><th>层</th><th>宽度 mil</th>
+<th>长度 mil</th><th>对面地网</th><th>覆盖率</th></tr></thead><tbody>{segments}</tbody></table></div></details></section>"""
 
 
 def _delivery_section(data):
@@ -511,7 +566,7 @@ def render_optimization(data: dict) -> str:
 <body><header><h1>铜场智修 · 自主物理优化报告</h1>
 <p class="result {tone}">{label} · {selected}</p>
 {_signoff(data)}</header>
-<main>{_delivery_section(data)}{_official_attempts_section(data)}{_autonomous(data)}{_exploration(data)}{_sampling(data)}{_comparison(data)}{_emi_section(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
+<main>{_delivery_section(data)}{_pair_section(data)}{_official_attempts_section(data)}{_autonomous(data)}{_exploration(data)}{_sampling(data)}{_comparison(data)}{_emi_section(data)}{_pdn(data.get("pdn") or {})}{_sensitivity(data.get("adjoint") or {})}
 <h2>工程快照</h2><dl><dt>PCB UUID</dt><dd>{_text(data.get("pcb_uuid"))}</dd>
 <dt>原板 .epcb2 SHA-256</dt><dd>{_text(data.get("original_sha256"))}</dd>
 <dt>选中方案 .epcb2 SHA-256</dt><dd>{_text(data.get("best_sha256"))}</dd></dl></main></body></html>"""

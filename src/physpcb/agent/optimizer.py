@@ -14,6 +14,12 @@ from typing import Any
 
 from physpcb import __version__
 from physpcb.agent import delivery_checkpoint
+from physpcb.agent.search_checkpoint import SearchJournal, SearchPool, stage
+from physpcb.agent.dfm_repair import COPPER_ISSUES, apply_dfm_repair
+from physpcb.agent.return_stitch import apply_shared_stitches, changed_vias, targets as stitch_targets
+from physpcb.agent.signal_repair import signal_review, tune_signals
+from physpcb.agent.paired_route import pair_plans, route_pair
+from physpcb.agent.pair_review import pair_review, verify_pair
 from physpcb.agent.delivery_policy import evaluate_delivery, is_offline_compliant, required_return_findings
 from physpcb.agent.runtime import _dispatch_operator, _new_findings, _official_drc_passed, analyze_project
 from physpcb.copper import CopperModel
@@ -65,7 +71,7 @@ def _rank(row, spec):
     )
 
 
-def _required_return_stitch_sites(snap, config):
+def _required_return_stitch_sites(snap, config, *, islands_only=False):
     """Collect deduplicated copper-stitching sites for pre-existing required return-path findings."""
     lock = config.lock
     if lock.forbid_layer_change:
@@ -75,14 +81,14 @@ def _required_return_stitch_sites(snap, config):
     seen = set()
     sites = []
     for item in required_return_findings(snap.loop_return, config.optimization.required_return_checks):
+        if islands_only and item["code"] != "GND_FLOATING_ISLAND":
+            continue
         if item["code"] not in ("SPLIT_PLANE_CROSSING", "GND_FLOATING_ISLAND", "LAYER_TRANSITION_NO_RETURN_VIA"):
             continue
         if not item.get("location_mil"):
             continue
         loc = (round(float(item["location_mil"][0]), 1), round(float(item["location_mil"][1]), 1))
-        if loc in seen:
-            continue
-        params = {"location_mil": list(loc), "gnd_net": "GND", "count": 2}
+        params = {"location_mil": list(loc), "gnd_net": "GND", "count": 1}
         if item["code"] == "GND_FLOATING_ISLAND" and item.get("net_name"):
             params["gnd_net"] = item["net_name"]
         elif item["code"] == "SPLIT_PLANE_CROSSING" and item.get("target_ids"):
@@ -96,12 +102,13 @@ def _required_return_stitch_sites(snap, config):
                     continue
                 params["gnd_net"] = lt.ref_from_net
                 params["target_layers"] = [lt.ref_from_layer, lt.ref_to_layer]
-        if params["gnd_net"] in lock.locked_nets:
+        if params["gnd_net"].strip().upper() in {n.strip().upper() for n in lock.locked_nets}:
             continue
-        seen.add(loc)
+        key = loc, params["gnd_net"], tuple(params.get("target_layers", []))
+        if key in seen:
+            continue
+        seen.add(key)
         sites.append(params)
-        if len(sites) >= 10:
-            break
     return sites
 
 
@@ -265,6 +272,9 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
                        crowding={k:d.get("crowding", {}).get(k) for k in ("verified","peak_a_mm2","reason")},
                        pour_findings=[f.code for f in pour.findings] if pour else [],
                        impedance=len(snap.impedance.findings),
+                       impedance_checks=[dict(net=i.net_name, measured_ohm=i.measured_ohm,
+                                              target_ohm=i.target_ohm, error_pct=i.error_pct)
+                                         for i in snap.impedance.items],
                        return_path_violations=len(ret_violations),
                        return_violations=ret_violations,
                        worst_delta_l_nh=getattr(snap.loop_return, "worst_delta_l_nh", 0.0),
@@ -277,6 +287,7 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
             metrics.update(pour_drop_mv=snap.pour_diagnostics.get("drop_mv"),
                            pour_temp_c=snap.pour_diagnostics.get("temperature_rise_c"),
                            peak_j_a_mm2=pour.peak_current_density_a_mm2)
+        metrics["dfm_codes"] = sorted({f.code for f in snap.dfm.findings})
         row["corners"].append(metrics)
         if not verified:
             reasons.append(f"{corner.name}: " + str(d.get("reason") or "unverified copper pour"))
@@ -404,13 +415,19 @@ def _geometry_key(project):
 def _refinements(rows, spec):
     # Refine decisions using observed loading. Rebuild from the protected original
     # so a failed incumbent can never leak edits into the next trial.
-    plans = []
+    plans, finish = [], []
     for row in rows:
         params = row.get("parameters", {})
         corners = row.get("corners", [])
         if not corners or not all(c["verified"] for c in corners):
             continue
         op = row["strategy"]
+        # Recreate a viable partial repair on a fresh copy, then diagnose the
+        # remaining geometry there. A parent is evidence, never a new input PCB.
+        if (row.get("eligible") and row.get("file_verified", True)
+                and op not in ("dfm_repair", "decoupling", "plane_repair", "signal_repair", "pair_route")
+                and any(COPPER_ISSUES.intersection(c.get("dfm_codes", ())) for c in corners)):
+            finish.append(("dfm_repair", dict(parent=row["id"], operation=op, arguments=deepcopy(params))))
         overloaded = [v for c in corners for v in c["element_violations"]]
         if op == "widen_and_shunt":
             if any(v["kind"] == "VIA" for v in overloaded):
@@ -426,7 +443,7 @@ def _refinements(rows, spec):
                        for c in corners)
             factor = min(1.5, max(1.12, peak)) if row["eligible"] else 0.85
             plans.append((op, dict(params, target_width_mil=round(params["target_width_mil"] * factor, 2))))
-    return sorted(plans, key=lambda p: p[0] != "widen_and_shunt")
+    return finish + sorted(plans, key=lambda p: p[0] != "widen_and_shunt")
 
 
 def _delivery(row, pdn, require_pdn, topology):
@@ -528,7 +545,8 @@ def _aggregate_telemetry(rows, exploration, timings_s, *, independent_full_bypas
     )
 
 
-def _run_search(config, profile, plans, origin, planner, evaluate, adaptive, solve):
+def _run_search(config, profile, plans, origin, planner, evaluate, adaptive, solve, journal=None,
+                publish_cache=None):
     spec, opts = config.power_spec, config.optimization
     t_plain_edit_s = t_plain_full_s = 0.0
     exp_timings: dict[str, float] = {}
@@ -540,13 +558,16 @@ def _run_search(config, profile, plans, origin, planner, evaluate, adaptive, sol
             from physpcb.agent.exploration import Explorer
             origin["fidelity"] = "full"
             explorer = Explorer(config, profile, plans, origin, planner=planner)
-            evaluated, rounds, exploration = explorer.run(pool, evaluate, adaptive, solve, _refinements)
+            evaluated, rounds, exploration = explorer.run(pool, evaluate, adaptive, solve, _refinements,
+                                                          journal, publish_cache)
             exp_timings = dict(explorer.timings_s)
             rows.extend(evaluated)
             remaining = 0
         for generation in range(1, opts.max_rounds + 1):
             if not plans or not remaining:
                 break
+            if journal:
+                journal.generation(generation, remaining)
             quota = math.ceil(remaining / (opts.max_rounds - generation + 1))
             batch, unique = [], []
             t_ed = perf_counter()
@@ -558,7 +579,7 @@ def _run_search(config, profile, plans, origin, planner, evaluate, adaptive, sol
                     if key not in tried:
                         tried.add(key)
                         requests.append((len(tried), plan))
-                for row, project in pool.map(evaluate, requests):
+                for row, project in stage(pool, journal, "edit", evaluate, requests):
                     row["round"] = generation
                     batch.append(row)
                     if project is None:
@@ -572,7 +593,7 @@ def _run_search(config, profile, plans, origin, planner, evaluate, adaptive, sol
                     unique.append((row, project))
             t_plain_edit_s += perf_counter() - t_ed
             t_fl = perf_counter()
-            list(pool.map(solve, unique))
+            list(stage(pool, journal, "full", solve, unique))
             t_plain_full_s += perf_counter() - t_fl
             rows.extend(batch)
             remaining -= len(unique)
@@ -587,7 +608,8 @@ def _run_search(config, profile, plans, origin, planner, evaluate, adaptive, sol
 
 def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=(),
                      autonomous=False, llm_client=None, on_event=None, memory_dir=None, expected_sha256=None,
-                     resume_delivery=None, expected_checkpoint_sha256=None):
+                     resume_delivery=None, expected_checkpoint_sha256=None,
+                     checkpoint_search=False, resume_search=None):
     """Compare independent, bounded edits. Only publish a freshly verified snapshot."""
     from physpcb.agent.optimization_report import render_optimization
     from physpcb.agent.search_experience import export, read_experience, signature
@@ -595,12 +617,14 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     src, out = Path(src).resolve(), Path(out).resolve()
     if src.is_relative_to(out) or out.is_relative_to(src) or not src.is_dir():
         raise ValueError("Use a project directory and a separate output directory")
-    if expected_checkpoint_sha256 is not None and resume_delivery is None:
-        raise ValueError("A checkpoint hash requires a delivery checkpoint")
+    if resume_delivery is not None and (checkpoint_search or resume_search is not None):
+        raise ValueError("Cannot combine delivery recovery with search recovery")
+    if expected_checkpoint_sha256 is not None and resume_delivery is None and resume_search is None:
+        raise ValueError("A checkpoint hash requires a delivery checkpoint or search checkpoint")
     source_map = _hashes(src)
     requested = delivery_checkpoint.settings(config)
     solver_sha256 = delivery_checkpoint.solver_digest()
-    frozen = None
+    frozen = saved_search = None
     if resume_delivery is not None:
         if not verify_cli or llm_client is not None or experience_paths or memory_dir is not None:
             raise ValueError("Resume delivery requires official verification and no new search inputs")
@@ -608,9 +632,18 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             resume_delivery, expected_digest=expected_checkpoint_sha256, src=src, out=out,
             source_files=source_map, config=config, solver_sha256=solver_sha256,
         )
-        if autonomous and not frozen.data["autonomous"]:
+    if resume_search is not None:
+        if experience_paths or memory_dir is not None:
+            raise ValueError("Resume search cannot introduce new experience or memory")
+        saved_search = SearchPool.load(
+            resume_search, expected_digest=expected_checkpoint_sha256, src=src, out=out,
+            source_files=source_map, config=config, solver_sha256=solver_sha256,
+        )
+    prior_run = frozen or saved_search
+    if prior_run:
+        if (autonomous or llm_client is not None) and not prior_run.data["autonomous"]:
             raise ValueError("The saved search did not use autonomous selection")
-        autonomous = frozen.data["autonomous"]
+        autonomous = prior_run.data["autonomous"]
     autonomous = autonomous or llm_client is not None
     if autonomous and not config.optimization.exploration:
         config = config.with_search("hybrid")
@@ -639,11 +672,11 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         raise ValueError("Original snapshot does not match the source")
     if config.optimization.exploration and original.project.board_outline and not config.power_spec.thermal_model:
         config = replace(config, power_spec=replace(config.power_spec, thermal_model={"ambient_c": 25.0}))
-    if frozen:
-        if checkpoint.sha256_before != frozen.data["original_sha256"]:
-            raise ValueError("Source PCB does not match the delivery checkpoint")
-        config = frozen.restore_settings(config)
-        frozen.restore(out, config, checkpoint)
+    if prior_run:
+        if checkpoint.sha256_before != prior_run.data["original_sha256"]:
+            raise ValueError("Source PCB does not match the checkpoint")
+        config = prior_run.restore_settings(config)
+        prior_run.restore(out, config, checkpoint)
     spec, opts = config.power_spec, config.optimization
     live_bridge = None
     if verify_cli:
@@ -675,6 +708,25 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     if autonomous and compliant(origin):
         search = False
     plans = _proposals(original.project, config, base.snapshots[0]) if search and not frozen else []
+    if (search and not frozen and not any(op == "plane_repair" for op, _ in plans)
+            and any(COPPER_ISSUES.intersection(c["dfm_codes"]) for c in origin["corners"])):
+        # Use all width corners even if nominal DFM is clean. Preserve healthy
+        # supply routing when manufacture is the only outstanding constraint.
+        # The baseline PDN is still in memory here. File-bound PDN evidence
+        # remains mandatory in the independent full solve and delivery checks.
+        screening = evaluate_delivery(origin, pdn=pdn, require_pdn=require_pdn, require_file_verified=False)
+        if screening["failed"] == ["dfm"]:
+            plans = []
+        plans.insert(0, ("dfm_repair", {}))
+    shared = bool(search and not frozen and stitch_targets(base.snapshots[0].loop_return, config)
+                  and not any(op == "plane_repair" for op, _ in plans))
+    if shared:
+        plans = [p for p in plans if p[0] != "add_return_stitching_via"]
+        plans.insert(0, ("signal_repair", {"trim": False}))
+        if original.project.pours and base.snapshots[0].impedance.findings:
+            plans.insert(1, ("signal_repair", {"trim": True}))
+    if search and not frozen and not any(op == "plane_repair" for op, _ in plans):
+        plans[:0] = pair_plans(original.project, base.snapshots[0].impedance, config)
     origin["geometry_sha256"] = _geometry_key(original.project)
     planner = None
     if autonomous:
@@ -684,7 +736,9 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             plans = planner.prepare(plans, search)
 
     def evaluate(item):
-        seed = origin["sha256"] + json.dumps(item[1], sort_keys=True)
+        name, args = item[1]
+        parent = (args["operation"], args["arguments"]) if name == "dfm_repair" and "parent" in args else item[1]
+        seed = origin["sha256"] + json.dumps(parent, sort_keys=True)
         with candidate_ids(seed, (key[1] for key in original._log.records)):
             return trial(item)
 
@@ -692,6 +746,9 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         i, (op, params) = item
         cid = f"c{i:02d}"
         row = dict(id=cid, strategy=op, parameters=params, reasons=[], eligible=False)
+        finish_dfm = op == "dfm_repair"
+        if finish_dfm and "parent" in params:
+            op, params = params["operation"], params["arguments"]
         cp = None
         try:
             tx = _sandbox(original.project_dir, out / "candidates" / cid, config)
@@ -716,7 +773,9 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                     raise ValueError(first.summary)
                 extra += first.records_appended
                 op = second_op
-            if op == "plane_repair":
+            if op in ("dfm_repair", "signal_repair", "pair_route"):
+                edits = 0
+            elif op == "plane_repair":
                 from physpcb.agent.plane_repair import apply_plane_plan
                 edits = apply_plane_plan(tx, config, params, base.snapshots[0])
                 if not edits:
@@ -747,17 +806,39 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                     follow = _dispatch_operator(tx, "widen_trace_in_corridor",
                                                 dict(track_ids=ties, target_width_mil=params["tie_width_mil"]))
                     edits += follow.records_appended
-            if op not in ("plane_repair", "fix_silkscreen_and_dfm") and base.snapshots[0].dfm.silk_on_pad_violations:
+            if (op not in ("plane_repair", "fix_silkscreen_and_dfm", "dfm_repair", "signal_repair", "pair_route")
+                    and base.snapshots[0].dfm.silk_on_pad_violations):
                 cleanup = _dispatch_operator(tx, "fix_silkscreen_and_dfm", {
                     "min_edge_clearance_mil": config.runtime_options.get("min_edge_clearance_mil", 12.0),
                 })
                 edits += cleanup.records_appended
-            for site in ([] if op == "plane_repair" else _required_return_stitch_sites(base.snapshots[0], config)):
+            # An isolated island has no path to the main plane yet. Join it
+            # first, then measure the remaining split and transition targets.
+            sites = [] if op == "plane_repair" else _required_return_stitch_sites(
+                base.snapshots[0], config, islands_only=shared)
+            for site in sites:
                 if op == "add_return_stitching_via" and params.get("location_mil") == site["location_mil"]:
                     continue
+                limit = opts.design_limits.get("max_via_changes")
+                if limit is not None and changed_vias(original.project, tx.project) >= limit:
+                    break
                 stitched = _dispatch_operator(tx, "add_return_stitching_via", site)
                 if stitched.ok and stitched.records_appended:
                     edits += stitched.records_appended
+            if finish_dfm or (op in ("signal_repair", "pair_route") and any(c["dfm"] for c in origin["corners"])):
+                row["dfm_repair"] = apply_dfm_repair(tx, config)
+                edits += row["dfm_repair"]["edits"]
+            if op == "signal_repair":
+                row["signal_tuning"] = tune_signals(tx, config, trim=params["trim"])
+                edits += row["signal_tuning"].get("edits", 0)
+            if op == "pair_route":
+                row["pair_route"] = route_pair(tx, config, **params)
+                edits += row["pair_route"]["edits"]
+            if shared:
+                row["return_stitching"] = apply_shared_stitches(tx, config, original.project)
+                edits += len(row["return_stitching"]["placements"])
+                if not edits:
+                    raise ValueError("No shared stitching site or signal edit within budget")
             tx.refresh()
             _require_locks(tx, cp)
             row.update(sha256=sha256_file(tx.epcb2_path), edits=edits, lock_displacement_mm=0,
@@ -783,7 +864,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             return row, tx.project
         except Exception as exc:
             row["reasons"].append(f"{type(exc).__name__}: {exc}")
-            if (autonomous or row.get("design_limits", {}).get("failed")) and cp is not None:
+            if (autonomous or shared or finish_dfm or row.get("design_limits", {}).get("failed")) and cp is not None:
                 tx.rollback(cp)
                 _require_locks(tx, cp)
                 if sha256_file(tx.epcb2_path) != cp.sha256_before:
@@ -859,8 +940,11 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 stale_nets = frozenset()
             pending = stale_nets if (nominal and verify_cli) else frozenset()
             updated = design_config(context, row)
-            candidate = _assess(project, updated, None if independent else cache.fork(), row, base,
+            branch = None if independent else cache.fork()
+            candidate = _assess(project, updated, branch, row, base,
                                 pending_repour_nets=pending)
+            if nominal:
+                cache.stage(row["id"], branch)
             result, _ = corner_pdn(original.project, project, context, base, candidate, file_bound=independent,
                                    after_config=updated, require=require_pdn)
             _pdn_check(row, result, require_pdn)
@@ -888,6 +972,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
 
         def cand_replay(project):
             verify_design(project, cand)
+            if cand.get("pair_route"):
+                verify_pair(cand_best.project, project, cand["pair_route"])
             checked = _assess(project, cand_updated, None, dict(reasons=[], edits=cand["edits"]),
                               base if cand is not origin or project is not cand_best.project else None)
             result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
@@ -902,6 +988,12 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
 
         return cand_replay
 
+    journal = None
+    if checkpoint_search or saved_search:
+        journal = SearchJournal(out, saved_search, origin, verify_cli, llm_client,
+                                source_files=source_map, original_sha256=origin["sha256"],
+                                requested_config=requested, config=config, autonomous=autonomous,
+                                solver_sha256=solver_sha256)
     if frozen:
         # Re-rank the identical pool from independently reopened files. No prompts,
         # plan generation, edit operators, evolutionary search or memory writes.
@@ -932,8 +1024,10 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     else:
         t_search_start = perf_counter()
         rows, rounds, exploration, exp_timings, t_plain_edit_s, t_plain_full_s = _run_search(
-            config, profile, plans, origin, planner, evaluate, adaptive, solve,
+            config, profile, plans, origin, planner, evaluate, adaptive, solve, journal, cache.publish,
         )
+        if journal:
+            search_receipt = journal.finish()
         t_search_s = perf_counter() - t_search_start
     receipt = delivery_checkpoint.save(
         out, source_files=source_map, original_sha256=origin["sha256"], requested_config=requested,
@@ -944,6 +1038,14 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
     decision = None
     if autonomous:
         chosen, decision = select(rows, origin, spec)
+        if decision["outcome"] == "REFUSED" and (review := signal_review(rows, config)):
+            decision["signal_review"] = review
+            worst = review["worst"]
+            decision["advice"].insert(0, (
+                f'候选 {review["candidate"]} 仅供复查。过孔变化 {review["via_changes"]} 个，'
+                f'全部工况 DFM 与必检回流均通过，仍有阻抗超限。{worst["corner"]} 工况下 '
+                f'{worst["net"]} 估算 {worst["measured_ohm"]:.2f} Ω，目标 {worst["target_ohm"]:g} Ω '
+                f'±{review["tolerance_pct"]:g}%。建议复核线距和叠层。'))
         front = pareto_front([r for r in rows if compliant(r)])
         planner.emit("selection", "failed" if decision["outcome"] == "REFUSED" else "passed",
                      decision["reason"], candidate=chosen["id"], sha256=chosen["sha256"])
@@ -965,6 +1067,12 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             raise ValueError("Candidate snapshot mismatch")
         cand_replay = replay_for(cand, cand_best)
         cand_final, cand_pdn = cand_replay(cand_best.project)
+        if saved_search and cand is not origin:
+            delivery_checkpoint.check_replay(json.loads(json.dumps(cand)), cand_final.data)
+            # Preserve original per-stage telemetry. Only restore native tuple types.
+            for key in ("corners", "disturbance", "objectives", "design_limits"):
+                if key in cand_final.data:
+                    cand[key] = cand_final.data[key]
         if autonomous and cand["disturbance"] != cand_final.data["disturbance"]:
             raise ValueError("File replay changed copper disturbance")
         if (cand["eligible"] != cand_final.data["eligible"] or cand["corners"] != cand_final.data["corners"]
@@ -1129,8 +1237,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 )
     if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:
         raise ValueError("Source files changed during official verification")
-    if frozen:
-        frozen.verify_files()
+    if prior_run:
+        prior_run.verify_files()
     for row in rows:
         row.pop("files", None)
     topology = compare_topology(base.models[0], final.models[0]).summary()
@@ -1202,6 +1310,10 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 all_corners_within_limits=bool(front) and all(s["within_limits"] for s in final.data["corners"]),
                 telemetry=telemetry,
                 report_path=str(out / "optimization.html"), best_project=str(best.project_dir))
+    if chosen.get("pair_route"):
+        data["pair_review"] = pair_review(best.project, chosen["pair_route"], config)
+    if journal:
+        data["search_checkpoint"] = search_receipt
     if emi_payload is not None:
         data["emi_spectrum"] = emi_payload
     if exploration is not None:

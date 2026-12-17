@@ -199,6 +199,36 @@ def _local_to_global(
     return (round(gx, 4), round(gy, 4))
 
 
+def _pad_geometry(data, *, bottom=False, free=False):
+    default = data.get("defaultPad") or {}
+    kind = str(default.get("padType") or ("ELLIPSE" if free else "RECT"))
+    size = 60.0 if free else 20.0
+    if kind.upper() != "POLYGON":
+        return dict(pad_type=kind, width=float(default.get("width") or size),
+                    height=float(default.get("height") or size))
+    # POLYGON vertices are in the parent document's frame, already including
+    # padOffset. Mirror around the anchor before applying the global pad angle.
+    invalid = dict(pad_type=kind, width=0., height=0.)
+    try:
+        x, y = data["centerX"], data["centerY"]
+        if not all(type(v) in (int, float) and math.isfinite(v) for v in (x, y)):
+            return invalid
+        path = default["path"]
+        paths = path if isinstance(path[0], list) else [path]
+        if data.get("specialPad") or not all(isinstance(p, list) for p in paths):
+            return invalid
+        rings = tuple(tuple((px - x, (y - py) if bottom else (py - y))
+                            for px, py in path_points(p)) for p in paths)
+        area = ring_area(rings)
+        # One terminal cannot electrically join disconnected polygon islands.
+        if area.geom_type != "Polygon" or area.is_empty:
+            return invalid
+        left, low, right, high = area.bounds
+        return dict(pad_type=kind, width=right-left, height=high-low, polygon_rings=rings)
+    except (ValueError, KeyError, TypeError, IndexError, ArithmeticError):
+        return invalid
+
+
 def _fold_records(
     records: List[V3Record], previous: Optional[Dict[Tuple[str, str], V3Record]] = None,
 ) -> Dict[Tuple[str, str], V3Record]:
@@ -600,7 +630,6 @@ def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
                 pad_layer = LAYER_BOTTOM
             elif pad_layer == LAYER_BOTTOM and layer_id == LAYER_BOTTOM:
                 pad_layer = LAYER_TOP
-            default_pad = fp_pad.get("defaultPad") or {}
             hole = fp_pad.get("hole") or {}
             hole_d = float(hole.get("width") or 0.0) if isinstance(hole, dict) else 0.0
             pad_local_ang = float(fp_pad.get("padAngle") or 0.0)
@@ -615,11 +644,9 @@ def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
                     layer_id=pad_layer,
                     x=gx,
                     y=gy,
-                    width=float(default_pad.get("width") or 20.0),
-                    height=float(default_pad.get("height") or 20.0),
                     angle=round(global_pad_ang, 2),
                     hole_diameter=hole_d,
-                    pad_type=str(default_pad.get("padType") or "RECT"),
+                    **_pad_geometry(fp_pad, bottom=layer_id == LAYER_BOTTOM),
                 )
             )
         project.components[rid] = comp
@@ -679,7 +706,6 @@ def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
                 raw=copy.deepcopy(data),
             )
         elif rtype == "PAD":
-            default_pad = data.get("defaultPad") or {}
             hole = data.get("hole") or {}
             hole_d = float(hole.get("width") or 0.0) if isinstance(hole, dict) else 0.0
             pad = PadModel(
@@ -691,11 +717,9 @@ def _materialize_pcb(log: PcbLog) -> PcbProjectModel:
                 layer_id=int(data.get("layerId") or LAYER_MULTI),
                 x=float(data.get("centerX") or 0.0),
                 y=float(data.get("centerY") or 0.0),
-                width=float(default_pad.get("width") or 60.0),
-                height=float(default_pad.get("height") or 60.0),
                 angle=float(data.get("padAngle") or 0.0),
                 hole_diameter=hole_d,
-                pad_type=str(default_pad.get("padType") or "ELLIPSE"),
+                **_pad_geometry(data, free=True),
             )
             project.free_pads.append(pad)
             if hole_d >= 70.0:  # >= ~1.8mm mounting hole
