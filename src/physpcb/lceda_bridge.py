@@ -17,9 +17,13 @@ import platform
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+_EDITOR_LOCK = threading.RLock()
 
 PHYSICAL_DRC_GROUPS = {
     "Clearance Error",
@@ -33,17 +37,38 @@ PHYSICAL_DRC_GROUPS = {
 _VERIFY_AND_RENDER_JS = r"""
 const opts = __CLI__.args || {};
 const expectedPcbUuid = opts.expectedPcbUuid;
+// A CLI session can be alive without having mounted any project. The only
+// retryable result is emitted here, before any document is opened or edited.
+const project = eda.dmt_Project;
+// During application startup waitForReady() may return false immediately
+// while the document tree service itself is still being registered.
+const attempts = opts.hidden ? 10 : 60;
+const maxLoadingAttempts = opts.hidden ? 16 : 90;
 let pcbs = [];
-for (let i = 0; i < 24; i++) {
+for (let i = 0; i < maxLoadingAttempts; i++) {
+  if (project?.waitForReady && i === 0) await project.waitForReady(undefined, 2000);
   const p = await eda.dmt_Pcb.getAllPcbsInfo();
   if (p && p.length > 0) {
     pcbs = p;
     break;
   }
+  const st = project?.getReadyState ? await project.getReadyState() : null;
+  if (st === 'failed') {
+    throw new Error('JLCEDA failed to load the project');
+  }
+  if (i + 1 >= attempts && st !== 'loading') {
+    break;
+  }
   await new Promise(r => setTimeout(r, 500));
 }
 if (!pcbs.length) {
-  throw new Error('Timed out waiting for PCB document to mount in JLCEDA Pro');
+  if (project?.getReadyState && await project.getReadyState() === 'failed') {
+    throw new Error('JLCEDA failed to load the project');
+  }
+  if (!project || !(await project.getCurrentProjectInfo()) || opts.expectPcb) {
+    return {stage: 'project_not_mounted'};
+  }
+  throw new Error('Project loaded but no PCB documents were available');
 }
 
 const matches = expectedPcbUuid ? pcbs.filter(pcb => pcb.uuid === expectedPcbUuid) : pcbs;
@@ -99,9 +124,13 @@ let pngB64 = null;
 let imgMeta = null;
 if (opts.captureRender) {
   await eda.dmt_EditorControl.zoomToAllPrimitives(tabId);
-  await new Promise(r => setTimeout(r, 900));
-  const blob = await eda.dmt_EditorControl.getCurrentRenderedAreaImage(tabId);
-  if (blob) {
+  let blob = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await new Promise(r => setTimeout(r, 900));
+    blob = await eda.dmt_EditorControl.getCurrentRenderedAreaImage(tabId);
+    if (blob && blob.size > 0) break;
+  }
+  if (blob && blob.size > 0) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     const chunk = 0x8000;
@@ -205,6 +234,7 @@ class LcedaBridge:
     def __init__(self, executable: Optional[str | Path] = None, timeout: int = 90) -> None:
         self.exe = Path(executable) if executable else detect_lceda_cli()
         self.timeout = timeout
+        self._needs_window = False
 
     @property
     def available(self) -> bool:
@@ -261,7 +291,29 @@ class LcedaBridge:
     def open_project(self, project_path: str | Path, headless: bool = True) -> CliResult:
         manifest = resolve_eprj3_manifest(project_path)
         args = ["open", "--path", str(manifest), "--headless", "true" if headless else "false"]
-        return self.run(args, timeout=60)
+        return self.run(args, timeout=90)
+
+    def _cleanup_alive_sessions_for(self, project_path: str | Path) -> None:
+        """Close any lingering alive CLI session bound to the same manifest after an open timeout."""
+        try:
+            manifest = resolve_eprj3_manifest(project_path)
+            listed = self.run(["session", "list"], timeout=15)
+        except (OSError, subprocess.SubprocessError, FileNotFoundError):
+            return
+        sessions = listed.data.get("value") if isinstance(listed.data, dict) else None
+        if not isinstance(sessions, list):
+            return
+        for item in sessions:
+            if not isinstance(item, dict) or item.get("status") != "alive" or item.get("origin") != "cli":
+                continue
+            spath = item.get("path")
+            sid = str(item.get("sessionId") or "")
+            if sid and spath:
+                try:
+                    if Path(spath).resolve() == manifest:
+                        self.close_session(sid, destroy=True)
+                except (OSError, subprocess.SubprocessError):
+                    pass
 
     def close_session(self, session_id: str, destroy: bool = True) -> CliResult:
         args = ["session", "close", "--session", session_id]
@@ -295,6 +347,88 @@ class LcedaBridge:
             return self.run(cmd, timeout=max(30, timeout_ms // 1000 + 25))
         finally:
             code_file.unlink(missing_ok=True)
+
+    def _invoke_project(self, project_path, options, headless):
+        """Own one fresh CLI session per attempt and never replay uncertain writes."""
+        mode = os.getenv("PHYSPCB_CLI_WINDOW", "auto").strip().lower()
+        if mode not in ("auto", "hidden", "visible"):
+            raise ValueError("PHYSPCB_CLI_WINDOW must be auto, hidden or visible")
+        # Headless Electron windows cannot reliably capture rendered canvas PNGs.
+        need_visible_for_render = bool(options.get("captureRender")) and mode == "auto"
+        hidden = (
+            headless
+            and not need_visible_for_render
+            and (mode == "hidden" or (mode == "auto" and not getattr(self, "_needs_window", False)))
+        )
+        expect_pcb = bool(options.get("expectedPcbUuid"))
+        if not expect_pcb:
+            try:
+                p = Path(project_path).resolve()
+                root = p.parent if p.is_file() else p
+                expect_pcb = root.is_dir() and any(root.rglob("*.epcb2"))
+            except OSError:
+                expect_pcb = False
+        attempts = []
+        visible_mount_retries = 0
+        open_timeout_retries = 0
+        retry_pause_s = float(getattr(self, "_retry_pause_s", 0.8))
+        with _EDITOR_LOCK:
+            while True:
+                try:
+                    opened = self.open_project(project_path, headless=hidden)
+                except subprocess.TimeoutExpired:
+                    if open_timeout_retries >= 1 or mode == "hidden":
+                        raise
+                    open_timeout_retries += 1
+                    self._cleanup_alive_sessions_for(project_path)
+                    hidden = False
+                    if retry_pause_s > 0:
+                        time.sleep(retry_pause_s)
+                    continue
+                if not opened.ok:
+                    raise ValueError(f"Failed to open project: {opened.data.get('error') or opened.stderr}")
+                val = opened.data.get("value") or {}
+                session_id = str(val.get("sessionId") or val.get("id") or "")
+                if not session_id:
+                    raise ValueError("CLI did not return a project session")
+                attempts.append("hidden" if hidden else "visible")
+                close_failure = None
+                try:
+                    if val.get("path") and Path(val["path"]).resolve() != resolve_eprj3_manifest(project_path):
+                        raise ValueError("CLI session path differs from the selected project")
+                    inv = self.invoke_js(
+                        session_id, _VERIFY_AND_RENDER_JS,
+                        call_args={**options, "hidden": hidden, "expectPcb": expect_pcb}, timeout_ms=120000,
+                    )
+                finally:
+                    try:
+                        closed = self.close_session(session_id, destroy=True)
+                        if not closed.ok:
+                            close_failure = str(closed.data or closed.stderr)
+                    except (OSError, subprocess.SubprocessError) as exc:
+                        close_failure = str(exc)
+                if not inv.ok or not isinstance(inv.data.get("value"), dict):
+                    raise ValueError(f"CLI invoke failed: {inv.data.get('error') or inv.stderr}")
+                result = inv.data["value"]
+                if result != {"stage": "project_not_mounted"}:
+                    if len(attempts) >= 2 and "hidden" in attempts and result.get("pcbUuid"):
+                        self._needs_window = True
+                    return result, session_id, attempts, close_failure
+                if close_failure:
+                    raise ValueError(f"Failed to close PCB session: {close_failure}")
+                if hidden:
+                    if mode != "auto":
+                        raise ValueError(f"Project did not mount in the {attempts[-1]} CLI session")
+                    hidden = False
+                    if retry_pause_s > 0:
+                        time.sleep(retry_pause_s)
+                    continue
+                if visible_mount_retries < 1:
+                    visible_mount_retries += 1
+                    if retry_pause_s > 0:
+                        time.sleep(retry_pause_s)
+                    continue
+                raise ValueError(f"Project did not mount in the {attempts[-1]} CLI session")
 
     def verify_and_render_with_cli(
         self,
@@ -338,32 +472,12 @@ class LcedaBridge:
             return failed("JLCEDA Pro desktop client is not running or bridge unavailable", connected=False)
 
         try:
-            opened = self.open_project(project_path, headless=headless)
-        except (OSError, subprocess.SubprocessError) as exc:
-            return failed(f"Failed to open project: {exc}")
-        if not opened.ok:
-            return failed(f"Failed to open project: {opened.data or opened.stderr}")
-
-        val = opened.data.get("value") or {}
-        session_id = str(val.get("sessionId") or val.get("id") or "")
-        if not session_id:
-            return failed("CLI did not return a project session")
-        try:
-            inv = self.invoke_js(
-                session_id,
-                _VERIFY_AND_RENDER_JS,
-                call_args={
-                    "expectedPcbUuid": expected_pcb_uuid,
-                    "rebuildPour": bool(rebuild_pour),
-                    "saveAfterRebuild": bool(save_after_rebuild),
-                    "captureRender": render_png_path is not None,
-                },
-                timeout_ms=60000,
+            res_val, session_id, attempts, close_failure = self._invoke_project(
+                project_path,
+                {"expectedPcbUuid": expected_pcb_uuid, "rebuildPour": bool(rebuild_pour),
+                 "saveAfterRebuild": bool(save_after_rebuild), "captureRender": render_png_path is not None},
+                headless,
             )
-            if not inv.ok or not isinstance(inv.data.get("value"), dict):
-                return failed(f"CLI invoke failed: {inv.data.get('error') or inv.stderr}")
-
-            res_val = inv.data["value"]
             returned_uuid = res_val.get("pcbUuid")
             pcb_uuid = returned_uuid if isinstance(returned_uuid, str) else None
             if not pcb_uuid or (
@@ -406,6 +520,7 @@ class LcedaBridge:
             verification = {
                 "cli_connected": True,
                 "session_id": session_id,
+                "session_modes": attempts,
                 "bridge_version": (doc.data.get("value") or {}).get("bridgeVersion"),
                 "pcb_name": res_val.get("pcbName"),
                 "expected_pcb_uuid": expected_pcb_uuid,
@@ -428,14 +543,6 @@ class LcedaBridge:
             }
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             return failed(f"CLI verification failed: {exc}")
-        finally:
-            close_failure: Optional[str] = None
-            try:
-                closed = self.close_session(session_id, destroy=True)
-                if not closed.ok:
-                    close_failure = str(closed.data or closed.stderr)
-            except (OSError, subprocess.SubprocessError) as exc:
-                close_failure = str(exc)
         if close_failure is not None:
             verification.update(
                 passed_all=False,

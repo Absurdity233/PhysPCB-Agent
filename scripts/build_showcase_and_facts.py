@@ -234,12 +234,8 @@ def _search_evidence():
             config = config.with_search("hybrid")
         with TemporaryDirectory(dir=ROOT / "tmp_out") as tmp:
             report = optimize_project(project, Path(tmp) / "trial", config, verify_cli=False)
-            if name == "case3":
-                if report["status"] != "IMPROVED" or not report["all_corners_within_limits"] or not report["delivery"]["offline_passed"]:
-                    raise ValueError(f"Delivery regression in {case}: {report['delivery']['failed']}")
-            else:
-                if report["status"] not in ("IMPROVED", "UNCHANGED") or not report["all_corners_within_limits"]:
-                    raise ValueError(f"Optimization regression in {case}: {report['status']}")
+            if report["status"] != "IMPROVED" or not report["all_corners_within_limits"] or not report["delivery"]["offline_passed"]:
+                raise ValueError(f"Delivery regression in {case}: {report['delivery']['failed']}")
             for ext in ("html", "json"):
                 dest = ROOT / "docs" / f"optimization-{name}.{ext}"
                 if ext == "json":
@@ -356,8 +352,10 @@ def _load_v16_evidence() -> Dict[str, Any]:
         if data:
             paired_runs.append({"key": key, "label": label, "file": fname, "data": data})
 
+    calibration = _read("physical-calibration.json")
+    holdout = _read("holdout/results-summary.json")
     return {"robot_power": robot, "ablations": ablations, "llm_runs": llm_runs,
-            "paired_runs": paired_runs}
+            "paired_runs": paired_runs, "calibration": calibration, "holdout": holdout}
 
 
 def _paired_summary(runs: List[Dict[str, Any]]) -> Tuple[str, list]:
@@ -440,6 +438,8 @@ def write_facts_md(
         f"| v1.6.0 官方签核归档与拒签回归 | 动态覆铜开源板 `robot_power` 达到 **`signed_off={str(robot_signed).lower()}`**（见[正例数据](optimization-robot_power.json)）。Case 3 用于拒签回归 | `pytest -k test_live_cli tests/test_official_signoff_day1.py` |",
         "| 陌生开源板与最小扰动对照 | 3 块不同拓扑开源板 + Case 3 冻结池改铜减少 **-42.1% ~ -72.1%**；跨板经验门禁拦截不相似先验并在相似 Volti 电源网上减少 **-30.8%** 改铜 | [对照评测](ABLATION.md) · physpcb ablate <工程> --config <配置> --include-search-methods |",
         f"| 配对多种子离线评测 | {paired_text}仅作描述性统计。{paired_links} | `physpcb ablate <工程> --config <配置> --seeds 17,29,41 --out <新目录>` |",
+        "| 候选持久化与交付恢复 | 搜索结束原子落盘 `delivery-checkpoint.json`，支持 CLI/MCP `--resume-delivery` 与 `--checkpoint-sha256` 独立重验恢复，无须重跑搜索（[说明](DELIVERY_RECOVERY.md)） | `physpcb optimize <工程> --config <配置> --resume-delivery <原目录> --out <新目录>` |",
+        "| 嘉立创 CLI 会话稳定性 | 默认自动隐藏→可见窗口回退（`PHYSPCB_CLI_WINDOW=auto`），写入前检测挂载就绪且不重放写入，3/3 真实联调通过 | `pytest -v -k test_live_cli` |",
         f"| v1.6.0 历史双云模型实跑 | DeepSeek (deepseek-chat) & GLM (glm-4.7) 在两块陌生板累计 **{v16_llm_calls} 次调用 / {v16_llm_dec} 次有效决策 / {v16_llm_fb} 次规则接管**（[v1.6 矩阵](../evals/V1.6_MATRIX.md)） | physpcb ablate <工程> --config <配置> --providers deepseek,glm |",
         "| 入口 | CLI、13 个 MCP 工具、Agent Skill、中文工作台与 WebGL 2 三维视图 | `physpcb ui --port 8765` |",
         f"| 社区历史试修与历史模型评测 | [社区历史记录](../community/README.md)（{len(community)} 板）与 [v0.8.0 历史模型矩阵](../evals/MODEL_MATRIX.md)单列归档 | `physpcb eval --help` |",
@@ -480,6 +480,47 @@ def write_facts_md(
         *(f"- {text} [候选报告](optimization-{name}.html) · [复验数据](optimization-{name}.json)"
           for name, text in validation["optimization"]),
     ])
+
+    cal = v16.get("calibration")
+    if cal and cal.get("ok"):
+        doms = cal["domains"]
+        rf_s = doms["rf_microstrip_vna"]["summary"]
+        fl_s = doms["four_layer_ir_thermography"]["summary"]
+        tc_s = doms["trace_via_thermocouple_and_dc_ir"]["summary"]
+        lines.extend([
+            "",
+            "### 实板物理标定对照（公开实测 vs 求解器未调参预测）",
+            "",
+            "| 标定域 | 实测来源 | 核心误差指标 | 结论 |",
+            "| :--- | :--- | :--- | :---: |",
+            f"| 嘉立创 1.6 mm FR-4 微带线 VNA | `ZiadHatab/SMA-PCB-mTRL-kit@031c6947` (R&S ZVA) | 阻抗最大偏差 `{rf_s['max_impedance_error_pct']:.2f}%`，ε_eff 最大偏差 `{rf_s['max_er_eff_error_pct']:.2f}%`，1–5 GHz 平均插损偏差 `{rf_s['mean_abs_loss_error_pct']:.2f}%` | ✅ |",
+            f"| 四层电源板 FLIR T640 稳态红外测温 | Zhang & Chen (2024) *PLOS ONE* (`10.1371/journal.pone.0310237`) | 温升最大偏差 `{fl_s['max_abs_rise_error_pct']:.2f}%`（`{fl_s['max_abs_temp_error_c']:.2f} °C`），双负载线性比误差 `{fl_s['linearity_error_pct']:+.2f}%` | ✅ |",
+            f"| 双层孤立走线+单过孔直流压降与热电偶 | Brooks & Adam (2019) *Signal Integrity Journal* Table 2 | 直流压降最大偏差 `{tc_s['max_dc_ir_drop_error_pct']:.2f}%`；宽线低 ΔT 偏差 `{tc_s['wide_trace_low_dt_abs_error_c']:+.2f} °C`；全点偏保守安全 | ✅ |",
+            "",
+            "详细实测与仿真对照见 [实板物理标定报告](CALIBRATION.md) 与 [机器数据](physical-calibration.json)。",
+        ])
+
+    ho = v16.get("holdout")
+    if ho and ho.get("boards"):
+        lines.extend([
+            "",
+            f"### 陌生真实 PCB 留出评测（{len(ho['boards'])} 板多拓扑 · 零经验 · 3 种子）",
+            "",
+            "固定上游 commit 与文件 SHA-256、关闭经验检索（`memory_sha256=[]`）、全部通过 4/4 缺配置硬拦截，未请求官方 DRC。详见 [留出评测报告](HOLDOUT.md) 与 [汇总数据](holdout/results-summary.json)。",
+            "",
+            "| 留出板 | 供电拓扑 | rules | hybrid | bayesian | nsga2 | autonomous | 状态类别 |",
+            "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |",
+        ])
+        for bname, brec in ho["boards"].items():
+            m = brec["methods"]
+            states = sorted({t["state"] for md in m.values() for t in md["trials"]})
+            topo = brec.get("topology", "—")
+            lines.append(
+                f"| `{bname}` | `{topo}` | {m['rules']['passed']}/{m['rules']['n']} | "
+                f"{m['hybrid']['passed']}/{m['hybrid']['n']} | {m['bayesian']['passed']}/{m['bayesian']['n']} | "
+                f"{m['nsga2']['passed']}/{m['nsga2']['n']} | {m['autonomous']['passed']}/{m['autonomous']['n']} | "
+                f"{', '.join(f'`{s}`' for s in states)} |"
+            )
 
     lines.extend(
         [

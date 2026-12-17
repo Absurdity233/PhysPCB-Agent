@@ -1,0 +1,258 @@
+{
+  "schema": 1,
+  "version": "1.8.0",
+  "ok": true,
+  "domains": {
+    "rf_microstrip_vna": {
+      "domain": "rf_microstrip_vna",
+      "source": {
+        "repository": "ZiadHatab/SMA-PCB-mTRL-kit",
+        "commit": "031c6947e991b8d8807231ca0fbf627c27d32279",
+        "fabricator": "JLCPCB 2-layer 1.6 mm FR-4 (1 oz / 35 um Cu)",
+        "instrument": "Rohde & Schwarz ZVA VNA (100 MHz - 20 GHz, multiline TRL)",
+        "files_sha256": {
+          "line_0_0mm.s2p": "534603a2debee04d5f4f8032e165e0dfaddb3d9c0709b4c4b703a0df1e1cfb71",
+          "line_10_0mm.s2p": "57c83c731b16ab8d6ab538312049f2f4154de445fe4c98aa1178a1bb32ea4c7a",
+          "line_50_0mm.s2p": "6f8363e4b8b40013e363f491d757cf28d1302a2a3483fe3db0eeba7e49c6c666",
+          "step_line.s2p": "08039c5dc94bf5e4eac544734ec05c69dd4777b01287d9d40053e8c846373b18"
+        },
+        "extracted_vna_points": [
+          {
+            "freq_ghz": 1.0,
+            "er_eff": 3.527,
+            "loss_db_per_cm": 0.0437
+          },
+          {
+            "freq_ghz": 2.0,
+            "er_eff": 3.428,
+            "loss_db_per_cm": 0.0649
+          },
+          {
+            "freq_ghz": 3.0,
+            "er_eff": 3.675,
+            "loss_db_per_cm": 0.1099
+          },
+          {
+            "freq_ghz": 5.0,
+            "er_eff": 3.529,
+            "loss_db_per_cm": 0.1656
+          }
+        ]
+      },
+      "reextracted_from_s2p": true,
+      "stackup_code": "JLC02161H-2L",
+      "stackup_er": 4.5,
+      "impedance_cases": [
+        {
+          "name": "matched_50ohm",
+          "width_mm": 2.94,
+          "height_mm": 1.6,
+          "copper_um": 35.0,
+          "nominal_target_ohm": 50.0,
+          "sim_analytical_ohm": 50.05,
+          "sim_2d_fvm_ohm": 49.95,
+          "sim_2d_fvm_er_eff": 3.344,
+          "analytical_err_pct": 0.1,
+          "fvm_2d_err_pct": -0.1
+        },
+        {
+          "name": "stepped_90ohm",
+          "width_mm": 0.88,
+          "height_mm": 1.6,
+          "copper_um": 35.0,
+          "nominal_target_ohm": 90.0,
+          "sim_analytical_ohm": 88.57,
+          "sim_2d_fvm_ohm": 88.76,
+          "sim_2d_fvm_er_eff": 3.067,
+          "analytical_err_pct": -1.59,
+          "fvm_2d_err_pct": -1.38
+        }
+      ],
+      "frequency_cases": [
+        {
+          "freq_ghz": 1.0,
+          "measured_vna_er_eff": 3.527,
+          "sim_2d_fvm_er_eff": 3.344,
+          "er_eff_err_pct": -5.19,
+          "measured_vna_loss_db_cm": 0.0437,
+          "sim_loss_db_cm": 0.0404,
+          "sim_cond_loss_db_cm": 0.0068,
+          "sim_diel_loss_db_cm": 0.0335,
+          "loss_err_pct": -7.57
+        },
+        {
+          "freq_ghz": 2.0,
+          "measured_vna_er_eff": 3.428,
+          "sim_2d_fvm_er_eff": 3.344,
+          "er_eff_err_pct": -2.45,
+          "measured_vna_loss_db_cm": 0.0649,
+          "sim_loss_db_cm": 0.0768,
+          "sim_cond_loss_db_cm": 0.0096,
+          "sim_diel_loss_db_cm": 0.0671,
+          "loss_err_pct": 18.29
+        },
+        {
+          "freq_ghz": 3.0,
+          "measured_vna_er_eff": 3.675,
+          "sim_2d_fvm_er_eff": 3.344,
+          "er_eff_err_pct": -9.01,
+          "measured_vna_loss_db_cm": 0.1099,
+          "sim_loss_db_cm": 0.1125,
+          "sim_cond_loss_db_cm": 0.0118,
+          "sim_diel_loss_db_cm": 0.1007,
+          "loss_err_pct": 2.35
+        },
+        {
+          "freq_ghz": 5.0,
+          "measured_vna_er_eff": 3.529,
+          "sim_2d_fvm_er_eff": 3.344,
+          "er_eff_err_pct": -5.24,
+          "measured_vna_loss_db_cm": 0.1656,
+          "sim_loss_db_cm": 0.183,
+          "sim_cond_loss_db_cm": 0.0152,
+          "sim_diel_loss_db_cm": 0.1678,
+          "loss_err_pct": 10.53
+        }
+      ],
+      "summary": {
+        "max_impedance_error_pct": 1.59,
+        "max_er_eff_error_pct": 9.01,
+        "mean_abs_loss_error_pct": 9.69,
+        "within_engineering_bound": true
+      },
+      "notes": "2D FVM predicts bare microstrip er_eff ~5% below VNA because real JLCPCB boards carry liquid photoimageable solder mask (er~3.5-4.0) and glass-weave er~4.6."
+    },
+    "four_layer_ir_thermography": {
+      "domain": "four_layer_ir_thermography",
+      "source": {
+        "citation": "Zhang, Y. & Chen, L. (2024). PLOS ONE 19(9): e0310237",
+        "doi": "10.1371/journal.pone.0310237",
+        "instrument": "FLIR T640 IR thermal camera + RIGOL DP832 + GDS-2202E",
+        "board_mm": [
+          29.0,
+          40.0
+        ],
+        "thickness_mm": 1.6,
+        "ambient_c": 10.2,
+        "h_conv_w_m2k": 10.0,
+        "k_fr4_w_mk": 0.3,
+        "u1_theta_jb_k_w": 9.4
+      },
+      "cases": [
+        {
+          "name": "Load_A_0.216W",
+          "power_w": 0.216,
+          "ambient_c": 10.2,
+          "measured_temp_c": 27.7,
+          "measured_rise_c": 17.5,
+          "sim_temp_c": 25.66,
+          "sim_rise_c": 15.46,
+          "abs_error_c": -2.04,
+          "rise_error_pct": -11.64
+        },
+        {
+          "name": "Load_B_0.360W",
+          "power_w": 0.36,
+          "ambient_c": 10.2,
+          "measured_temp_c": 39.2,
+          "measured_rise_c": 29.0,
+          "sim_temp_c": 35.97,
+          "sim_rise_c": 25.77,
+          "abs_error_c": -3.23,
+          "rise_error_pct": -11.13
+        }
+      ],
+      "summary": {
+        "max_abs_rise_error_pct": 11.64,
+        "max_abs_temp_error_c": 3.23,
+        "measured_load_ratio": 1.657,
+        "sim_load_ratio": 1.667,
+        "linearity_error_pct": 0.59,
+        "within_engineering_bound": true
+      },
+      "notes": "Simulated rise is ~11% lower than FLIR T640 because the test board's partial inner fills and insulating 8.6 mm nylon mounting post reduce effective spreading and underside convection relative to full-plane coupons."
+    },
+    "trace_via_thermocouple_and_dc_ir": {
+      "domain": "trace_via_thermocouple_and_dc_ir",
+      "source": {
+        "citation": "Brooks, D. & Adam, J. (2019). Vias Are Cooler Than We Think. Signal Integrity Journal, Table 2",
+        "url": "https://www.signalintegrityjournal.com/articles/1459-vias-are-cooler-than-we-think",
+        "instrument": "Precision thermocouples in still room air",
+        "board_thickness_mm": 1.6,
+        "trace_length_in": 3.0,
+        "via_drill_mil": 10.0,
+        "copper_oz": 1.0,
+        "ambient_c": 22.0
+      },
+      "cases": [
+        {
+          "name": "27mil_4.75A",
+          "width_mil": 27.0,
+          "current_a": 4.75,
+          "measured_trace_c": 66.0,
+          "measured_via_c": 64.5,
+          "measured_rise_c": 44.0,
+          "sim_coupled_peak_c": 103.59,
+          "sim_coupled_rise_c": 81.59,
+          "thermal_rise_error_pct": 85.44,
+          "conservative_sign": true,
+          "dc_drop_at_meas_temp_mv": 319.73,
+          "iec60028_ref_drop_mv": 317.51,
+          "dc_drop_error_pct": 0.7
+        },
+        {
+          "name": "27mil_6.65A",
+          "width_mil": 27.0,
+          "current_a": 6.65,
+          "measured_trace_c": 114.0,
+          "measured_via_c": 109.0,
+          "measured_rise_c": 92.0,
+          "sim_coupled_peak_c": 228.71,
+          "sim_coupled_rise_c": 206.71,
+          "thermal_rise_error_pct": 124.69,
+          "conservative_sign": true,
+          "dc_drop_at_meas_temp_mv": 519.14,
+          "iec60028_ref_drop_mv": 515.52,
+          "dc_drop_error_pct": 0.7
+        },
+        {
+          "name": "200mil_4.75A",
+          "width_mil": 200.0,
+          "current_a": 4.75,
+          "measured_trace_c": 30.5,
+          "measured_via_c": 31.5,
+          "measured_rise_c": 8.5,
+          "sim_coupled_peak_c": 32.92,
+          "sim_coupled_rise_c": 10.92,
+          "thermal_rise_error_pct": 28.5,
+          "conservative_sign": true,
+          "dc_drop_at_meas_temp_mv": 47.8,
+          "iec60028_ref_drop_mv": 45.83,
+          "dc_drop_error_pct": 4.31
+        },
+        {
+          "name": "200mil_8.55A",
+          "width_mil": 200.0,
+          "current_a": 8.55,
+          "measured_trace_c": 40.5,
+          "measured_via_c": 44.5,
+          "measured_rise_c": 18.5,
+          "sim_coupled_peak_c": 60.39,
+          "sim_coupled_rise_c": 38.39,
+          "thermal_rise_error_pct": 107.51,
+          "conservative_sign": true,
+          "dc_drop_at_meas_temp_mv": 89.29,
+          "iec60028_ref_drop_mv": 85.6,
+          "dc_drop_error_pct": 4.31
+        }
+      ],
+      "summary": {
+        "all_thermal_predictions_conservative": true,
+        "wide_trace_low_dt_abs_error_c": 2.42,
+        "max_dc_ir_drop_error_pct": 4.31,
+        "within_dc_bound": true
+      },
+      "notes": "DC resistance/voltage drop matches IEC 60028 copper + via barrel physics within 5%. On isolated high-current narrow traces (27 mil at 4.75-6.65 A), the constant-HTC linear thermal model systematically over-predicts temperature rise (conservative safety bias) because it omits nonlinear natural convection (h ~ dT^0.25), radiative T^4 cooling, and axial heat sinking into laboratory power leads."
+    }
+  }
+}

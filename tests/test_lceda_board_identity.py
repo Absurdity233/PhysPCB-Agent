@@ -158,3 +158,182 @@ const setTimeout = f => f();
     assert ("value" in report) is success
     if success:
         assert report["value"]["pcbUuid"] == target
+
+
+def test_hidden_unmounted_project_falls_back_to_visible_and_caches(monkeypatch):
+    monkeypatch.delenv("PHYSPCB_CLI_WINDOW", raising=False)
+    opened_modes = []
+    invokes = []
+
+    class FallbackBridge(LcedaBridge):
+        def __init__(self):
+            super().__init__(executable="lceda-pro")
+
+        def doctor(self):
+            return CliResult(True, 0, {"value": {"bridgeVersion": "4.1.128"}}, "", "")
+
+        def open_project(self, project_path, headless=True):
+            opened_modes.append(headless)
+            return CliResult(True, 0, {"value": {"sessionId": f"s{len(opened_modes)}"}}, "", "")
+
+        def invoke_js(self, session_id, code, *, call_args=None, timeout_ms=60000):
+            invokes.append((session_id, call_args["hidden"]))
+            if call_args["hidden"]:
+                return CliResult(True, 0, {"value": {"stage": "project_not_mounted"}}, "", "")
+            return CliResult(True, 0, {"value": {
+                "pcbUuid": "board1",
+                "drc": {"state": "passed", "totalCount": 0, "failedItems": 0},
+            }}, "", "")
+
+        def close_session(self, session_id, destroy=True):
+            return CliResult(True, 0, {"ok": True}, "", "")
+
+    bridge = FallbackBridge()
+    r1 = bridge.verify_and_render_with_cli(".", expected_pcb_uuid="board1")
+    assert r1["passed_all"] is True
+    assert r1["session_modes"] == ["hidden", "visible"]
+    assert bridge._needs_window is True
+
+    # Subsequent calls skip the broken hidden session directly.
+    r2 = bridge.verify_and_render_with_cli(".", expected_pcb_uuid="board1")
+    assert r2["passed_all"] is True
+    assert r2["session_modes"] == ["visible"]
+    assert opened_modes == [True, False, False]
+
+
+def test_cli_window_mode_hidden_refuses_fallback_and_never_replays_errors(monkeypatch):
+    monkeypatch.setenv("PHYSPCB_CLI_WINDOW", "hidden")
+    opened = []
+
+    class HiddenOnlyBridge(LcedaBridge):
+        def __init__(self):
+            super().__init__(executable="lceda-pro")
+
+        def doctor(self):
+            return CliResult(True, 0, {"value": {"bridgeVersion": "4.1.128"}}, "", "")
+
+        def open_project(self, project_path, headless=True):
+            opened.append(headless)
+            return CliResult(True, 0, {"value": {"sessionId": "s1"}}, "", "")
+
+        def invoke_js(self, session_id, code, *, call_args=None, timeout_ms=60000):
+            return CliResult(True, 0, {"value": {"stage": "project_not_mounted"}}, "", "")
+
+        def close_session(self, session_id, destroy=True):
+            return CliResult(True, 0, {"ok": True}, "", "")
+
+    report = HiddenOnlyBridge().verify_and_render_with_cli(".", expected_pcb_uuid="board1")
+    assert report["passed_all"] is False
+    assert "hidden CLI session" in report["reason"]
+    assert opened == [True]
+
+
+def test_render_capture_uses_visible_window_in_auto_mode(tmp_path, monkeypatch):
+    monkeypatch.delenv("PHYSPCB_CLI_WINDOW", raising=False)
+    opened_modes = []
+
+    class RenderBridge(LcedaBridge):
+        def __init__(self):
+            super().__init__(executable="lceda-pro")
+            self._retry_pause_s = 0.0
+
+        def doctor(self):
+            return CliResult(True, 0, {"value": {"bridgeVersion": "4.1.128"}}, "", "")
+
+        def open_project(self, project_path, headless=True):
+            opened_modes.append(headless)
+            return CliResult(True, 0, {"value": {"sessionId": "s1"}}, "", "")
+
+        def invoke_js(self, session_id, code, *, call_args=None, timeout_ms=60000):
+            return CliResult(True, 0, {"value": {
+                "pcbUuid": "board1",
+                "drc": {"state": "passed", "totalCount": 0, "failedItems": 0},
+                "pngB64": "Zm9v",
+            }}, "", "")
+
+        def close_session(self, session_id, destroy=True):
+            return CliResult(True, 0, {"ok": True}, "", "")
+
+    out_png = tmp_path / "out.png"
+    rep = RenderBridge().verify_and_render_with_cli(".", expected_pcb_uuid="board1", render_png_path=out_png)
+    assert rep["passed_all"] is True
+    assert opened_modes == [False]
+    assert out_png.exists() and out_png.read_bytes() == b"foo"
+
+
+def test_transient_visible_mount_stall_retries_once_and_fails_on_second_stall(monkeypatch):
+    monkeypatch.setenv("PHYSPCB_CLI_WINDOW", "visible")
+    calls = []
+
+    class FlakyVisibleBridge(LcedaBridge):
+        def __init__(self, fail_times):
+            super().__init__(executable="lceda-pro")
+            self._retry_pause_s = 0.0
+            self.fail_times = fail_times
+
+        def doctor(self):
+            return CliResult(True, 0, {"value": {"bridgeVersion": "4.1.128"}}, "", "")
+
+        def open_project(self, project_path, headless=True):
+            calls.append(headless)
+            return CliResult(True, 0, {"value": {"sessionId": f"v{len(calls)}"}}, "", "")
+
+        def invoke_js(self, session_id, code, *, call_args=None, timeout_ms=60000):
+            if len(calls) <= self.fail_times:
+                return CliResult(True, 0, {"value": {"stage": "project_not_mounted"}}, "", "")
+            return CliResult(True, 0, {"value": {
+                "pcbUuid": "board1",
+                "drc": {"state": "passed", "totalCount": 0, "failedItems": 0},
+            }}, "", "")
+
+        def close_session(self, session_id, destroy=True):
+            return CliResult(True, 0, {"ok": True}, "", "")
+
+    rep_ok = FlakyVisibleBridge(fail_times=1).verify_and_render_with_cli(".", expected_pcb_uuid="board1")
+    assert rep_ok["passed_all"] is True
+    assert calls == [False, False]
+
+    calls.clear()
+    rep_fail = FlakyVisibleBridge(fail_times=2).verify_and_render_with_cli(".", expected_pcb_uuid="board1")
+    assert rep_fail["passed_all"] is False
+    assert "visible CLI session" in rep_fail["reason"]
+    assert calls == [False, False]
+
+
+def test_open_project_timeout_cleans_up_and_retries_visible_once(monkeypatch):
+    monkeypatch.delenv("PHYSPCB_CLI_WINDOW", raising=False)
+    opened = []
+    cleaned = []
+
+    class OpenTimeoutBridge(LcedaBridge):
+        def __init__(self):
+            super().__init__(executable="lceda-pro")
+            self._retry_pause_s = 0.0
+
+        def doctor(self):
+            return CliResult(True, 0, {"value": {"bridgeVersion": "4.1.128"}}, "", "")
+
+        def _cleanup_alive_sessions_for(self, project_path):
+            cleaned.append(str(project_path))
+
+        def open_project(self, project_path, headless=True):
+            opened.append(headless)
+            if len(opened) == 1:
+                raise subprocess.TimeoutExpired("lceda-pro open", 90)
+            return CliResult(True, 0, {"value": {"sessionId": "s2"}}, "", "")
+
+        def invoke_js(self, session_id, code, *, call_args=None, timeout_ms=60000):
+            return CliResult(True, 0, {"value": {
+                "pcbUuid": "board1",
+                "drc": {"state": "passed", "totalCount": 0, "failedItems": 0},
+            }}, "", "")
+
+        def close_session(self, session_id, destroy=True):
+            return CliResult(True, 0, {"ok": True}, "", "")
+
+    rep = OpenTimeoutBridge().verify_and_render_with_cli(".", expected_pcb_uuid="board1")
+    assert rep["passed_all"] is True
+    assert opened == [True, False]
+    assert len(cleaned) == 1
+
+

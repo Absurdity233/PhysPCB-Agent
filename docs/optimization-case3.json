@@ -1,6 +1,12 @@
 {
   "version": "1.7.0",
   "pcb_uuid": "31fcc6617aca97ff",
+  "delivery_checkpoint": {
+    "file": "delivery-checkpoint.json",
+    "sha256": "c502326b51cb38f962b3aaee54795685b6bbacba60495f245a3bf64eff83d503",
+    "resumed_from_sha256": null,
+    "search_reused": false
+  },
   "status": "IMPROVED",
   "original_sha256": "bc92d8d4b6c4d8438a4d3906587e760cbceb7e42d6647c541fd66861e7a48369",
   "best_sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
@@ -5302,14 +5308,14 @@
       }
     },
     "timings_s": {
-      "baseline_s": 0.4507,
-      "search_s": 6.0553,
-      "trial_edit_s": 2.0265,
-      "coarse_s": 0.3747,
-      "adaptive_s": 1.6118,
-      "full_s": 2.037,
-      "final_verify_s": 0.3919,
-      "total_s": 6.9755
+      "baseline_s": 0.2524,
+      "search_s": 4.5228,
+      "trial_edit_s": 1.487,
+      "coarse_s": 0.3273,
+      "adaptive_s": 1.3842,
+      "full_s": 1.3203,
+      "final_verify_s": 0.3359,
+      "total_s": 5.1637
     }
   },
   "exploration": {

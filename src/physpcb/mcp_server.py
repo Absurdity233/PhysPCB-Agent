@@ -87,6 +87,8 @@ TOOLS: List[Dict[str, Any]] = [
                 "model": {"type": "string"},
                 "expected_pcb_uuid": {"type": "string"},
                 "expected_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                "resume_delivery": {"type": "string", "description": "Prior run directory or delivery-checkpoint.json to recheck and retry official delivery without re-searching."},
+                "expected_checkpoint_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
                 "handoff": {"type": "boolean", "description": "Return compact machine-readable optimization evidence for an upstream agent."},
             },
             "required": ["project_path", "output_dir"],
@@ -276,10 +278,19 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         project_path = arguments["project_path"]
         config = load_project_config(project_path, arguments.get("config_path"))
         autonomous = arguments.get("autonomous") is True
-        optimizing = autonomous or arguments.get("optimize") is True
+        resume_delivery = arguments.get("resume_delivery")
+        optimizing = autonomous or arguments.get("optimize") is True or resume_delivery is not None
         if (not optimizing and any(k in arguments for k in (
-                "handoff","expected_sha256","expected_pcb_uuid","memory_dir","experience_paths","search"))):
+                "handoff","expected_sha256","expected_pcb_uuid","memory_dir","experience_paths","search",
+                "expected_checkpoint_sha256"))):
             raise ValueError("Handoff and search options require optimize or autonomous")
+        if resume_delivery is not None and (
+            arguments.get("provider") or arguments.get("model") or arguments.get("memory_dir")
+            or arguments.get("experience_paths") or arguments.get("verify_cli") is False
+        ):
+            raise ValueError("resume_delivery requires official verification and no new search inputs")
+        if arguments.get("expected_checkpoint_sha256") is not None and resume_delivery is None:
+            raise ValueError("expected_checkpoint_sha256 requires resume_delivery")
         if not autonomous and ("provider" in arguments or "model" in arguments):
             raise ValueError("LLM optimization requires autonomous=true")
         if optimizing:
@@ -295,10 +306,12 @@ def call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                                       experience_paths=arguments.get("experience_paths", []),
                                       autonomous=autonomous, llm_client=client, memory_dir=arguments.get("memory_dir"),
                                       expected_sha256=arguments.get("expected_sha256"),
-                                      verify_cli=arguments.get("verify_cli", True))
+                                      verify_cli=arguments.get("verify_cli", True),
+                                      resume_delivery=resume_delivery,
+                                      expected_checkpoint_sha256=arguments.get("expected_checkpoint_sha256"))
             if arguments.get("handoff"):
                 result = {k:result.get(k) for k in ("version","pcb_uuid","original_sha256","best_sha256",
-                          "decision","delivery","design_limits","status","selected","best_project","report_path","official_drc")}
+                          "delivery_checkpoint","decision","delivery","design_limits","status","selected","best_project","report_path","official_drc")}
                 result["can_release"] = result["delivery"]["signed_off"]
                 result["next_action"] = ("release" if result["can_release"] else "review_constraints"
                                          if not result["delivery"]["offline_passed"] else "review_official_drc")

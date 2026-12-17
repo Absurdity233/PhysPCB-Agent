@@ -141,8 +141,7 @@ class _RepourDesktopBridge:
         }
 
 
-def test_stale_foreign_pour_requires_official_repour_for_signoff(tmp_path: Path) -> None:
-    """Offline mode must refuse stale pours; verify_cli=True repours via bridge and signs off."""
+def _dynamic_pour_fixture(tmp_path: Path):
     src = tmp_path / "board_with_pour"
     tx = HardwareTransactionManager.create_sandbox(OFFICIAL_EXAMPLE, src)
     # Clear existing tracks and place a single narrow power track at y=860 (well inside board)
@@ -191,6 +190,12 @@ def test_stale_foreign_pour_requires_official_repour_for_signoff(tmp_path: Path)
             "exploration": {"method": "hybrid", "seed": 7},
         }),
     )
+    return src, src_hashes, cfg
+
+
+def test_stale_foreign_pour_requires_official_repour_for_signoff(tmp_path: Path) -> None:
+    """Offline mode must refuse stale pours; verify_cli=True repours via bridge and signs off."""
+    src, src_hashes, cfg = _dynamic_pour_fixture(tmp_path)
 
     # 1. Offline mode must NEVER fake repouring -> cannot sign off
     off = optimize_project(src, tmp_path / "out_offline", cfg, verify_cli=False, autonomous=True)
@@ -208,6 +213,34 @@ def test_stale_foreign_pour_requires_official_repour_for_signoff(tmp_path: Path)
     assert sha256_file(parse_epcb2(live["best_project"], pcb_uuid=cfg.pcb_uuid).epcb2_path) == live["best_sha256"]
     assert any(not rebuild for _, rebuild in bridge.calls)  # second reopen check ran
     assert _hashes(src.resolve()) == src_hashes
+
+
+def test_delivery_recovers_incomplete_candidate_repour_from_pristine_files(tmp_path, monkeypatch):
+    """A timeout after the editor started saving must not taint the next attempt."""
+    from physpcb.agent import optimizer
+
+    src, src_hashes, cfg = _dynamic_pour_fixture(tmp_path)
+
+    class TimeOutAfterWrite(_RepourDesktopBridge):
+        def verify_and_render_with_cli(self, project_dir, **kwargs):
+            super().verify_and_render_with_cli(project_dir, **kwargs)
+            raise TimeoutError("Rebuild session lost")
+
+    failed = tmp_path / "failed"
+    first = optimize_project(src, failed, cfg, bridge=TimeOutAfterWrite(), autonomous=True)
+    waiting = [r for r in first["candidates"] if r.get("retry_repour")]
+    assert waiting and not first["delivery"]["signed_off"]
+    for row in waiting:
+        assert sha256_file(parse_epcb2(failed / "repour_inputs" / row["id"]).epcb2_path) == row["sha256"]
+        assert sha256_file(parse_epcb2(failed / "candidates" / row["id"]).epcb2_path) != row["sha256"]
+    frozen = _hashes(failed)
+    monkeypatch.setattr(optimizer, "_run_search", lambda *a: pytest.fail("unexpected search"))
+    bridge = _RepourDesktopBridge()
+    retry = optimize_project(src, tmp_path / "retry", cfg, bridge=bridge, resume_delivery=failed)
+    assert retry["delivery"]["signed_off"] and retry["official"]["post_save_verified"]
+    assert retry["selected"] in {r["id"] for r in waiting}
+    assert [rebuild for _, rebuild in bridge.calls] == [True] * (len(waiting) + 1) + [False]
+    assert _hashes(failed) == frozen and _hashes(src.resolve()) == src_hashes
 
 
 def test_live_cli_case3_official_rejection_regression(tmp_path: Path) -> None:

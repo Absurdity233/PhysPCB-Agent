@@ -1,0 +1,106 @@
+{
+  "pcb_uuid": "945b5a383cb3f4ec",
+  "stackup_code": "JLC02161H-2L",
+  "power_spec": {
+    "net_name": "3V3",
+    "source_designator": "U6",
+    "source_pin": "2",
+    "source_return": {
+      "designator": "U6",
+      "pin": "3"
+    },
+    "loads": [
+      {
+        "designator": "U1",
+        "pin": "38",
+        "current_a": 0.35,
+        "return_pad": {
+          "designator": "U1",
+          "pin": "39"
+        }
+      },
+      {
+        "designator": "U3",
+        "pin": "1",
+        "current_a": 0.02,
+        "return_pad": {
+          "designator": "U3",
+          "pin": "2"
+        }
+      },
+      {
+        "designator": "U5",
+        "pin": "1",
+        "current_a": 0.15,
+        "return_pad": {
+          "designator": "U5",
+          "pin": "2"
+        }
+      },
+      {
+        "designator": "M1",
+        "pin": "5",
+        "current_a": 0.15,
+        "return_pad": {
+          "designator": "M1",
+          "pin": "2"
+        }
+      },
+      {
+        "designator": "M2",
+        "pin": "5",
+        "current_a": 0.15,
+        "return_pad": {
+          "designator": "M2",
+          "pin": "2"
+        }
+      }
+    ],
+    "nominal_voltage_v": 3.3,
+    "max_drop_mv": 50,
+    "max_temp_rise_c": 25,
+    "thermal_model": {
+      "ambient_c": 25
+    }
+  },
+  "lock": {
+    "locked_designators": [
+      "J1",
+      "J2",
+      "J3",
+      "U1",
+      "U2",
+      "U3",
+      "U5",
+      "U6",
+      "U7",
+      "M1",
+      "M2"
+    ]
+  },
+  "optimization": {
+    "workers": 2,
+    "max_candidates": 3,
+    "max_rounds": 2,
+    "design_limits": {
+      "max_changed_copper_mm2": 60,
+      "max_via_changes": 16
+    },
+    "corners": [
+      {
+        "name": "peak_thin",
+        "current_scale": 1.1,
+        "copper_scale": 0.9,
+        "width_delta_mil": -0.5
+      },
+      {
+        "name": "wide",
+        "width_delta_mil": 0.5
+      }
+    ],
+    "exploration": {
+      "method": "hybrid",
+      "seed": 17
+    }
+  }
+}

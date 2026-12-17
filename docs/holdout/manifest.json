@@ -1,0 +1,386 @@
+{
+  "schema": 1,
+  "seeds": [
+    17,
+    29,
+    41
+  ],
+  "boards": {
+    "buck": {
+      "repository": "jzwsbdem/Balance-Car",
+      "commit": "d7c75b3529aa577cd0a5046ff4a2e8d595e59f91",
+      "subdir": "PCB/BOOSTBUCKLDO",
+      "pcb_file": "pcb/BUCK.epcb2",
+      "pcb_uuid": "75cf4cc4090d74a8",
+      "pcb_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+      "project_sha256": "6a3c9c0b40757b647f21ad2cc482ae8dd0543f800d511bc2eac57d674ebfacd2",
+      "config_sha256": "8cb5629019ea57dd0a70875a3df81931c8b4fb209d933ab2dc4fa4dc2ac368d7",
+      "pads": {
+        "D1.1": [
+          "$1N24",
+          2,
+          629.4077,
+          -293.3465
+        ],
+        "D1.2": [
+          "GND",
+          2,
+          802.6377,
+          -293.3465
+        ],
+        "U5.1": [
+          "$1N24",
+          1,
+          485.7176,
+          -299.482
+        ],
+        "C3.2": [
+          "GND",
+          1,
+          407.5024,
+          -603.3985
+        ]
+      },
+      "files": {
+        "BO0STBUCKLDO.eprj3": "041fff86cc867e6afd0473c629b03690cc7a13451d27a4c4f04d21dfbf0d8bdf",
+        "eprj3-intro.md": "0623ada8823aa05184f5bf018d0ac693c657f990e3e272da2dafb379fa3ad437",
+        "pcb/BOOST.epcb2": "3ddcb9f892aeecbf4a248b3d3295935f7331832a255e232ac98ed21e9292ab48",
+        "pcb/BUCK.epcb2": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+        "pcb/ldo.epcb2": "b9e95d755fe5b06bb12c8f702305046ec4a0a5f0d0d83ad72206c93d9a4387bd",
+        "sch/Schematic2/ldo.esch2": "f4ef2599178ac1e657ecd74487b555d7c06dfd088dfa91173bc8db9ba08909eb",
+        "sch/Schematic2/Schematic2.ecfg": "7777bae7b3873803d19bc40984c68c23ca16fc274368a02ff5c31968e68d1d38",
+        "sch/Schematic3/BUCK.esch2": "4a1e9055bf276d9071d0a6e0c6607001b55a6287cacd6ea534558cc0a28e259e",
+        "sch/Schematic3/Schematic3.ecfg": "29b67e52e1e28abc37541dfcecd49a2353df384610dc6e3f535b1fa65f7a4169",
+        "sch/Schematic4/BOOST.esch2": "ea881d9a0d685a2a39c2a6ed1b8a2b175d49bfba53efd0b640d6fe03ce3f190a",
+        "sch/Schematic4/Schematic4.ecfg": "525e03cd1f85cea64cbd2193eff2c772c1f1fe0c73308b2e537d89945a123a31"
+      },
+      "topology": "dual_layer_switch_pours"
+    },
+    "envmon": {
+      "repository": "WXFffff666/envmon",
+      "commit": "ccb7ccaa8c1e30a428f1ec6712163128324ae328",
+      "subdir": "eda/EnvMon-v3",
+      "pcb_file": "pcb/PCB-EnvMon.epcb2",
+      "pcb_uuid": "4c58b10297fd4f24",
+      "pcb_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+      "project_sha256": "bd3a9925a9305822cddb6fff404e7190542ebfb3c9e7d718ca49f0b2ef8b4d56",
+      "config_sha256": "12bdd173cd5e8444b564a57962cb068f908e4cf3017ee88a9e15fb9be6ab50b7",
+      "pads": {
+        "U4.5": [
+          "3V3",
+          1,
+          993.087,
+          238.755
+        ],
+        "U4.2": [
+          "GND",
+          1,
+          1030.487,
+          147.915
+        ],
+        "U1.3": [
+          "3V3",
+          1,
+          374.015,
+          473.877
+        ],
+        "U2.3": [
+          "3V3",
+          1,
+          2156.57,
+          1244.094
+        ],
+        "U3.1": [
+          "3V3",
+          1,
+          2089.477,
+          1094.493
+        ],
+        "J2.2": [
+          "3V3",
+          12,
+          1150.788,
+          2007.875
+        ],
+        "J3.2": [
+          "3V3",
+          12,
+          1542.914,
+          522.441
+        ],
+        "U1.2": [
+          "GND",
+          1,
+          342.525,
+          473.877
+        ],
+        "U2.4": [
+          "GND",
+          1,
+          2156.57,
+          1275.594
+        ],
+        "U3.2": [
+          "GND",
+          1,
+          2089.477,
+          1062.993
+        ],
+        "J2.1": [
+          "GND",
+          12,
+          1050.788,
+          2007.875
+        ],
+        "J3.3": [
+          "GND",
+          12,
+          1642.914,
+          422.441
+        ]
+      },
+      "files": {
+        "EnvMon-v3.eprj3": "92d06acad70b9d40827f028e18f6afcb5fa2b310bbaef47f6df4b51d76dfe9a8",
+        "eprj3-intro.md": "956d2b69d96b5d2783e5baff42f226f90ffe089226b9a12bec7cd3b30a100de2",
+        "panel/Panel1.epan2": "bfe14843f09420accda1fefd6e41158448f4288ff7c4d94f51630268a0db091a",
+        "pcb/PCB-EnvMon.epcb2": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+        "sch/SCH-EnvMon/P1.esch2": "350be4420e098895b4928f163529ddf67dce8387e07dcc293e4efa2796c95103",
+        "sch/SCH-EnvMon/SCH-EnvMon.ecfg": "c04a1d3085b0fb7ebb191f647fa53167924771d728191fc79c7e36087247e9ab"
+      },
+      "topology": "five_load_tree"
+    },
+    "rs485": {
+      "repository": "gjjjjjjjjjy/easyboard",
+      "commit": "fc205a161eb32a8bec009e9c731fbfaf09d5d2da",
+      "subdir": "examples/rs485-3v3/eda-project",
+      "pcb_file": "pcb/PCB1.epcb2",
+      "pcb_uuid": "17a30f08fbe9bbd7",
+      "pcb_sha256": "36742cc0f4700fbc90f7c06d96fa0f6bf60a324872dfc54017fa156529ee904a",
+      "project_sha256": "64c8b5036c2dfc3c2ffca40f45e1bda2c6389745f221308f4bdc4a5852604a49",
+      "config_sha256": "9666cb29c2e32139218118ddcad8148255aef0fc33c8d6772ab5a0f0313a8438",
+      "pads": {
+        "U2.2": [
+          "3V3",
+          1,
+          330.4,
+          678.625
+        ],
+        "U2.1": [
+          "GND",
+          1,
+          405.2,
+          678.625
+        ],
+        "U1.8": [
+          "3V3",
+          1,
+          470.0,
+          903.6
+        ],
+        "U1.5": [
+          "GND",
+          1,
+          620.0,
+          903.6
+        ]
+      },
+      "files": {
+        "panel/Panel1.epan2": "5df7db0176d8e9065cdf760a66e39a930fd4794357f96db2cd4e28791f798e92",
+        "pcb/PCB1.epcb2": "36742cc0f4700fbc90f7c06d96fa0f6bf60a324872dfc54017fa156529ee904a",
+        "rs485-3v3.eprj3": "cc16fe70d6dc34130fe0d158e2535e6c19a80c38051f254662be5c8fa4112ed4",
+        "sch/Schematic1/P1.esch2": "f0c2188cb726607c14ef55357880784d12ca27326cf30a8d119592ce48330b4b",
+        "sch/Schematic1/P2.esch2": "d74cd3f2a8bfc5956c80b1bafe7134461b3b33e651314d0d263148c6c94cfceb",
+        "sch/Schematic1/Schematic1.ecfg": "19d61e9860626437e3e5d5272f3f4ca2357fde62cfc08a70c5f838660910e448"
+      },
+      "topology": "trace_and_static_fills"
+    },
+    "aht20": {
+      "repository": "gjjjjjjjjjy/easyboard",
+      "commit": "fc205a161eb32a8bec009e9c731fbfaf09d5d2da",
+      "subdir": "examples/aht20-node/eda-project",
+      "pcb_file": "pcb/PCB1.epcb2",
+      "pcb_uuid": "82c5a3d0d745ea36",
+      "pcb_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+      "project_sha256": "89ffa39ac629066e0396d24f4859d406c8009421943ebd151b72a2ff9a130d58",
+      "config_sha256": "f103db9f69ccc2f3b143b1d5b406f255b4d182931d9aa79cf856e82dc9292c84",
+      "pads": {
+        "J1.A4B9": [
+          "5V",
+          1,
+          250.205,
+          566.89
+        ],
+        "J1.A1B12": [
+          "GND",
+          1,
+          250.205,
+          598.38
+        ],
+        "U2.3": [
+          "5V",
+          1,
+          345.075,
+          267.7
+        ],
+        "U2.1": [
+          "GND",
+          1,
+          442.325,
+          230.3
+        ]
+      },
+      "files": {
+        "aht20-node.eprj3": "793688350a6deaae300d477d5d03512b781bdd38fcc0e2a9b6c0d93ec906fd2e",
+        "panel/Panel1.epan2": "a18825e8416d85e23bfa33d77d8129f0266d2a20df7ac7ab87b23951d0cb3e7b",
+        "pcb/PCB1.epcb2": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+        "sch/Schematic1/P1.esch2": "846a56162bb318462016a39b50167334f26cc3dc9ea2accc56554ef906689a33",
+        "sch/Schematic1/P2.esch2": "2c2cdb72bf7bc9fe15274e3500216411eb7d7c36da9f929a03adc80a9dc0a5b9",
+        "sch/Schematic1/Schematic1.ecfg": "5aaa148a94661e6f6cab55d915462b67b8303848334f021650dcea0e42f67d68"
+      },
+      "topology": "cross_layer_usb_input"
+    },
+    "tilink": {
+      "repository": "zyf722/ti-link",
+      "commit": "fcf133a206cedfd934aceab2d856acacb7e1d9a2",
+      "subdir": "hardware/easyeda/TILink",
+      "pcb_file": "pcb/PCB.epcb2",
+      "pcb_uuid": "3a9f0e5b03feb06f",
+      "pcb_sha256": "8305f1c03796a3f467e1b3dc8cf2683f7c3fc621d3fba24edfcab7a6ba65541b",
+      "project_sha256": "6f64f74c27192eaf2c189b709ec6bcbc48cdb06386344288f0fddff749798c35",
+      "config_sha256": "a4c6a4be20881cb39f798aaa07ba8bee2c8f1ed3010b76cdff7f1d3f900f07c9",
+      "pads": {
+        "J1.1": [
+          "USB_VBUS5",
+          1,
+          353.5466,
+          555.121
+        ],
+        "J1.5": [
+          "GND",
+          1,
+          353.5466,
+          429.141
+        ],
+        "U1.15": [
+          "USB_VBUS5",
+          1,
+          725.4927,
+          394.685
+        ],
+        "U1.14": [
+          "GND",
+          1,
+          725.4927,
+          444.685
+        ]
+      },
+      "files": {
+        "pcb/PCB.epcb2": "8305f1c03796a3f467e1b3dc8cf2683f7c3fc621d3fba24edfcab7a6ba65541b",
+        "sch/Schematic/P1.esch2": "8fd83284dbd0c76f56ff6111e994214b2802a8a10a7d26cedffb71200bc3d3e9",
+        "sch/Schematic/Schematic.ecfg": "f06ec65152d950bb16712735f7fd4baa08ed0ec4d7d4553f2b10d9d3c0cd006f",
+        "TILink.eprj3": "ca07ace156ad3db7ed11959ef0814b7f5c050d921c085a6da0ce460fcbbf0234"
+      },
+      "topology": "dual_layer_gnd_pour_usb_rail"
+    },
+    "example_car": {
+      "repository": "jzwsbdem/Balance-Car",
+      "commit": "d7c75b3529aa577cd0a5046ff4a2e8d595e59f91",
+      "subdir": "PCB/FinalCar",
+      "pcb_file": "pcb/Example.epcb2",
+      "pcb_uuid": "945b5a383cb3f4ec",
+      "pcb_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+      "project_sha256": "b97cc435aea9e1689e5c4c60b00e8cf45ff9ec587a00d6c2604feba0d548607f",
+      "config_sha256": "6d3fb39a7e9e82ccdd4184af496543427674e73e294d56f362d95d96a685de30",
+      "pads": {
+        "U6.2": [
+          "3V3",
+          12,
+          3170.0,
+          -375.0
+        ],
+        "U6.3": [
+          "GND",
+          12,
+          3170.0,
+          -275.0
+        ],
+        "U1.38": [
+          "3V3",
+          12,
+          1970.0,
+          -1330.0
+        ],
+        "U1.39": [
+          "GND",
+          12,
+          1870.0,
+          -1330.0
+        ],
+        "U3.1": [
+          "3V3",
+          12,
+          1065.0,
+          -870.0
+        ],
+        "U3.2": [
+          "GND",
+          12,
+          1165.0,
+          -870.0
+        ],
+        "U5.1": [
+          "3V3",
+          12,
+          339.995,
+          -769.9
+        ],
+        "U5.2": [
+          "GND",
+          12,
+          440.005,
+          -770.0
+        ],
+        "M1.5": [
+          "3V3",
+          12,
+          2605.0,
+          -150.0
+        ],
+        "M1.2": [
+          "GND",
+          12,
+          2305.0,
+          -150.0
+        ],
+        "M2.5": [
+          "3V3",
+          12,
+          1575.0,
+          -162.756
+        ],
+        "M2.2": [
+          "GND",
+          12,
+          1275.0,
+          -162.756
+        ]
+      },
+      "files": {
+        "eprj3-intro.md": "0623ada8823aa05184f5bf018d0ac693c657f990e3e272da2dafb379fa3ad437",
+        "FinalCar.eprj3": "468bb6426222025a736ef301f9f4c5af4139ab50edd14678d8e01d7df498338d",
+        "pcb/Example.epcb2": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+        "pcb/FinalCar.epcb2": "2eb2bcd4b9581786e3393e3273862cbc08145acba366e2cef8d0c55ed233d992",
+        "pcb/FinalCar.epcb2.bak_before_header_swap": "e16ec55693f012e78236230ac07403dd63e97c672460856d6a705beb202afa79",
+        "pcb/FinalCar.epcb2.bak_before_mpu_holes": "f361a75d2523fa9fd11d1f955ab6ad2619da4a4fd1c401fb615b824e5ccabefd",
+        "sch/Schematic1/P1.esch2": "74554792105c263c094caaa56fd9d87581b6fc52fb2c1684e4335fe4e1b59ae1",
+        "sch/Schematic1/P1.esch2.bak_before_3v3": "4a1b5da7d6697c036c48e207c0060d9df8acff654ee64e9d6b3eba23adc24e5f",
+        "sch/Schematic1/P1.esch2.bak_before_complete": "36523ad2e0bbdbc143b520ccf9464fb5ccb0ece47d034aad191cd6777e7cfe4d",
+        "sch/Schematic1/P1.esch2.bak_before_header_swap": "e52860b0d829ffe586680d07f871ae4cb72547a35dc9131a94127d131084452c",
+        "sch/Schematic1/P1.esch2.bak_before_pinmap": "9db97bc74a42cec3e93eec4ce3e55e096907decb5eedfbde19bc657e59ba1843",
+        "sch/Schematic1/P1.esch2.bak_before_v2": "6ad364614324954a991225ee5c61c7cf4a22fb367bf21419e869b20925a9cc6d",
+        "sch/Schematic1/Schematic1.ecfg": "cb1f6c896622a6b6201acfc1fe740a9c54afb0445c8214ba1335a6d4afb25f5d"
+      },
+      "topology": "multi_load_star_no_pour"
+    }
+  }
+}

@@ -1,0 +1,2338 @@
+{
+  "schema": 1,
+  "seeds": [
+    17,
+    29,
+    41
+  ],
+  "boards": {
+    "buck": {
+      "name": "buck",
+      "version": "1.7.0",
+      "seeds": [
+        17,
+        29,
+        41
+      ],
+      "pcb_uuid": "75cf4cc4090d74a8",
+      "original_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+      "project_sha256": "6a3c9c0b40757b647f21ad2cc482ae8dd0543f800d511bc2eac57d674ebfacd2",
+      "config_sha256": "8cb5629019ea57dd0a70875a3df81931c8b4fb209d933ab2dc4fa4dc2ac368d7",
+      "benchmark_sha256": "f0a90527c480bd73c7b58edc79ed5a572b6b211780d4675e95135e64897a4747",
+      "memory_sha256": [],
+      "signed_off": false,
+      "official_drc": "not_requested",
+      "rejected_controls": {
+        "source": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.1",
+          "signed_off": false
+        },
+        "loads": {
+          "error": "Missing loads",
+          "signed_off": false
+        },
+        "load_current": {
+          "error": "Missing or invalid positive load current",
+          "signed_off": false
+        },
+        "return": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.None",
+          "signed_off": false
+        }
+      },
+      "receipts": [
+        {
+          "seed": 17,
+          "ablation_sha256": "646f16317e650018558e201005cc8de4e542d7df99d3b23725a6e331d8980548",
+          "receipt_sha256": "4cbe37865ea6939093f8261801e242bba462418aaf69b6bf2250b7904c59ea48"
+        },
+        {
+          "seed": 29,
+          "ablation_sha256": "bc7d1d3b387ce99a4cd398982e2d9cf2f7a5b0e5bc0b92a7b5484a0901b83905",
+          "receipt_sha256": "df753e3f769f8172a1f2fe8347ce75ac9d466ea3db8bb6ed9c911bccbf812b31"
+        },
+        {
+          "seed": 41,
+          "ablation_sha256": "d126dfc3328d1436e869a65ee735cd8e50bb7ef6fd01279d8e9040f813ace855",
+          "receipt_sha256": "02da4acba985826502d82f5f6273807ecfc7ecee3957eeaf4c4b2e8d5d792bd8"
+        }
+      ],
+      "methods": {
+        "rules": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 1.175051463355281,
+            "temp_c": 0.15265843071275323,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": null,
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": null,
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": null,
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "hybrid": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 1.175051463355281,
+            "temp_c": 0.15265843071275323,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "bayesian": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 1.175051463355281,
+            "temp_c": 0.15265843071275323,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "nsga2": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 1.175051463355281,
+            "temp_c": 0.15265843071275323,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "autonomous": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 1.175051463355281,
+            "temp_c": 0.15265843071275323,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "b974734f40ae5fe1fdc2509df4e62a082a9d71ef4b18b66dc232e5d3637aa794",
+              "selected": "original",
+              "drop_mv": 1.175051463355281,
+              "temp_c": 0.15265843071275323,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        }
+      },
+      "topology": "dual_layer_switch_pours",
+      "repository": "jzwsbdem/Balance-Car",
+      "commit": "d7c75b3529aa577cd0a5046ff4a2e8d595e59f91",
+      "pcb_file": "pcb/BUCK.epcb2"
+    },
+    "envmon": {
+      "name": "envmon",
+      "version": "1.7.0",
+      "seeds": [
+        17,
+        29,
+        41
+      ],
+      "pcb_uuid": "4c58b10297fd4f24",
+      "original_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+      "project_sha256": "bd3a9925a9305822cddb6fff404e7190542ebfb3c9e7d718ca49f0b2ef8b4d56",
+      "config_sha256": "12bdd173cd5e8444b564a57962cb068f908e4cf3017ee88a9e15fb9be6ab50b7",
+      "benchmark_sha256": "262f68ec5b89a8669c90477f5d80d1a19c84a1ecd937906a13325e14dfce6378",
+      "memory_sha256": [],
+      "signed_off": false,
+      "official_drc": "not_requested",
+      "rejected_controls": {
+        "source": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.5",
+          "signed_off": false
+        },
+        "loads": {
+          "error": "Missing loads",
+          "signed_off": false
+        },
+        "load_current": {
+          "error": "Missing or invalid positive load current",
+          "signed_off": false
+        },
+        "return": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.None",
+          "signed_off": false
+        }
+      },
+      "receipts": [
+        {
+          "seed": 17,
+          "ablation_sha256": "758421b7b4cd343f4f2bcf87b25126b67eed174c7037535fe6aafdc80e7556fe",
+          "receipt_sha256": "592299d3b29a30884132bee474c52fb054f0377413bc750d176737aca75a628d"
+        },
+        {
+          "seed": 29,
+          "ablation_sha256": "964bafcd5e1cba2529fa034faa18fa9bd2beada1e2cdcb04c58d5d90c9d93c03",
+          "receipt_sha256": "831db00d4b824a3f9c1d212147270fa5ecf752d70e6d0dfe0977ab7fce795071"
+        },
+        {
+          "seed": 41,
+          "ablation_sha256": "1f82753fd461fd52671533aad7c45e4cbaaaf0cb660c842f9ff29778d5d52a6a",
+          "receipt_sha256": "3421d0090070aeee18099cff072a35e51a84f6b7245cb01d69f7fa1870ea7caa"
+        }
+      ],
+      "methods": {
+        "rules": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 15.931089874377413,
+            "temp_c": 0.1534439497181663,
+            "changed_copper_mm2": 0.04879007,
+            "via_changes": 2
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "8a941d33405b732649158a6bf929825453f2c53e89d7df7ae74877487c0e8afb",
+              "selected": null,
+              "drop_mv": 15.931089874377413,
+              "temp_c": 0.1534439497181663,
+              "changed_copper_mm2": 0.04879007,
+              "via_changes": 2,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "5d6c3e6312e7833f1afa5d954ced728478926e6224cffbada787e56db2110e88",
+              "selected": null,
+              "drop_mv": 15.931089874377413,
+              "temp_c": 0.1534439497181663,
+              "changed_copper_mm2": 0.04879007,
+              "via_changes": 2,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "cf608558fe407322b210139ce0d8e65bb2f6e7ae0c447a867937f32f0450c6aa",
+              "selected": null,
+              "drop_mv": 15.931089874377413,
+              "temp_c": 0.1534439497181663,
+              "changed_copper_mm2": 0.04879007,
+              "via_changes": 2,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "hybrid": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 15.931099282827432,
+            "temp_c": 0.15339121675876125,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "bayesian": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 15.931099282827432,
+            "temp_c": 0.15339121675876125,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "nsga2": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 15.931099282827432,
+            "temp_c": 0.15339121675876125,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "autonomous": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 15.931099282827432,
+            "temp_c": 0.15339121675876125,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "return_path"
+              ],
+              "output_sha256": "e826dc7a70a6ab357ec3f7df743e6bf3e89da3f33b1df60b8ce512b48570e1d7",
+              "selected": "original",
+              "drop_mv": 15.931099282827432,
+              "temp_c": 0.15339121675876125,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 1,
+              "pdn_ratio": null
+            }
+          ]
+        }
+      },
+      "topology": "five_load_tree",
+      "repository": "WXFffff666/envmon",
+      "commit": "ccb7ccaa8c1e30a428f1ec6712163128324ae328",
+      "pcb_file": "pcb/PCB-EnvMon.epcb2"
+    },
+    "rs485": {
+      "name": "rs485",
+      "version": "1.7.0",
+      "seeds": [
+        17,
+        29,
+        41
+      ],
+      "pcb_uuid": "17a30f08fbe9bbd7",
+      "original_sha256": "36742cc0f4700fbc90f7c06d96fa0f6bf60a324872dfc54017fa156529ee904a",
+      "project_sha256": "64c8b5036c2dfc3c2ffca40f45e1bda2c6389745f221308f4bdc4a5852604a49",
+      "config_sha256": "9666cb29c2e32139218118ddcad8148255aef0fc33c8d6772ab5a0f0313a8438",
+      "benchmark_sha256": "689f6504ace394f64803da84eba954f9458920e012d9687a6eabe62cab7fa029",
+      "memory_sha256": [],
+      "signed_off": false,
+      "official_drc": "not_requested",
+      "rejected_controls": {
+        "source": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.2",
+          "signed_off": false
+        },
+        "loads": {
+          "error": "Missing loads",
+          "signed_off": false
+        },
+        "load_current": {
+          "error": "Missing or invalid positive load current",
+          "signed_off": false
+        },
+        "return": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.None",
+          "signed_off": false
+        }
+      },
+      "receipts": [
+        {
+          "seed": 17,
+          "ablation_sha256": "c9a1828b061ef218f92e46f2a8e5ee28dfa88bb78a646c3e1393e71b1908e964",
+          "receipt_sha256": "de125db468ffe89c5158428efba793d45069851e7d9f32e5c4852a59769130e9"
+        },
+        {
+          "seed": 29,
+          "ablation_sha256": "a1fe333531d38ed624716b4307b6da1c0b4d35d024c89a0c504e4801bdfdc88d",
+          "receipt_sha256": "b8621304d96483009412a49e2a55f47b14e2e3b0410bd3b68c52fba2638754b4"
+        },
+        {
+          "seed": 41,
+          "ablation_sha256": "51895c5e7dbb221c62ae2e8a8bbf5ebba02c0244b4ec7b036b208642435a23cb",
+          "receipt_sha256": "f8b7d05865f943d060b18adbc640eb879b183c9c8367bf4373f5f87164ec882e"
+        }
+      ],
+      "methods": {
+        "rules": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 1.2896456626045882,
+            "temp_c": 0.011212615599579074,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "39bc5076cbdae9cd2584d041c17c90cf0e7eaf73ec8ce2dfc6064bdaaa335385",
+              "selected": null,
+              "drop_mv": 1.2896456626045882,
+              "temp_c": 0.011212615599579074,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3462447476638064
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "39bc5076cbdae9cd2584d041c17c90cf0e7eaf73ec8ce2dfc6064bdaaa335385",
+              "selected": null,
+              "drop_mv": 1.2896456626045882,
+              "temp_c": 0.011212615599579074,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3462447476638064
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "39bc5076cbdae9cd2584d041c17c90cf0e7eaf73ec8ce2dfc6064bdaaa335385",
+              "selected": null,
+              "drop_mv": 1.2896456626045882,
+              "temp_c": 0.011212615599579074,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3462447476638064
+            }
+          ]
+        },
+        "hybrid": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 0.9125904623417114,
+            "temp_c": 0.007862597968957077,
+            "changed_copper_mm2": 0.91869015,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "068a3ed2410c941c5108b16b96e88511303adb7db53da3eceb1831332fc21419",
+              "selected": "c12",
+              "drop_mv": 0.8955152654723797,
+              "temp_c": 0.007738695433648564,
+              "changed_copper_mm2": 1.01615755,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.345819219623027
+            }
+          ]
+        },
+        "bayesian": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 0.9125904623417114,
+            "temp_c": 0.007862597968957077,
+            "changed_copper_mm2": 0.91869015,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            }
+          ]
+        },
+        "nsga2": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 0.9125904623417114,
+            "temp_c": 0.007862597968957077,
+            "changed_copper_mm2": 0.91869015,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "pdn"
+              ],
+              "output_sha256": "22673186b4c27ae099b30e689e727856ede7bb6e8d60a0f862ede0e44b0c11da",
+              "selected": "c01",
+              "drop_mv": 0.9125904623417114,
+              "temp_c": 0.007862597968957077,
+              "changed_copper_mm2": 0.91869015,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3458274874318503
+            }
+          ]
+        },
+        "autonomous": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 1.2896456626045882,
+            "temp_c": 0.011212615599579074,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "pdn"
+              ],
+              "output_sha256": "36742cc0f4700fbc90f7c06d96fa0f6bf60a324872dfc54017fa156529ee904a",
+              "selected": "original",
+              "drop_mv": 1.2896456626045882,
+              "temp_c": 0.011212615599579074,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3462447476638064
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "pdn"
+              ],
+              "output_sha256": "36742cc0f4700fbc90f7c06d96fa0f6bf60a324872dfc54017fa156529ee904a",
+              "selected": "original",
+              "drop_mv": 1.2896456626045882,
+              "temp_c": 0.011212615599579074,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3462447476638064
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "pdn"
+              ],
+              "output_sha256": "36742cc0f4700fbc90f7c06d96fa0f6bf60a324872dfc54017fa156529ee904a",
+              "selected": "original",
+              "drop_mv": 1.2896456626045882,
+              "temp_c": 0.011212615599579074,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 6,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 2.3462447476638064
+            }
+          ]
+        }
+      },
+      "topology": "trace_and_static_fills",
+      "repository": "gjjjjjjjjjy/easyboard",
+      "commit": "fc205a161eb32a8bec009e9c731fbfaf09d5d2da",
+      "pcb_file": "pcb/PCB1.epcb2"
+    },
+    "aht20": {
+      "name": "aht20",
+      "version": "1.7.0",
+      "seeds": [
+        17,
+        29,
+        41
+      ],
+      "pcb_uuid": "82c5a3d0d745ea36",
+      "original_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+      "project_sha256": "89ffa39ac629066e0396d24f4859d406c8009421943ebd151b72a2ff9a130d58",
+      "config_sha256": "f103db9f69ccc2f3b143b1d5b406f255b4d182931d9aa79cf856e82dc9292c84",
+      "benchmark_sha256": "1bdf4c356b7070e756ab50e8a0d5ebae3d3c9a713b266426bbe8d31d848acc24",
+      "memory_sha256": [],
+      "signed_off": false,
+      "official_drc": "not_requested",
+      "rejected_controls": {
+        "source": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.A4B9",
+          "signed_off": false
+        },
+        "loads": {
+          "error": "Missing loads",
+          "signed_off": false
+        },
+        "load_current": {
+          "error": "Missing or invalid positive load current",
+          "signed_off": false
+        },
+        "return": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.None",
+          "signed_off": false
+        }
+      },
+      "receipts": [
+        {
+          "seed": 17,
+          "ablation_sha256": "9ef68c3a9e18a597a0db9382b6efa6ecb2d720c0a51bc4d6e1e1d4ffb69a4594",
+          "receipt_sha256": "1ede6cb38a18932e8a80ab7450facbcc77c27e328550aba7d017661206ca66d9"
+        },
+        {
+          "seed": 29,
+          "ablation_sha256": "7fd0d77a580c2ddb4b7179004ae8b95256c33459d706f728e995ebb47ce05a85",
+          "receipt_sha256": "8d8ba200cf558eab7c2eae196fbc56648b805adc4e2b104dda7faf05391b08ae"
+        },
+        {
+          "seed": 41,
+          "ablation_sha256": "12ebbf9a0e6dc88a1ec97c9cd987253b08a895da14468e2771841fee8e50112c",
+          "receipt_sha256": "8d2716ede5e869871d446730d0460dd50a9b95a0162cc93d6c9311f2d4438fac"
+        }
+      ],
+      "methods": {
+        "rules": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": null,
+            "temp_c": null,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "b92a83286816c37b6040aa4e94eb6742d5530fb8be95fea549ec66318b9ebf83",
+              "selected": null,
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 9,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "b92a83286816c37b6040aa4e94eb6742d5530fb8be95fea549ec66318b9ebf83",
+              "selected": null,
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 9,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "b92a83286816c37b6040aa4e94eb6742d5530fb8be95fea549ec66318b9ebf83",
+              "selected": null,
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 9,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "hybrid": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": null,
+            "temp_c": null,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "bayesian": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": null,
+            "temp_c": null,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "nsga2": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": null,
+            "temp_c": null,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "autonomous": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": null,
+            "temp_c": null,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "PHYSICS_UNVERIFIED",
+              "failed": [
+                "analysis",
+                "electrical",
+                "dfm"
+              ],
+              "output_sha256": "1a148d7a1b54bfb0e775f287af503f6f7f7961386142d8c190d3e7bfee0ff01e",
+              "selected": "original",
+              "drop_mv": null,
+              "temp_c": null,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [
+                "POWER_SOURCE_UNRESOLVED"
+              ],
+              "worst_dfm": 22,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        }
+      },
+      "topology": "cross_layer_usb_input",
+      "repository": "gjjjjjjjjjy/easyboard",
+      "commit": "fc205a161eb32a8bec009e9c731fbfaf09d5d2da",
+      "pcb_file": "pcb/PCB1.epcb2"
+    },
+    "tilink": {
+      "name": "tilink",
+      "version": "1.7.0",
+      "seeds": [
+        17,
+        29,
+        41
+      ],
+      "pcb_uuid": "3a9f0e5b03feb06f",
+      "original_sha256": "8305f1c03796a3f467e1b3dc8cf2683f7c3fc621d3fba24edfcab7a6ba65541b",
+      "project_sha256": "6f64f74c27192eaf2c189b709ec6bcbc48cdb06386344288f0fddff749798c35",
+      "config_sha256": "a4c6a4be20881cb39f798aaa07ba8bee2c8f1ed3010b76cdff7f1d3f900f07c9",
+      "benchmark_sha256": "90075f6b9d956e5673ca9f9b23545033ed1bc7616e4145d21472a946e27222ee",
+      "memory_sha256": [],
+      "signed_off": false,
+      "official_drc": "not_requested",
+      "rejected_controls": {
+        "source": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.1",
+          "signed_off": false
+        },
+        "loads": {
+          "error": "Missing loads",
+          "signed_off": false
+        },
+        "load_current": {
+          "error": "Missing or invalid positive load current",
+          "signed_off": false
+        },
+        "return": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.None",
+          "signed_off": false
+        }
+      },
+      "receipts": [
+        {
+          "seed": 17,
+          "ablation_sha256": "140f0d1d7794efca4dea5a5e4d6c98b7031963d6fabd332113fbf01b3d1abdea",
+          "receipt_sha256": "b10f5bac9c8cc1f402c5958fa0b202cf3a32bf257bab292797e3efccc9136a62"
+        },
+        {
+          "seed": 29,
+          "ablation_sha256": "9abe89e5d4aeb1c6add26fc41170422d6f07a50bfe730ffa662bd6ab9fa22551",
+          "receipt_sha256": "9b5d155106a4cc9245d00cb7361877ecd630deb83acca2333f6705e3624a6e85"
+        },
+        {
+          "seed": 41,
+          "ablation_sha256": "02053b88210ffaba9213fcf6ddbff35733bc3dbad0b4ff7263dcdc037e28ec2a",
+          "receipt_sha256": "b22103c6cf4a7913d91d7b236510e5e70c6a787dbfae5ed44259e5c0e33ec32e"
+        }
+      ],
+      "methods": {
+        "rules": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 21.909860969569372,
+            "temp_c": 0.8492246920472925,
+            "changed_copper_mm2": 0.50725209,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "pdn"
+              ],
+              "output_sha256": "30ba66f28f8efe6432bbf88f22532e8b02d0bc5e994ef1281a4191eb9b1b0e92",
+              "selected": null,
+              "drop_mv": 21.909860969569372,
+              "temp_c": 0.8492246920472925,
+              "changed_copper_mm2": 0.50725209,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 4.922174658627442
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "pdn"
+              ],
+              "output_sha256": "30ba66f28f8efe6432bbf88f22532e8b02d0bc5e994ef1281a4191eb9b1b0e92",
+              "selected": null,
+              "drop_mv": 21.909860969569372,
+              "temp_c": 0.8492246920472925,
+              "changed_copper_mm2": 0.50725209,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 4.922174658627442
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "pdn"
+              ],
+              "output_sha256": "30ba66f28f8efe6432bbf88f22532e8b02d0bc5e994ef1281a4191eb9b1b0e92",
+              "selected": null,
+              "drop_mv": 21.909860969569372,
+              "temp_c": 0.8492246920472925,
+              "changed_copper_mm2": 0.50725209,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 0,
+              "pdn_ratio": 4.922174658627442
+            }
+          ]
+        },
+        "hybrid": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 20.765675591765564,
+            "temp_c": 0.8193825084795272,
+            "changed_copper_mm2": 0.29957856,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            }
+          ]
+        },
+        "bayesian": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 20.765675591765564,
+            "temp_c": 0.8193825084795272,
+            "changed_copper_mm2": 0.29957856,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            }
+          ]
+        },
+        "nsga2": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 20.765675591765564,
+            "temp_c": 0.8193825084795272,
+            "changed_copper_mm2": 0.29957856,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8cee7f1971947ee79a3fa4087587a8f4bec07d3b568c6637ea4979db809d4152",
+              "selected": "c01",
+              "drop_mv": 20.765675591765564,
+              "temp_c": 0.8193825084795272,
+              "changed_copper_mm2": 0.29957856,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 1,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.921152661909918
+            }
+          ]
+        },
+        "autonomous": {
+          "passed": 0,
+          "n": 3,
+          "pass_rate": 0.0,
+          "median": {
+            "drop_mv": 21.909924993276597,
+            "temp_c": 0.8498132769318951,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8305f1c03796a3f467e1b3dc8cf2683f7c3fc621d3fba24edfcab7a6ba65541b",
+              "selected": "original",
+              "drop_mv": 21.909924993276597,
+              "temp_c": 0.8498132769318951,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 2,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.922171225477855
+            },
+            {
+              "seed": 29,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8305f1c03796a3f467e1b3dc8cf2683f7c3fc621d3fba24edfcab7a6ba65541b",
+              "selected": "original",
+              "drop_mv": 21.909924993276597,
+              "temp_c": 0.8498132769318951,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 2,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.922171225477855
+            },
+            {
+              "seed": 41,
+              "state": "REJECTED",
+              "failed": [
+                "dfm",
+                "impedance",
+                "pdn"
+              ],
+              "output_sha256": "8305f1c03796a3f467e1b3dc8cf2683f7c3fc621d3fba24edfcab7a6ba65541b",
+              "selected": "original",
+              "drop_mv": 21.909924993276597,
+              "temp_c": 0.8498132769318951,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 2,
+              "worst_impedance_count": 1,
+              "pdn_ratio": 4.922171225477855
+            }
+          ]
+        }
+      },
+      "topology": "dual_layer_gnd_pour_usb_rail",
+      "repository": "zyf722/ti-link",
+      "commit": "fcf133a206cedfd934aceab2d856acacb7e1d9a2",
+      "pcb_file": "pcb/PCB.epcb2"
+    },
+    "example_car": {
+      "name": "example_car",
+      "version": "1.7.0",
+      "seeds": [
+        17,
+        29,
+        41
+      ],
+      "pcb_uuid": "945b5a383cb3f4ec",
+      "original_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+      "project_sha256": "b97cc435aea9e1689e5c4c60b00e8cf45ff9ec587a00d6c2604feba0d548607f",
+      "config_sha256": "6d3fb39a7e9e82ccdd4184af496543427674e73e294d56f362d95d96a685de30",
+      "benchmark_sha256": "0833f1ffe92b6d7515958a0d7e792d699451e628a62db4bd71bd46c64f69dd6d",
+      "memory_sha256": [],
+      "signed_off": false,
+      "official_drc": "not_requested",
+      "rejected_controls": {
+        "source": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.2",
+          "signed_off": false
+        },
+        "loads": {
+          "error": "Missing loads",
+          "signed_off": false
+        },
+        "load_current": {
+          "error": "Missing or invalid positive load current",
+          "signed_off": false
+        },
+        "return": {
+          "error": "Missing, ambiguous, unlocked or wrong-net contact None.None",
+          "signed_off": false
+        }
+      },
+      "receipts": [
+        {
+          "seed": 17,
+          "ablation_sha256": "784c6b975852ea5ec3f34779484c0d30555eb17eae42eb8bfff254c6c499e75d",
+          "receipt_sha256": "b888ae59912e4ee0e90195d7165b00f8af8e8e4a99d0a07241beeceaec95733a"
+        },
+        {
+          "seed": 29,
+          "ablation_sha256": "c31d75e10437de254ad37e8d294b201c30858a9ec4520a6d6c4d3c9e9381e3a2",
+          "receipt_sha256": "fba61faf5375cfd3ce1a2e3ff6647c4be443d83ec26015c196118ca4234ada42"
+        },
+        {
+          "seed": 41,
+          "ablation_sha256": "fc96270d290af0f3f2a997ce98c663569b3d248e4664429030303846bab3b683",
+          "receipt_sha256": "cbefc08d0f305c0515d91fc5ab861bc4171b9123abdc1fef3a20a2df41984fa7"
+        }
+      ],
+      "methods": {
+        "rules": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 44.23559803785437,
+            "temp_c": 1.5061153447804076,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+              "selected": null,
+              "drop_mv": 44.23559803785437,
+              "temp_c": 1.5061153447804076,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+              "selected": null,
+              "drop_mv": 44.23559803785437,
+              "temp_c": 1.5061153447804076,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+              "selected": null,
+              "drop_mv": 44.23559803785437,
+              "temp_c": 1.5061153447804076,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "hybrid": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 36.76125065676894,
+            "temp_c": 1.1679343044738912,
+            "changed_copper_mm2": 13.78422985,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "6057e7e8f000560124ddd223e336f73209a76bf059cc4834aa168aa6411cef51",
+              "selected": "c12",
+              "drop_mv": 35.2562368551621,
+              "temp_c": 1.104400411337236,
+              "changed_copper_mm2": 18.18908694,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "e63315db6639927e6e3a3dcd49d7dcb39717c7cc6b12750a79bdea2b16889131",
+              "selected": "c08",
+              "drop_mv": 41.304428254002715,
+              "temp_c": 1.3283074937895074,
+              "changed_copper_mm2": 4.85202817,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "1a5e0e8142889bf3fad49c2f1fccdeeb869d2457b37a5cbc81674727474b62ad",
+              "selected": "c12",
+              "drop_mv": 36.76125065676894,
+              "temp_c": 1.1679343044738912,
+              "changed_copper_mm2": 13.78422985,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "bayesian": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 36.202876321838495,
+            "temp_c": 1.0778707260746208,
+            "changed_copper_mm2": 28.74382322,
+            "via_changes": 16
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "0dc108a9a5051f375c6d969d139444e934d7b6795bd46ba808f7987ce831efc5",
+              "selected": "c09",
+              "drop_mv": 36.6034733463616,
+              "temp_c": 1.1084105962123245,
+              "changed_copper_mm2": 29.9391072,
+              "via_changes": 8,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "39ffccc93b1b41b7dbfc19d5fb12363bfa9e01a427f14a69cd594eab1512da83",
+              "selected": "c09",
+              "drop_mv": 36.202876321838495,
+              "temp_c": 1.0778707260746208,
+              "changed_copper_mm2": 28.74382322,
+              "via_changes": 16,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "39ffccc93b1b41b7dbfc19d5fb12363bfa9e01a427f14a69cd594eab1512da83",
+              "selected": "c09",
+              "drop_mv": 36.202876321838495,
+              "temp_c": 1.0778707260746208,
+              "changed_copper_mm2": 28.74382322,
+              "via_changes": 16,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "nsga2": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 41.304428254002715,
+            "temp_c": 1.3283074937895074,
+            "changed_copper_mm2": 4.85202817,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "e63315db6639927e6e3a3dcd49d7dcb39717c7cc6b12750a79bdea2b16889131",
+              "selected": "c08",
+              "drop_mv": 41.304428254002715,
+              "temp_c": 1.3283074937895074,
+              "changed_copper_mm2": 4.85202817,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "e63315db6639927e6e3a3dcd49d7dcb39717c7cc6b12750a79bdea2b16889131",
+              "selected": "c08",
+              "drop_mv": 41.304428254002715,
+              "temp_c": 1.3283074937895074,
+              "changed_copper_mm2": 4.85202817,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "e63315db6639927e6e3a3dcd49d7dcb39717c7cc6b12750a79bdea2b16889131",
+              "selected": "c08",
+              "drop_mv": 41.304428254002715,
+              "temp_c": 1.3283074937895074,
+              "changed_copper_mm2": 4.85202817,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        },
+        "autonomous": {
+          "passed": 3,
+          "n": 3,
+          "pass_rate": 1.0,
+          "median": {
+            "drop_mv": 44.23559803785437,
+            "temp_c": 1.5061153447804076,
+            "changed_copper_mm2": 0.0,
+            "via_changes": 0
+          },
+          "trials": [
+            {
+              "seed": 17,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+              "selected": "original",
+              "drop_mv": 44.23559803785437,
+              "temp_c": 1.5061153447804076,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 29,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+              "selected": "original",
+              "drop_mv": 44.23559803785437,
+              "temp_c": 1.5061153447804076,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            },
+            {
+              "seed": 41,
+              "state": "OFFLINE_PASS",
+              "failed": [],
+              "output_sha256": "cef4d52163883f0c3b812d92f8b8142af4a16731e08932af12a938c4c8142cf5",
+              "selected": "original",
+              "drop_mv": 44.23559803785437,
+              "temp_c": 1.5061153447804076,
+              "changed_copper_mm2": 0.0,
+              "via_changes": 0,
+              "errors": [],
+              "worst_dfm": 0,
+              "worst_impedance_count": 0,
+              "pdn_ratio": null
+            }
+          ]
+        }
+      },
+      "topology": "multi_load_star_no_pour",
+      "repository": "jzwsbdem/Balance-Car",
+      "commit": "d7c75b3529aa577cd0a5046ff4a2e8d595e59f91",
+      "pcb_file": "pcb/Example.epcb2"
+    }
+  }
+}

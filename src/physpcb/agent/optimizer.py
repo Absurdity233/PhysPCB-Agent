@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
@@ -12,6 +13,7 @@ from time import perf_counter
 from typing import Any
 
 from physpcb import __version__
+from physpcb.agent import delivery_checkpoint
 from physpcb.agent.delivery_policy import evaluate_delivery, is_offline_compliant, required_return_findings
 from physpcb.agent.runtime import _dispatch_operator, _new_findings, _official_drc_passed, analyze_project
 from physpcb.copper import CopperModel
@@ -181,7 +183,8 @@ def _proposals(project, config, snap):
         from physpcb.agent.decoupling import plans as decap_plans
         variants = decap_plans(project, config, snap)
         plans = [("decoupling", p) for p in variants] + plans
-    return plans
+    from physpcb.agent.plane_repair import plane_plans
+    return plane_plans(project, config, snap) + plans
 
 
 @dataclass
@@ -525,267 +528,8 @@ def _aggregate_telemetry(rows, exploration, timings_s, *, independent_full_bypas
     )
 
 
-def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=(),
-                     autonomous=False, llm_client=None, on_event=None, memory_dir=None, expected_sha256=None):
-    """Compare independent, bounded edits. Only publish a freshly verified snapshot."""
-    from physpcb.agent.optimization_report import render_optimization
-    from physpcb.agent.search_experience import export, read_experience, signature
-
-    autonomous = autonomous or llm_client is not None
-    if autonomous and not config.optimization.exploration:
-        config = config.with_search("hybrid")
-    if experience_paths:
-        search_settings = dict(config.optimization.exploration)
-        search_settings["experience"] = [*search_settings.get("experience", []), *read_experience(experience_paths)]
-        config = replace(config, optimization=replace(config.optimization, exploration=search_settings))
-
-    src, out = Path(src).resolve(), Path(out).resolve()
-    if src.is_relative_to(out) or out.is_relative_to(src) or not src.is_dir():
-        raise ValueError("Use a project directory and a separate output directory")
-    if memory_dir is not None:
-        from physpcb.agent.search_experience import load_memory, remember
-        memory_dir = Path(memory_dir).resolve()
-        if memory_dir.is_relative_to(src) or memory_dir.is_relative_to(out):
-            raise ValueError("Keep experience outside protected projects and run outputs")
-        settings = dict(config.optimization.exploration)
-        prior = settings.get("experience", [])
-        settings["experience"] = prior + load_memory(memory_dir, 32-len(prior))
-        config = replace(config, optimization=replace(config.optimization, exploration=settings))
-    t_total_start = perf_counter()
-    # A previous search may contain the user's only copy of a preferred candidate.
-    source_map = _hashes(src)
-    out.mkdir(parents=True, exist_ok=False)
-    original = _sandbox(src, out / "original", config)
-    checkpoint = original.begin("original")
-    if expected_sha256 is not None and checkpoint.sha256_before != expected_sha256:
-        raise ValueError("Upstream PCB SHA-256 mismatch")
-    if _hashes(original.project_dir) != source_map:
-        raise ValueError("Original snapshot does not match the source")
-    if config.optimization.exploration and original.project.board_outline and not config.power_spec.thermal_model:
-        config = replace(config, power_spec=replace(config.power_spec, thermal_model={"ambient_c": 25.0}))
+def _run_search(config, profile, plans, origin, planner, evaluate, adaptive, solve):
     spec, opts = config.power_spec, config.optimization
-    live_bridge = None
-    if verify_cli:
-        from physpcb.agent import saved_optimization
-        live_bridge = bridge or saved_optimization.LcedaBridge()
-    repour_lock = threading.Lock()
-    cache = RailCache()
-    t_base_start = perf_counter()
-    origin = dict(id="original", strategy="original", reasons=[], edits=0, lock_displacement_mm=0,
-                  sha256=sha256_file(original.epcb2_path))
-    base = _assess(original.project, config, cache, origin)
-    profile = signature(original.project, spec, base)
-    pdn, require_pdn = corner_pdn(original.project, original.project, config, base, base)
-    _pdn_check(origin, pdn, require_pdn)
-    _apply_design_limits(origin, config, original.project, original.project)
-    t_baseline_s = perf_counter() - t_base_start
-    if autonomous:
-        reference = Reference(original.project)
-        origin.update(fidelity="full", file_verified=True, disturbance=reference.measure(original.project))
-        if "objectives" in origin:
-            origin["objectives"]["disturbance"] = 0.
-    # A sound nominal rail permits recovery from an open under etch tolerance.
-    # Missing ports or required PDN evidence must never be inferred by the search.
-    recoverable = origin["corners"][0]["verified"] and all(
-        c["verified"] or c["failure_code"] in {"POWER_LOAD_DISCONNECTED", "POWER_LOAD_UNRESOLVED",
-                                               "POWER_SOURCE_UNRESOLVED"}
-        for c in origin["corners"][1:])
-    search = recoverable and (not require_pdn or pdn["verified"])
-    if autonomous and compliant(origin):
-        search = False
-    plans = _proposals(original.project, config, base.snapshots[0]) if search else []
-    origin["geometry_sha256"] = _geometry_key(original.project)
-    planner = None
-    if autonomous:
-        from physpcb.agent.planner import AutonomousPlanner
-        planner = AutonomousPlanner(original.project, config, base, pdn, llm_client, on_event)
-        plans = planner.prepare(plans, search)
-
-    def evaluate(item):
-        seed = origin["sha256"] + json.dumps(item[1], sort_keys=True)
-        with candidate_ids(seed, (key[1] for key in original._log.records)):
-            return trial(item)
-
-    def trial(item):
-        i, (op, params) = item
-        cid = f"c{i:02d}"
-        row = dict(id=cid, strategy=op, parameters=params, reasons=[], eligible=False)
-        cp = None
-        try:
-            tx = _sandbox(original.project_dir, out / "candidates" / cid, config)
-            cp = tx.begin(op)
-            if sha256_file(tx.epcb2_path) != origin["sha256"]:
-                raise ValueError("Candidate baseline mismatch")
-            extra = 0
-            if op == "widen_reroute_tune":
-                power = _dispatch_operator(tx, "widen_trace_in_corridor", params["power"])
-                if not power.ok:
-                    raise ValueError(power.summary)
-                extra = power.records_appended
-                op = "reroute_and_tune"
-            if op in ("widen_and_shunt", "widen_and_bridge", "reroute_and_tune"):
-                first_op, second_op = {
-                    "widen_and_shunt": ("widen_trace_in_corridor", "add_parallel_layer_shunt"),
-                    "widen_and_bridge": ("widen_trace_in_corridor", "bridge_pour_neck"),
-                    "reroute_and_tune": ("local_astar_reroute", "tune_impedance_width"),
-                }[op]
-                first = _dispatch_operator(tx, first_op, params)
-                if not first.ok:
-                    raise ValueError(first.summary)
-                extra += first.records_appended
-                op = second_op
-            if op == "decoupling":
-                from physpcb.agent.decoupling import apply_plan
-                edits = apply_plan(tx, params)
-                if not edits:
-                    raise ValueError("No decoupling edit")
-            else:
-                op_params = (
-                    dict(params, track_ids=params["shunt_track_ids"])
-                    if op == "add_parallel_layer_shunt" and "shunt_track_ids" in params
-                    else params
-                )
-                result = _dispatch_operator(tx, op, op_params)
-                if not result.ok or not result.records_appended:
-                    if autonomous:
-                        raise ValueError(result.summary)
-                    row["reasons"].append(result.summary)
-                    return row, None
-                edits = result.records_appended + extra
-            if extra and op == "add_parallel_layer_shunt":
-                ties = [tid for tid, track in tx.project.tracks.items()
-                        if tid not in original.project.tracks and track.net_name == spec.net_name
-                        and track.width < params["tie_width_mil"]]
-                if ties:
-                    follow = _dispatch_operator(tx, "widen_trace_in_corridor",
-                                                dict(track_ids=ties, target_width_mil=params["tie_width_mil"]))
-                    edits += follow.records_appended
-            if op != "fix_silkscreen_and_dfm" and base.snapshots[0].dfm.silk_on_pad_violations:
-                cleanup = _dispatch_operator(tx, "fix_silkscreen_and_dfm", {
-                    "min_edge_clearance_mil": config.runtime_options.get("min_edge_clearance_mil", 12.0),
-                })
-                edits += cleanup.records_appended
-            for site in _required_return_stitch_sites(base.snapshots[0], config):
-                if op == "add_return_stitching_via" and params.get("location_mil") == site["location_mil"]:
-                    continue
-                stitched = _dispatch_operator(tx, "add_return_stitching_via", site)
-                if stitched.ok and stitched.records_appended:
-                    edits += stitched.records_appended
-            tx.refresh()
-            _require_locks(tx, cp)
-            row.update(sha256=sha256_file(tx.epcb2_path), edits=edits, lock_displacement_mm=0,
-                       files=_hashes(tx.project_dir))
-            row["geometry_sha256"] = _geometry_key(tx.project)
-            if op == "decoupling":
-                verify_design(tx.project, row)
-                bom = design_config(config, row).power_spec.pdn_model
-                row["geometry_sha256"] = hashlib.sha256((row["geometry_sha256"] +
-                    json.dumps(bom, sort_keys=True)).encode()).hexdigest()
-            stale = (_stale_foreign_pour_nets(tx.project, original.project, spec.net_name)
-                     if getattr(live_bridge, "available", False) else frozenset())
-            if not stale:
-                budgets = measure_change_budgets(row, config, original.project, tx.project)
-                if budgets and not budgets["passed"]:
-                    raise ValueError("Design change budget exceeded: " + ", ".join(budgets["failed"]))
-            if autonomous:
-                if stale:
-                    row["pending_repour_nets"] = sorted(stale)
-                    row["disturbance"] = _advisory_disturbance(reference, tx.project, stale)
-                elif "disturbance" not in row:
-                    row["disturbance"] = reference.measure(tx.project)
-            return row, tx.project
-        except Exception as exc:
-            row["reasons"].append(f"{type(exc).__name__}: {exc}")
-            if (autonomous or row.get("design_limits", {}).get("failed")) and cp is not None:
-                tx.rollback(cp)
-                _require_locks(tx, cp)
-                if sha256_file(tx.epcb2_path) != cp.sha256_before:
-                    raise ValueError("Incomplete candidate rollback") from exc
-                row.update(rolled_back=True)
-                for key in ("sha256", "files", "geometry_sha256"):
-                    row.pop(key, None)
-        return row, None
-
-    def solve(item, *, nominal=False):
-        row, project = item
-        try:
-            context = config
-            if nominal:
-                from physpcb.agent.exploration import adaptive_config
-                context = adaptive_config(config)
-            independent = bool(opts.exploration) and not nominal
-            if independent:
-                row.update(fidelity="full", file_verified=False)
-                reopened = Tx(out / "candidates" / row["id"], lock=config.lock, pcb_uuid=config.pcb_uuid)
-                _require_locks(reopened, checkpoint)
-                if (sha256_file(reopened.epcb2_path) != row["sha256"] or
-                        _hashes(reopened.project_dir) != row["files"]):
-                    raise ValueError("Candidate changed before independent analysis")
-                project = reopened.project
-                verify_design(project, row)
-            stale_nets = _stale_foreign_pour_nets(project, original.project, spec.net_name)
-            if not nominal and stale_nets and getattr(live_bridge, "available", False):
-                cand_dir = out / "candidates" / row["id"]
-                with repour_lock:
-                    repour_res = live_bridge.verify_and_render_with_cli(
-                        cand_dir, expected_pcb_uuid=config.pcb_uuid,
-                        rebuild_pour=True, save_after_rebuild=True, headless=True,
-                    )
-                row["official_repour"] = {
-                    k: repour_res.get(k) for k in (
-                        "pcb_uuid", "cli_connected", "passed_all", "drc_state",
-                        "total_drc_errors", "failed_items", "physical_drc_errors",
-                        "poured_groups", "reason",
-                    )
-                }
-                if (repour_res.get("cli_connected") is not True
-                        or repour_res.get("pcb_uuid") != config.pcb_uuid
-                        or type(repour_res.get("poured_groups")) is not int
-                        or repour_res["poured_groups"] < 0):
-                    raise ValueError(repour_res.get("reason") or "Official copper rebuild failed")
-                reopened = Tx(cand_dir, lock=config.lock, pcb_uuid=config.pcb_uuid)
-                _require_locks(reopened, checkpoint)
-                if not live_bridge.validate_file(reopened.epcb2_path, lenient=True).ok:
-                    raise ValueError("Repoured PCB failed official format validation")
-                row["sha256"] = sha256_file(reopened.epcb2_path)
-                row["files"] = _hashes(reopened.project_dir)
-                row["geometry_sha256"] = _geometry_key(reopened.project)
-                if autonomous:
-                    row["disturbance"] = reference.measure(reopened.project)
-                project = reopened.project
-                verify_design(project, row)
-                if not _official_drc_passed(repour_res, config.pcb_uuid):
-                    row["reasons"].append(
-                        f"Official repour DRC failed ({repour_res.get('total_drc_errors')} errors)"
-                    )
-                stale_nets = frozenset()
-            pending = stale_nets if (nominal and getattr(live_bridge, "available", False)) else frozenset()
-            updated = design_config(context, row)
-            candidate = _assess(project, updated, None if independent else cache.fork(), row, base,
-                                pending_repour_nets=pending)
-            result, _ = corner_pdn(original.project, project, context, base, candidate, file_bound=independent,
-                                   after_config=updated, require=require_pdn)
-            _pdn_check(row, result, require_pdn)
-            if not nominal:
-                _apply_design_limits(row, config, original.project, project)
-            if autonomous and "objectives" in row:
-                row["objectives"]["disturbance"] = row["disturbance"]["cost"]
-            if independent:
-                if _hashes(reopened.project_dir) != row["files"]:
-                    raise ValueError("Candidate changed during independent analysis")
-                row["file_verified"] = True
-        except Exception as exc:
-            # One bad candidate must not discard other verified snapshots.
-            row["eligible"] = False
-            row["reasons"].append(f"{type(exc).__name__}: {exc}")
-        return row
-
-    def adaptive(item):
-        row, board = item
-        interim = dict(row, reasons=[], fidelity="adaptive")
-        return row, board, solve((interim, board), nominal=True)
-
-    t_search_start = perf_counter()
     t_plain_edit_s = t_plain_full_s = 0.0
     exp_timings: dict[str, float] = {}
     rows, seen, tried = [origin], {origin["geometry_sha256"]: "original"}, set()
@@ -838,7 +582,364 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
             if feedback:
                 # Reserve diversity in early rounds while exploiting the latest measurements.
                 plans = feedback[:1] + plans + feedback[1:]
-    t_search_s = perf_counter() - t_search_start
+    return rows, rounds, exploration, exp_timings, t_plain_edit_s, t_plain_full_s
+
+
+def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experience_paths=(),
+                     autonomous=False, llm_client=None, on_event=None, memory_dir=None, expected_sha256=None,
+                     resume_delivery=None, expected_checkpoint_sha256=None):
+    """Compare independent, bounded edits. Only publish a freshly verified snapshot."""
+    from physpcb.agent.optimization_report import render_optimization
+    from physpcb.agent.search_experience import export, read_experience, signature
+
+    src, out = Path(src).resolve(), Path(out).resolve()
+    if src.is_relative_to(out) or out.is_relative_to(src) or not src.is_dir():
+        raise ValueError("Use a project directory and a separate output directory")
+    if expected_checkpoint_sha256 is not None and resume_delivery is None:
+        raise ValueError("A checkpoint hash requires a delivery checkpoint")
+    source_map = _hashes(src)
+    requested = delivery_checkpoint.settings(config)
+    solver_sha256 = delivery_checkpoint.solver_digest()
+    frozen = None
+    if resume_delivery is not None:
+        if not verify_cli or llm_client is not None or experience_paths or memory_dir is not None:
+            raise ValueError("Resume delivery requires official verification and no new search inputs")
+        frozen = delivery_checkpoint.FrozenPool.load(
+            resume_delivery, expected_digest=expected_checkpoint_sha256, src=src, out=out,
+            source_files=source_map, config=config, solver_sha256=solver_sha256,
+        )
+        if autonomous and not frozen.data["autonomous"]:
+            raise ValueError("The saved search did not use autonomous selection")
+        autonomous = frozen.data["autonomous"]
+    autonomous = autonomous or llm_client is not None
+    if autonomous and not config.optimization.exploration:
+        config = config.with_search("hybrid")
+    if experience_paths:
+        search_settings = dict(config.optimization.exploration)
+        search_settings["experience"] = [*search_settings.get("experience", []), *read_experience(experience_paths)]
+        config = replace(config, optimization=replace(config.optimization, exploration=search_settings))
+
+    if memory_dir is not None:
+        from physpcb.agent.search_experience import load_memory, remember
+        memory_dir = Path(memory_dir).resolve()
+        if memory_dir.is_relative_to(src) or memory_dir.is_relative_to(out):
+            raise ValueError("Keep experience outside protected projects and run outputs")
+        settings = dict(config.optimization.exploration)
+        prior = settings.get("experience", [])
+        settings["experience"] = prior + load_memory(memory_dir, 32-len(prior))
+        config = replace(config, optimization=replace(config.optimization, exploration=settings))
+    t_total_start = perf_counter()
+    # A previous search may contain the user's only copy of a preferred candidate.
+    out.mkdir(parents=True, exist_ok=False)
+    original = _sandbox(src, out / "original", config)
+    checkpoint = original.begin("original")
+    if expected_sha256 is not None and checkpoint.sha256_before != expected_sha256:
+        raise ValueError("Upstream PCB SHA-256 mismatch")
+    if _hashes(original.project_dir) != source_map:
+        raise ValueError("Original snapshot does not match the source")
+    if config.optimization.exploration and original.project.board_outline and not config.power_spec.thermal_model:
+        config = replace(config, power_spec=replace(config.power_spec, thermal_model={"ambient_c": 25.0}))
+    if frozen:
+        if checkpoint.sha256_before != frozen.data["original_sha256"]:
+            raise ValueError("Source PCB does not match the delivery checkpoint")
+        config = frozen.restore_settings(config)
+        frozen.restore(out, config, checkpoint)
+    spec, opts = config.power_spec, config.optimization
+    live_bridge = None
+    if verify_cli:
+        from physpcb.agent import saved_optimization
+        live_bridge = bridge or saved_optimization.LcedaBridge()
+    repour_lock = threading.Lock()
+    cache = RailCache()
+    t_base_start = perf_counter()
+    origin = dict(id="original", strategy="original", reasons=[], edits=0, lock_displacement_mm=0,
+                  sha256=sha256_file(original.epcb2_path))
+    base = _assess(original.project, config, cache, origin)
+    profile = signature(original.project, spec, base)
+    pdn, require_pdn = corner_pdn(original.project, original.project, config, base, base)
+    _pdn_check(origin, pdn, require_pdn)
+    _apply_design_limits(origin, config, original.project, original.project)
+    t_baseline_s = perf_counter() - t_base_start
+    if autonomous:
+        reference = Reference(original.project)
+        origin.update(fidelity="full", file_verified=True, disturbance=reference.measure(original.project))
+        if "objectives" in origin:
+            origin["objectives"]["disturbance"] = 0.
+    # A sound nominal rail permits recovery from an open under etch tolerance.
+    # Missing ports or required PDN evidence must never be inferred by the search.
+    recoverable = origin["corners"][0]["verified"] and all(
+        c["verified"] or c["failure_code"] in {"POWER_LOAD_DISCONNECTED", "POWER_LOAD_UNRESOLVED",
+                                               "POWER_SOURCE_UNRESOLVED"}
+        for c in origin["corners"][1:])
+    search = recoverable and (not require_pdn or pdn["verified"])
+    if autonomous and compliant(origin):
+        search = False
+    plans = _proposals(original.project, config, base.snapshots[0]) if search and not frozen else []
+    origin["geometry_sha256"] = _geometry_key(original.project)
+    planner = None
+    if autonomous:
+        from physpcb.agent.planner import AutonomousPlanner
+        planner = AutonomousPlanner(original.project, config, base, pdn, llm_client, on_event)
+        if not frozen:
+            plans = planner.prepare(plans, search)
+
+    def evaluate(item):
+        seed = origin["sha256"] + json.dumps(item[1], sort_keys=True)
+        with candidate_ids(seed, (key[1] for key in original._log.records)):
+            return trial(item)
+
+    def trial(item):
+        i, (op, params) = item
+        cid = f"c{i:02d}"
+        row = dict(id=cid, strategy=op, parameters=params, reasons=[], eligible=False)
+        cp = None
+        try:
+            tx = _sandbox(original.project_dir, out / "candidates" / cid, config)
+            cp = tx.begin(op)
+            if sha256_file(tx.epcb2_path) != origin["sha256"]:
+                raise ValueError("Candidate baseline mismatch")
+            extra = 0
+            if op == "widen_reroute_tune":
+                power = _dispatch_operator(tx, "widen_trace_in_corridor", params["power"])
+                if not power.ok:
+                    raise ValueError(power.summary)
+                extra = power.records_appended
+                op = "reroute_and_tune"
+            if op in ("widen_and_shunt", "widen_and_bridge", "reroute_and_tune"):
+                first_op, second_op = {
+                    "widen_and_shunt": ("widen_trace_in_corridor", "add_parallel_layer_shunt"),
+                    "widen_and_bridge": ("widen_trace_in_corridor", "bridge_pour_neck"),
+                    "reroute_and_tune": ("local_astar_reroute", "tune_impedance_width"),
+                }[op]
+                first = _dispatch_operator(tx, first_op, params)
+                if not first.ok:
+                    raise ValueError(first.summary)
+                extra += first.records_appended
+                op = second_op
+            if op == "plane_repair":
+                from physpcb.agent.plane_repair import apply_plane_plan
+                edits = apply_plane_plan(tx, config, params, base.snapshots[0])
+                if not edits:
+                    raise ValueError("No plane repair edit")
+            elif op == "decoupling":
+                from physpcb.agent.decoupling import apply_plan
+                edits = apply_plan(tx, params)
+                if not edits:
+                    raise ValueError("No decoupling edit")
+            else:
+                op_params = (
+                    dict(params, track_ids=params["shunt_track_ids"])
+                    if op == "add_parallel_layer_shunt" and "shunt_track_ids" in params
+                    else params
+                )
+                result = _dispatch_operator(tx, op, op_params)
+                if not result.ok or not result.records_appended:
+                    if autonomous:
+                        raise ValueError(result.summary)
+                    row["reasons"].append(result.summary)
+                    return row, None
+                edits = result.records_appended + extra
+            if extra and op == "add_parallel_layer_shunt":
+                ties = [tid for tid, track in tx.project.tracks.items()
+                        if tid not in original.project.tracks and track.net_name == spec.net_name
+                        and track.width < params["tie_width_mil"]]
+                if ties:
+                    follow = _dispatch_operator(tx, "widen_trace_in_corridor",
+                                                dict(track_ids=ties, target_width_mil=params["tie_width_mil"]))
+                    edits += follow.records_appended
+            if op not in ("plane_repair", "fix_silkscreen_and_dfm") and base.snapshots[0].dfm.silk_on_pad_violations:
+                cleanup = _dispatch_operator(tx, "fix_silkscreen_and_dfm", {
+                    "min_edge_clearance_mil": config.runtime_options.get("min_edge_clearance_mil", 12.0),
+                })
+                edits += cleanup.records_appended
+            for site in ([] if op == "plane_repair" else _required_return_stitch_sites(base.snapshots[0], config)):
+                if op == "add_return_stitching_via" and params.get("location_mil") == site["location_mil"]:
+                    continue
+                stitched = _dispatch_operator(tx, "add_return_stitching_via", site)
+                if stitched.ok and stitched.records_appended:
+                    edits += stitched.records_appended
+            tx.refresh()
+            _require_locks(tx, cp)
+            row.update(sha256=sha256_file(tx.epcb2_path), edits=edits, lock_displacement_mm=0,
+                       files=_hashes(tx.project_dir))
+            row["geometry_sha256"] = _geometry_key(tx.project)
+            if op == "decoupling":
+                verify_design(tx.project, row)
+                bom = design_config(config, row).power_spec.pdn_model
+                row["geometry_sha256"] = hashlib.sha256((row["geometry_sha256"] +
+                    json.dumps(bom, sort_keys=True)).encode()).hexdigest()
+            stale = (_stale_foreign_pour_nets(tx.project, original.project, spec.net_name)
+                     if verify_cli else frozenset())
+            if not stale:
+                budgets = measure_change_budgets(row, config, original.project, tx.project)
+                if budgets and not budgets["passed"]:
+                    raise ValueError("Design change budget exceeded: " + ", ".join(budgets["failed"]))
+            if autonomous:
+                if stale:
+                    row["pending_repour_nets"] = sorted(stale)
+                    row["disturbance"] = _advisory_disturbance(reference, tx.project, stale)
+                elif "disturbance" not in row:
+                    row["disturbance"] = reference.measure(tx.project)
+            return row, tx.project
+        except Exception as exc:
+            row["reasons"].append(f"{type(exc).__name__}: {exc}")
+            if (autonomous or row.get("design_limits", {}).get("failed")) and cp is not None:
+                tx.rollback(cp)
+                _require_locks(tx, cp)
+                if sha256_file(tx.epcb2_path) != cp.sha256_before:
+                    raise ValueError("Incomplete candidate rollback") from exc
+                row.update(rolled_back=True)
+                for key in ("sha256", "files", "geometry_sha256"):
+                    row.pop(key, None)
+        return row, None
+
+    def solve(item, *, nominal=False):
+        row, project = item
+        try:
+            context = config
+            if nominal:
+                from physpcb.agent.exploration import adaptive_config
+                context = adaptive_config(config)
+            independent = bool(opts.exploration) and not nominal
+            if independent:
+                row.update(fidelity="full", file_verified=False)
+                reopened = Tx(out / "candidates" / row["id"], lock=config.lock, pcb_uuid=config.pcb_uuid)
+                _require_locks(reopened, checkpoint)
+                if (sha256_file(reopened.epcb2_path) != row["sha256"] or
+                        _hashes(reopened.project_dir) != row["files"]):
+                    raise ValueError("Candidate changed before independent analysis")
+                project = reopened.project
+                verify_design(project, row)
+            stale_nets = _stale_foreign_pour_nets(project, original.project, spec.net_name)
+            if not nominal and stale_nets and verify_cli:
+                cand_dir = out / "candidates" / row["id"]
+                # A desktop timeout can leave a half-written project. Retry only from
+                # the exact bytes observed before handing this candidate to the editor.
+                pristine = _sandbox(cand_dir, out / "repour_inputs" / row["id"], config)
+                _require_locks(pristine, checkpoint)
+                if _hashes(pristine.project_dir) != row["files"]:
+                    raise ValueError("Candidate changed before official copper rebuild")
+                row["retry_repour"] = True
+                if not getattr(live_bridge, "available", False):
+                    raise ValueError("Official CLI unavailable for copper rebuild")
+                with repour_lock:
+                    repour_res = live_bridge.verify_and_render_with_cli(
+                        cand_dir, expected_pcb_uuid=config.pcb_uuid,
+                        rebuild_pour=True, save_after_rebuild=True, headless=True,
+                    )
+                row["official_repour"] = {
+                    k: repour_res.get(k) for k in (
+                        "pcb_uuid", "cli_connected", "passed_all", "drc_state",
+                        "total_drc_errors", "failed_items", "physical_drc_errors",
+                        "poured_groups", "reason",
+                    )
+                }
+                if repour_res.get("pcb_uuid"):
+                    row.pop("retry_repour", None)
+                if (repour_res.get("cli_connected") is not True
+                        or repour_res.get("pcb_uuid") != config.pcb_uuid
+                        or type(repour_res.get("poured_groups")) is not int
+                        or repour_res["poured_groups"] < 0):
+                    raise ValueError(repour_res.get("reason") or "Official copper rebuild failed")
+                reopened = Tx(cand_dir, lock=config.lock, pcb_uuid=config.pcb_uuid)
+                _require_locks(reopened, checkpoint)
+                if not live_bridge.validate_file(reopened.epcb2_path, lenient=True).ok:
+                    raise ValueError("Repoured PCB failed official format validation")
+                row["sha256"] = sha256_file(reopened.epcb2_path)
+                row["files"] = _hashes(reopened.project_dir)
+                row["geometry_sha256"] = _geometry_key(reopened.project)
+                if autonomous:
+                    row["disturbance"] = reference.measure(reopened.project)
+                project = reopened.project
+                verify_design(project, row)
+                if not _official_drc_passed(repour_res, config.pcb_uuid):
+                    row["reasons"].append(
+                        f"Official repour DRC failed ({repour_res.get('total_drc_errors')} errors)"
+                    )
+                stale_nets = frozenset()
+            pending = stale_nets if (nominal and verify_cli) else frozenset()
+            updated = design_config(context, row)
+            candidate = _assess(project, updated, None if independent else cache.fork(), row, base,
+                                pending_repour_nets=pending)
+            result, _ = corner_pdn(original.project, project, context, base, candidate, file_bound=independent,
+                                   after_config=updated, require=require_pdn)
+            _pdn_check(row, result, require_pdn)
+            if not nominal:
+                _apply_design_limits(row, config, original.project, project)
+            if autonomous and "objectives" in row:
+                row["objectives"]["disturbance"] = row["disturbance"]["cost"]
+            if independent:
+                if _hashes(reopened.project_dir) != row["files"]:
+                    raise ValueError("Candidate changed during independent analysis")
+                row["file_verified"] = True
+        except Exception as exc:
+            # One bad candidate must not discard other verified snapshots.
+            row["eligible"] = False
+            row["reasons"].append(f"{type(exc).__name__}: {exc}")
+        return row
+
+    def adaptive(item):
+        row, board = item
+        interim = dict(row, reasons=[], fidelity="adaptive")
+        return row, board, solve((interim, board), nominal=True)
+
+    def replay_for(cand, cand_best):
+        cand_updated = design_config(config, cand)
+
+        def cand_replay(project):
+            verify_design(project, cand)
+            checked = _assess(project, cand_updated, None, dict(reasons=[], edits=cand["edits"]),
+                              base if cand is not origin or project is not cand_best.project else None)
+            result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
+                                   after_config=cand_updated, require=require_pdn)
+            _pdn_check(checked.data, result, require_pdn)
+            _apply_design_limits(checked.data, config, original.project, project)
+            if autonomous:
+                checked.data["disturbance"] = reference.measure(project)
+                if "objectives" in checked.data:
+                    checked.data["objectives"]["disturbance"] = checked.data["disturbance"]["cost"]
+            return checked, result
+
+        return cand_replay
+
+    if frozen:
+        # Re-rank the identical pool from independently reopened files. No prompts,
+        # plan generation, edit operators, evolutionary search or memory writes.
+        t_search_s = t_plain_edit_s = t_plain_full_s = 0.
+        exp_timings = {}
+        rows = deepcopy(frozen.data["candidates"])
+        delivery_checkpoint.check_replay(rows[0], origin)
+        rows[0] = origin
+        rounds = frozen.data["search_rounds"]
+        exploration = frozen.data["exploration"]
+        if planner:
+            planner.report = exploration["agent"]
+            planner.generation = len(rounds)
+        for row in rows[1:]:
+            if not (row.get("eligible") or row.get("retry_repour")):
+                continue
+            tx = Tx(out / "candidates" / row["id"], lock=config.lock, pcb_uuid=config.pcb_uuid)
+            if row.pop("retry_repour", False):
+                row["reasons"] = []
+                row.pop("official_repour", None)
+                solve((row, tx.project))
+                continue
+            checked, _ = replay_for(row, tx)(tx.project)
+            delivery_checkpoint.check_replay(row, checked.data)
+            # Restore native types, e.g. tuples in thermal evidence.
+            row.update(checked.data)
+        frozen.verify_files()
+    else:
+        t_search_start = perf_counter()
+        rows, rounds, exploration, exp_timings, t_plain_edit_s, t_plain_full_s = _run_search(
+            config, profile, plans, origin, planner, evaluate, adaptive, solve,
+        )
+        t_search_s = perf_counter() - t_search_start
+    receipt = delivery_checkpoint.save(
+        out, source_files=source_map, original_sha256=origin["sha256"], requested_config=requested,
+        config=config, autonomous=autonomous, solver_sha256=solver_sha256,
+        rows=rows, rounds=rounds, exploration=exploration, resumed_from=frozen.digest if frozen else None,
+    )
     t_final_start = perf_counter()
     decision = None
     if autonomous:
@@ -862,22 +963,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         if (_hashes(cand_best.project_dir) != cand_files or sha256_file(cand_best.epcb2_path) != cand["sha256"]
                 or cand_best.project.pcb_doc_uuid != config.pcb_uuid):
             raise ValueError("Candidate snapshot mismatch")
-        cand_updated = design_config(config, cand)
-
-        def cand_replay(project):
-            verify_design(project, cand)
-            checked = _assess(project, cand_updated, None, dict(reasons=[], edits=cand["edits"]),
-                              base if cand is not origin or project is not cand_best.project else None)
-            result, _ = corner_pdn(original.project, project, config, base, checked, file_bound=True,
-                                   after_config=cand_updated, require=require_pdn)
-            _pdn_check(checked.data, result, require_pdn)
-            _apply_design_limits(checked.data, config, original.project, project)
-            if autonomous:
-                checked.data["disturbance"] = reference.measure(project)
-                if "objectives" in checked.data:
-                    checked.data["objectives"]["disturbance"] = checked.data["disturbance"]["cost"]
-            return checked, result
-
+        cand_replay = replay_for(cand, cand_best)
         cand_final, cand_pdn = cand_replay(cand_best.project)
         if autonomous and cand["disturbance"] != cand_final.data["disturbance"]:
             raise ValueError("File replay changed copper disturbance")
@@ -1043,6 +1129,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 )
     if _hashes(src) != source_map or _hashes(original.project_dir) != source_map:
         raise ValueError("Source files changed during official verification")
+    if frozen:
+        frozen.verify_files()
     for row in rows:
         row.pop("files", None)
     topology = compare_topology(base.models[0], final.models[0]).summary()
@@ -1098,7 +1186,7 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         timings_s,
         independent_full_bypasses_rail_cache=bool(opts.exploration),
     )
-    data = dict(version=__version__, pcb_uuid=config.pcb_uuid,
+    data = dict(version=__version__, pcb_uuid=config.pcb_uuid, delivery_checkpoint=receipt,
                 status="UNVERIFIED" if not front else "UNCHANGED" if chosen is origin else "IMPROVED",
                 original_sha256=origin["sha256"], best_sha256=sha256_file(best.epcb2_path),
                 original_files=source_map, best_files=_hashes(best.project_dir),

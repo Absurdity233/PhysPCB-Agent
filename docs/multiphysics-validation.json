@@ -915,7 +915,7 @@
             "bottom_mean_c": 10.249174116630547,
             "top_peak_c": 10.710386951878977,
             "bottom_peak_c": 10.249174116630625,
-            "heat_rejected_w": 0.10000000000000443,
+            "heat_rejected_w": 0.10000000000000389,
             "dofs": 16384
           }
         ],
@@ -970,7 +970,7 @@
             "bottom_mean_c": 10.249174116630558,
             "top_peak_c": 23.627119648892613,
             "bottom_peak_c": 21.54484440123846,
-            "heat_rejected_w": 0.10000000000000453,
+            "heat_rejected_w": 0.10000000000000452,
             "dofs": 16384
           }
         ],
@@ -1025,7 +1025,7 @@
             "bottom_mean_c": 10.249174116616011,
             "top_peak_c": 11.158913812127393,
             "bottom_peak_c": 10.257138176721334,
-            "heat_rejected_w": 0.09999999999986718,
+            "heat_rejected_w": 0.0999999999998672,
             "dofs": 16384
           }
         ],
@@ -4479,7 +4479,7 @@
           "iterations": 4,
           "joule_w": 0.14493467922389114,
           "applied_w": 0.4,
-          "heat_rejected_w": 3.825125005012265e-05,
+          "heat_rejected_w": 3.8251250050122654e-05,
           "energy_relative": 4.0748520985535443e-16,
           "stored_j": 0.010897928559476825,
           "substeps": 2,
@@ -4497,7 +4497,7 @@
           "iterations": 4,
           "joule_w": 0.1450012719235685,
           "applied_w": 0.4,
-          "heat_rejected_w": 8.821147544576681e-05,
+          "heat_rejected_w": 8.82114754457668e-05,
           "energy_relative": 1.83334534720413e-15,
           "stored_j": 0.02179618976843927,
           "substeps": 2,
@@ -4515,9 +4515,9 @@
           "iterations": 4,
           "joule_w": 0.044755241607973915,
           "applied_w": 0.2,
-          "heat_rejected_w": 0.0002236244960501928,
+          "heat_rejected_w": 0.00022362449605019285,
           "energy_relative": 2.154642875406431e-15,
-          "stored_j": 0.08292909404642028,
+          "stored_j": 0.08292909404642029,
           "substeps": 2,
           "junctions_c": {
             "U4": 26.284327178389184
@@ -4533,9 +4533,9 @@
           "iterations": 4,
           "joule_w": 0.04476323609711382,
           "applied_w": 0.2,
-          "heat_rejected_w": 0.0003785679731576702,
+          "heat_rejected_w": 0.00037856797315767023,
           "energy_relative": 3.742094539636568e-15,
-          "stored_j": 0.14402526107740954,
+          "stored_j": 0.14402526107740957,
           "substeps": 2,
           "junctions_c": {
             "U4": 27.226061483845328
@@ -4551,9 +4551,9 @@
           "iterations": 4,
           "joule_w": 0.044769499935508765,
           "applied_w": 0.2,
-          "heat_rejected_w": 0.0005285888104349447,
+          "heat_rejected_w": 0.0005285888104349446,
           "energy_relative": 3.5152179388797374e-15,
-          "stored_j": 0.20508548885867822,
+          "stored_j": 0.2050854888586782,
           "substeps": 2,
           "junctions_c": {
             "U4": 28.14423489619256
@@ -4587,9 +4587,9 @@
           "iterations": 4,
           "joule_w": 0.0,
           "applied_w": 0.0,
-          "heat_rejected_w": 0.0006980853835245356,
-          "energy_relative": 8.024647345124449e-13,
-          "stored_j": 0.26596973300421994,
+          "heat_rejected_w": 0.0006980853835245355,
+          "energy_relative": 8.019957311608892e-13,
+          "stored_j": 0.2659697330042199,
           "substeps": 2,
           "junctions_c": {
             "U4": 28.957642272323895
@@ -4605,9 +4605,9 @@
           "iterations": 4,
           "joule_w": 0.0,
           "applied_w": 0.0,
-          "heat_rejected_w": 0.0006877169907854467,
+          "heat_rejected_w": 0.0006877169907854469,
           "energy_relative": 7.508271530871633e-13,
-          "stored_j": 0.2658321896060627,
+          "stored_j": 0.26583218960606275,
           "substeps": 2,
           "junctions_c": {
             "U4": 28.87847423379828
@@ -4623,8 +4623,8 @@
           "iterations": 4,
           "joule_w": 0.0,
           "applied_w": 0.0,
-          "heat_rejected_w": 0.0006899236906388205,
-          "energy_relative": 1.5372385422878383e-12,
+          "heat_rejected_w": 0.0006899236906388204,
+          "energy_relative": 1.5370817931757464e-12,
           "stored_j": 0.2656942048679351,
           "substeps": 2,
           "junctions_c": {
@@ -4641,9 +4641,9 @@
           "iterations": 4,
           "joule_w": 0.14499808668902525,
           "applied_w": 0.4,
-          "heat_rejected_w": 0.000730519519326863,
+          "heat_rejected_w": 0.0007305195193268632,
           "energy_relative": 2.872434791137968e-14,
-          "stored_j": 0.2765795562113292,
+          "stored_j": 0.27657955621132924,
           "substeps": 2,
           "junctions_c": {
             "U4": 28.95302502506908
@@ -4659,7 +4659,7 @@
           "iterations": 4,
           "joule_w": 0.1450634302612932,
           "applied_w": 0.4,
-          "heat_rejected_w": 0.000781333044038914,
+          "heat_rejected_w": 0.0007813330440389137,
           "energy_relative": 3.462763303673999e-14,
           "stored_j": 0.2874651981556744,
           "substeps": 2,
@@ -4677,7 +4677,7 @@
           "iterations": 4,
           "joule_w": 0.04477197107867366,
           "applied_w": 0.2,
-          "heat_rejected_w": 0.0009298081800580197,
+          "heat_rejected_w": 0.00092980818005802,
           "energy_relative": 1.91634161641589e-14,
           "stored_j": 0.348425738880329,
           "substeps": 2,
@@ -4695,9 +4695,9 @@
           "iterations": 4,
           "joule_w": 0.044777995736853204,
           "applied_w": 0.2,
-          "heat_rejected_w": 0.0011069051321794259,
+          "heat_rejected_w": 0.0011069051321794263,
           "energy_relative": 5.215946329243252e-15,
-          "stored_j": 0.4093435115314975,
+          "stored_j": 0.40934351153149756,
           "substeps": 2,
           "junctions_c": {
             "U4": 30.82793956301795
@@ -4713,7 +4713,7 @@
           "iterations": 4,
           "joule_w": 0.044783089951000984,
           "applied_w": 0.2,
-          "heat_rejected_w": 0.001282649284263725,
+          "heat_rejected_w": 0.0012826492842637253,
           "energy_relative": 4.648947656678586e-15,
           "stored_j": 0.4702186216981822,
           "substeps": 2,
@@ -4731,7 +4731,7 @@
           "iterations": 4,
           "joule_w": 0.04478712255106773,
           "applied_w": 0.2,
-          "heat_rejected_w": 0.001460393962274871,
+          "heat_rejected_w": 0.0014603939622748713,
           "energy_relative": 9.297664996428869e-15,
           "stored_j": 0.5310503038453809,
           "substeps": 2,
@@ -4785,8 +4785,8 @@
           "iterations": 4,
           "joule_w": 0.0,
           "applied_w": 0.0,
-          "heat_rejected_w": 0.0015407707367852098,
-          "energy_relative": 6.420510442302008e-13,
+          "heat_rejected_w": 0.0015407707367852102,
+          "energy_relative": 6.424712347041731e-13,
           "stored_j": 0.5301382364488562,
           "substeps": 2,
           "junctions_c": {
@@ -9384,9 +9384,9 @@
         "iterations": 16,
         "joule_w": 0.1449460020560776,
         "applied_w": 0.41256503650881776,
-        "heat_rejected_w": 3.030233093106243e-05,
+        "heat_rejected_w": 3.0302330931062426e-05,
         "energy_relative": 3.78347097030238e-15,
-        "stored_j": 0.011149614724679293,
+        "stored_j": 0.011149614724679291,
         "substeps": 8,
         "junctions_c": {
           "U4": 25.159469248847845,
@@ -9436,9 +9436,9 @@
         "iterations": 16,
         "joule_w": 0.14503973255460062,
         "applied_w": 0.4125673365589002,
-        "heat_rejected_w": 8.318229414433509e-05,
+        "heat_rejected_w": 8.318229414433507e-05,
         "energy_relative": 7.068650102387224e-15,
-        "stored_j": 0.022300092461066397,
+        "stored_j": 0.022300092461066394,
         "substeps": 8,
         "junctions_c": {
           "U4": 25.318329400767578,
@@ -9488,9 +9488,9 @@
         "iterations": 17,
         "joule_w": 0.04476175167932852,
         "applied_w": 0.2040999770567246,
-        "heat_rejected_w": 0.00023406894603078258,
+        "heat_rejected_w": 0.00023406894603078266,
         "energy_relative": 1.0706901218234531e-14,
-        "stored_j": 0.1051759790577403,
+        "stored_j": 0.10517597905774029,
         "substeps": 8,
         "junctions_c": {
           "U4": 26.60699027034849,
@@ -9594,7 +9594,7 @@
         "applied_w": 0.2041003705371519,
         "heat_rejected_w": 0.000647670084651569,
         "energy_relative": 2.5984640143477925e-14,
-        "stored_j": 0.2707279567750379,
+        "stored_j": 0.27072795677503786,
         "substeps": 8,
         "junctions_c": {
           "U4": 29.060517629937603,
@@ -9644,7 +9644,7 @@
         "iterations": 17,
         "joule_w": 0.0,
         "applied_w": 0.0,
-        "heat_rejected_w": 0.0007170838560731739,
+        "heat_rejected_w": 0.0007170838560731738,
         "energy_relative": 1.932391736371555e-11,
         "stored_j": 0.2705845400038232,
         "substeps": 8,
@@ -9698,7 +9698,7 @@
         "applied_w": 0.0,
         "heat_rejected_w": 0.0006987132989136792,
         "energy_relative": 8.12219764109508e-12,
-        "stored_j": 0.27044479734404026,
+        "stored_j": 0.2704447973440402,
         "substeps": 8,
         "junctions_c": {
           "U4": 28.90364860958953,

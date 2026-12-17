@@ -1,7 +1,7 @@
 # PhysPCB-Agent 铜场智修
 
 [![CI](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml/badge.svg)](https://github.com/Absurdity233/PhysPCB-Agent/actions/workflows/physpcb-ci.yml)
-**v1.7.0** · Python 3.10+ · 嘉立创 EDA 专业版 · #嘉立创EDA AI生态热身赛
+**v1.8.0** · Python 3.10+ · 嘉立创 EDA 专业版 · #嘉立创EDA AI生态热身赛
 
 给铜场智修一份已有的 `.eprj3` 工程，指定供电端、负载和锁区。它会定位压降、发热、回流与 DFM 问题，在沙盒里试修走线、过孔、回流缝合及去耦布局，在相同多工况与官方 DRC 门禁下比较原板与候选，并从达标方案中选取**物理扰动最小**的改版。原工程保持零改动。
 

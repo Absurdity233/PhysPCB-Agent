@@ -1,0 +1,65 @@
+{
+  "pcb_uuid": "17a30f08fbe9bbd7",
+  "stackup_code": "JLC02161H-2L",
+  "power_spec": {
+    "net_name": "3V3",
+    "source_designator": "U2",
+    "source_pin": "2",
+    "source_return": {
+      "designator": "U2",
+      "pin": "1"
+    },
+    "loads": [
+      {
+        "designator": "U1",
+        "pin": "8",
+        "current_a": 0.1,
+        "return_pad": {
+          "designator": "U1",
+          "pin": "5"
+        }
+      }
+    ],
+    "nominal_voltage_v": 3.3,
+    "max_drop_mv": 50,
+    "max_temp_rise_c": 25,
+    "thermal_model": {
+      "ambient_c": 25
+    }
+  },
+  "lock": {
+    "locked_designators": [
+      "U1",
+      "U2",
+      "J1",
+      "J2",
+      "H1",
+      "JP1"
+    ]
+  },
+  "optimization": {
+    "workers": 2,
+    "max_candidates": 3,
+    "max_rounds": 2,
+    "design_limits": {
+      "max_changed_copper_mm2": 60,
+      "max_via_changes": 16
+    },
+    "corners": [
+      {
+        "name": "peak_thin",
+        "current_scale": 1.1,
+        "copper_scale": 0.9,
+        "width_delta_mil": -0.5
+      },
+      {
+        "name": "wide",
+        "width_delta_mil": 0.5
+      }
+    ],
+    "exploration": {
+      "method": "hybrid",
+      "seed": 17
+    }
+  }
+}

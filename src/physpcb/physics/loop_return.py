@@ -392,6 +392,7 @@ def analyze_loop_and_return(
 
     loops: List[DecouplingLoopMetric] = []
     findings: List[PhysicsFinding] = []
+    pending_decoupling_loops: List[Tuple[Tuple[str, str], ComponentModel, DecouplingLoopMetric, PadModel, PadModel, PadModel, float]] = []
 
     for cap in caps:
         pwr_pad = next((p for p in cap.pads if _is_power_net(p.net_name)), None)
@@ -444,29 +445,9 @@ def analyze_loop_and_return(
             ic_power_pad_xy=(best_ic_pwr.x, best_ic_pwr.y),
             ic_gnd_pad_xy=(best_ic_gnd.x, best_ic_gnd.y),
         )
-        loops.append(metric)
-
-        if dist_mm > max_decoupling_dist_mm or loop_area_mm2 > max_loop_area_mm2:
-            findings.append(
-                PhysicsFinding(
-                    finding_id=f"LOOP_{cap.designator}",
-                    engine="LOOP_RETURN",
-                    severity="HIGH" if loop_area_mm2 > max_loop_area_mm2 * 1.8 else "MEDIUM",
-                    code="DECOUPLING_LOOP_TOO_LARGE",
-                    title=f"去耦电容 {cap.designator} 远离 {best_ic.designator}（距离 {dist_mm:.1f}mm，环路面积 {loop_area_mm2:.1f}mm²）",
-                    net_name=pwr_pad.net_name,
-                    target_ids=[cap.comp_id],
-                    location_mil=(cap.x, cap.y),
-                    measured_value=round(loop_area_mm2, 2),
-                    limit_value=max_loop_area_mm2,
-                    unit="mm²",
-                    evidence=(
-                        f"{cap.designator}({cap.value}) to {best_ic.designator} pin {best_ic_pwr.num}({pwr_pad.net_name}): "
-                        f"dist={dist_mm:.2f}mm, A_loop={loop_area_mm2:.2f}mm^2, L_est~{est_l_nh:.1f}nH"
-                    ),
-                    recommended_ops=["relocate_decoupling_cap"],
-                )
-            )
+        n0, n1 = pwr_pad.net_name.strip(), gnd_pad.net_name.strip()
+        pair = (n0, n1) if n0 < n1 else (n1, n0)
+        pending_decoupling_loops.append((pair, cap, metric, pwr_pad, best_ic_pwr, best_ic_gnd, dist_mm))
 
     copper = copper if copper is not None else CopperModel(project)
     planes, stitches, floating_islands = _ground_planes(copper)
@@ -638,6 +619,7 @@ def analyze_loop_and_return(
 
     # 2. High-speed layer-transition missing return via detection (LAYER_TRANSITION_NO_RETURN_VIA)
     layer_transitions: List[LayerTransitionMetric] = []
+    plane_bridge_sites: Dict[Tuple[str, str], List[Tuple[float, float]]] = defaultdict(list)
     all_ref_planes = _all_reference_planes(copper, planes, board_area)
     stitch_vias = _collect_stitch_vias_by_layers(copper)
     bridge_caps = _collect_plane_bridge_caps(project)
@@ -690,6 +672,7 @@ def analyze_loop_and_return(
         else:
             return_kind = "decoupling_cap"
             target_pair = (ref_from_net, ref_to_net) if ref_from_net < ref_to_net else (ref_to_net, ref_from_net)
+            plane_bridge_sites[target_pair].append((via.x, via.y))
             candidates_xy = [xy for pair, xy in bridge_caps if pair == target_pair]
             nearest_mm = min(
                 (math.hypot(x - via.x, y - via.y) * MIL_TO_MM for x, y in candidates_xy),
@@ -758,6 +741,42 @@ def analyze_loop_and_return(
                     recommended_ops=rec_ops,
                 )
             )
+
+    # Emit IC decoupling loop findings after classifying plane-return bridging capacitors:
+    # a 2-pin capacitor bridging two reference planes right beside a fast signal transition via
+    # serves that signal via's return path rather than an unrelated distant IC.
+    decoupling_findings: List[PhysicsFinding] = []
+    for pair, cap, metric, pwr_pad, best_ic_pwr, _best_ic_gnd, dist_mm in pending_decoupling_loops:
+        bridge_targets = plane_bridge_sites.get(pair, ())
+        nearest_bridge_mm = min(
+            (math.hypot(cap.x - vx, cap.y - vy) * MIL_TO_MM for vx, vy in bridge_targets),
+            default=None,
+        )
+        if nearest_bridge_mm is not None and nearest_bridge_mm <= max_return_via_dist_mm and nearest_bridge_mm < dist_mm:
+            continue
+        loops.append(metric)
+        if dist_mm > max_decoupling_dist_mm or metric.loop_area_mm2 > max_loop_area_mm2:
+            decoupling_findings.append(
+                PhysicsFinding(
+                    finding_id=f"LOOP_{cap.designator}",
+                    engine="LOOP_RETURN",
+                    severity="HIGH" if metric.loop_area_mm2 > max_loop_area_mm2 * 1.8 else "MEDIUM",
+                    code="DECOUPLING_LOOP_TOO_LARGE",
+                    title=f"去耦电容 {cap.designator} 远离 {metric.ic_designator}（距离 {dist_mm:.1f}mm，环路面积 {metric.loop_area_mm2:.1f}mm²）",
+                    net_name=pwr_pad.net_name,
+                    target_ids=[cap.comp_id],
+                    location_mil=(cap.x, cap.y),
+                    measured_value=round(metric.loop_area_mm2, 2),
+                    limit_value=max_loop_area_mm2,
+                    unit="mm²",
+                    evidence=(
+                        f"{cap.designator}({cap.value}) to {metric.ic_designator} pin {best_ic_pwr.num}({pwr_pad.net_name}): "
+                        f"dist={dist_mm:.2f}mm, A_loop={metric.loop_area_mm2:.2f}mm^2, L_est~{metric.est_inductance_nh:.1f}nH"
+                    ),
+                    recommended_ops=["relocate_decoupling_cap"],
+                )
+            )
+    findings = decoupling_findings + findings
 
     # 3. Quantitative worst-case return-path delta_L and CISPR 32 Class B 3 m EMI screening
     worst_delta_l = 0.0

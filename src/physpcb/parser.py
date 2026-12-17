@@ -187,10 +187,10 @@ def _local_to_global(
     """Transform footprint-local (lx, ly) into PCB global coordinates (mil).
 
     EasyEDA Pro rotation is counter-clockwise positive in degrees; bottom-layer
-    components mirror along X before rotation.
+    components flip across the local X-axis (ly -> -ly) before rotation.
     """
     if layer_id == LAYER_BOTTOM:
-        lx = -lx
+        ly = -ly
     rad = math.radians(angle_deg)
     cos_a = math.cos(rad)
     sin_a = math.sin(rad)
