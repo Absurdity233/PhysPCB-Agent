@@ -11,11 +11,17 @@
 
 ## 工作区新增功能
 
+- [全链路等长与过孔迁移](docs/PAIR_MATCH.md)同时校正 envmon 两种 USB-C 插接方向。两套新方案的平面长度差均小于 0.001 mil，USB_DM_C 最长足宽地铜缺口从 130.76 缩至 106.29 mil。68 mm² 方案保留 4 / 6 颗信号孔，72 mm² 方案达到 6 / 6 颗。两套均通过各自配置的官方复验，全程逐段严检仍未通过。[交互复查图](docs/envmon-link-review.html)可对照迁孔前后和各网络的最长缺口。
+- [跨串联器件的全链路复查](docs/PAIR_LINK.md)从 U1 追踪到 USB-C 两组引脚，单列 U5 支路。envmon 原预算方案把 USB_DP 最长足宽平面缺口从 142.60 缩至 104.81 mil。单独的 68 mm² 探索配置使 USB_DP_C 最长连续足宽平面达到 220.00 mil。两者均通过各自配置的官方复验，严格链路检查仍拒签。[打开交互复查图](docs/envmon-link-review.html)可逐段核对三工况估值和横向地铜。
+- [差分对、邻网与参考地联合重布线](docs/PAIR_JOINT.md)在授权的慢速网络上局部绕行和等长移线，再核对原交叉点能否接入足宽地铜。envmon 的 USB_DM 最长连续足宽平面覆盖从 55.26 增至 95.26 mil，顶层 65.87 mil 平行区的标称截面估值从 222.16 降至 203.63 Ω。[复查图](docs/envmon-pair-review.html)可放大三处改动。全网配置签核通过，严格分段检查仍拒绝交付。
 - 长任务可在开始时启用 [`--checkpoint-search`](docs/SEARCH_RECOVERY.md)。中断后用 `--resume-search <原运行目录>` 继续求解，结果写入新目录。CLI 和 MCP 使用相同的检查和恢复逻辑。
 - 配对评测可用 [`--seed-workers 3`](docs/ABLATION.md) 让三个种子并行运行。种子回执和汇总仍按给定顺序核对。标称求解可跨轮次复用已验证的电源网络结果。
 - [多工况 DFM 联合修复](docs/DFM_REPAIR.md)按蚀刻偏差补偿线宽，处理同网焊盘内的冗余折返、丝印冲突和局部间距问题。搜索可在新沙盒内复现上轮的电气修复，再消除剩余制造违规。
 - [共享回流缝合](docs/SHARED_RETURN.md)按过孔预算合并相邻回流需求，并根据原工程间距和蚀刻公差调节差分线宽。
-- [差分对协同重布线](docs/PAIR_ROUTING.md)在固定信号过孔之间联合搜索走线、长度补偿和引出过渡。`envmon` 已通过三工况复算及嘉立创重铺与重开 DRC。两处局部阻抗估算超限，主干参考地覆盖不完整，报告单列这些信号完整性风险。
+- [差分对与参考地协同优化](docs/PAIR_ROUTING.md)按分段线距调宽、选择有主地铜支撑的走廊并补铜。双层板可配置 `optimization.pair_constraints`，逐工况检查参考地缺口和分段阻抗。`envmon` 按原配置通过嘉立创重铺与重开 DRC，[严格配置](docs/physpcb.envmon-strict.json)拒绝交付。可在[复查图](docs/envmon-pair-review.html)定位剩余缺口。
+- [扇出与参考层绕线示例](docs/physpcb.envmon-fanout.json)用 `optimization.pair_routing` 指定差分对、信号孔可移动距离和允许绕行的低速网络。不等宽平行段用二维电容矩阵复算，未设置严格约束时分段估值仅供复查。
+- [焊盘到焊盘重布线](docs/physpcb.envmon-chain.json)联合搜索两端引出段和换层间主干，沿走线及线间缺口生成接入主地的铜带。该配置下保存后较低的中心线覆盖率由 17.94% 升至 26.62%，[严格检查](docs/physpcb.envmon-chain-strict.json)仍未通过。
+- [差分对回流路径与折角优化](docs/PAIR_RETURN.md)把地焊盘、走线和两面接地的过孔纳入选路。[复查图](docs/envmon-pair-review.html)可切换参考平面和 6 mil 足宽可达区域。相对上一轮全链路方案，USB_DP 的足宽可达覆盖率由 30.94% 升至 43.15%，USB_DM 由 22.18% 略降至 22.08%。[严格配置](docs/physpcb.envmon-return-strict.json)仍拒绝交付。
 - 可按真实轮廓解析 V3 的 `POLYGON` 焊盘。[USB-C 输入板](docs/HOLDOUT.md)用于检查源端连通、轮廓缺失拒算、规则基线拒签和联合修复后的官方复验。
 
 ## v1.8.0 · 交付恢复与发布前审计

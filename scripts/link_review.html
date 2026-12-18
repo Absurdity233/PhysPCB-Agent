@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>铜场智修 · envmon 差分链路复查</title>
+<style>
+*{box-sizing:border-box}body{background:#0c141e;color:#ecf5fa;font:15px/1.65 "Microsoft Yahei",sans-serif;margin:0}
+main{max-width:1240px;margin:auto;padding:25px}h1{margin:3px 0;font-size:clamp(24px,3.4vw,35px)}h2{font-size:17px;margin:0 0 10px}
+p{color:#aec4d6;margin:7px 0 14px}small,span{color:#94afc6}b{color:#70e8cd}strong{color:#ffca76}
+section,article{background:#142231;border:1px solid #284155;border-radius:12px;padding:16px;min-width:0}
+.split{display:grid;gap:14px;grid-template-columns:1fr 1fr;margin:15px 0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0}button{background:#1d3546;color:#cce5f3;padding:7px 10px;border:1px solid #3b5569;border-radius:6px;cursor:pointer;font:inherit;font-size:14px}
+button:hover,button.on{color:white;background:#115a59;border-color:#68dfc0}
+svg{width:100%;height:440px;background:#081523;border-radius:9px;margin:7px auto;display:block}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-size:14px}
+th{color:#a6c7dc;font-weight:500}th,td{padding:6px 8px;border-bottom:1px solid #263c4c}td:first-child,th:first-child{text-align:left}
+.scroll{overflow:auto}#list{max-height:364px}#list th{position:sticky;top:0;background:#142231}#list button{padding:3px 7px}
+#list tr.on{background:#214248}#info{min-height:80px;color:#e1edf7}#hash{word-break:break-all;font:12px/1.5 monospace}
+@media(max-width:880px){.split{grid-template-columns:1fr}main{padding:12px}section,article{padding:12px}svg{height:335px}}
+</style><main>
+<b>PHYS PCB　 /　 ENVMON</b><h1>从 U1 到 USB-C 的差分链路</h1>
+<p>切换签核工程，选择平行段查看实际铜层。绿色显示另一层已接入主地的地铜。黄色框标出双线之间经足宽复验的新增地铜。</p>
+<nav id="modes"></nav><div id="headline"></div>
+<div class="split"><article>
+<h2>走线与参考地</h2><nav id="views"></nav>
+<svg viewBox="0 0 1 1" id="board" role="img" aria-label="保存后差分走线及对面参考地"></svg>
+<div><b style="color:#7cafff">● DM</b>　<b style="color:#ffaf75">● DP</b>　<span>白圈为信号过孔，白色虚线为支路</span></div>
+<p id="info" aria-live="polite"></p></article>
+<article><h2>平行截面 · 二维场估值</h2>
+<p>长度单位为 mil。横向覆盖要求两条中心线间均有地铜，外侧各留 3 mil。选择行首按钮可定位线段。</p>
+<div class="scroll" id="list"></div>
+<p><strong>90 Ω ±10% 为理想微带截面筛查范围。</strong> 缺地段、长距离分离的短投影及转弯处需复核。过孔、器件内部及非平行走线的阻抗尚未求解。</p>
+</article></div>
+<div class="split"><section><h2>两种插接方向</h2><div class="scroll" id="paths"></div><p id="taps"></p></section>
+<section><h2>6 mil 足宽参考平面</h2><div class="scroll" id="coverage"></div><small>点击缺口长度可定位最长缺口。按网络汇总，连接器侧包含 U5 支路。连续长度在换层处重新计量。</small></section></div>
+<p id="hash"></p></main>
+<script type="application/json" id="data">__LINK_DATA__</script>
+<script>
+const $=id=>document.getElementById(id),data=JSON.parse($('data').textContent),fmt=x=>x==null?'—':x.toFixed(2);
+function table(id,labels,rows){
+ const table=document.createElement('table'),head=table.createTHead().insertRow();
+ labels.forEach(t=>{const h=document.createElement('th');h.textContent=t;head.appendChild(h)});
+ const body=table.createTBody();
+ rows.forEach(row=>{const tr=body.insertRow();row.forEach(value=>{const td=tr.insertCell();if(value instanceof Node)td.append(value);else td.textContent=value})});
+ $(id).replaceChildren(table)
+}
+function button(label,click){const b=document.createElement('button');b.textContent=label;b.onclick=click;return b}
+const point=p=>p[0]+','+(-p[1]);
+let d;
+function focusView(which,idx=-1){
+ const gap=which==='gap'?d.gaps[idx]:null,s=gap?null:d.sections[idx],site=d.bridge,launch=which==='launch',layer=gap?gap.layer:s?s.layer:which===1||launch?1:2;
+ const nodes=[],box=[],marked=s?s.lines:[];
+ const polygon=p=>p.map(point).join(' ');
+ const tap=new Set(d.trace.branches.flatMap(p=>p.lines));
+ const crop=(p,margin)=>{const xs=p.map(q=>q[0]),ys=p.map(q=>-q[1]);return [Math.min(...xs)-margin,Math.min(...ys)-margin,Math.max(...xs)-Math.min(...xs)+2*margin,Math.max(...ys)-Math.min(...ys)+2*margin]};
+ const g=which==='both'?'':'<path fill="#215748" fill-rule="evenodd" d="'+d.ground[2-layer]+'"/>';
+ if(launch)for(const path of d.ground_pins)nodes.push('<path fill="#337e70" fill-rule="evenodd" d="'+path+'"/>');
+ if(launch)for(const [n,x,y,path] of d.pins){
+   nodes.push('<path fill="#455f75" d="'+path+'"/><text text-anchor="middle" font-size="8" x="'+x+'" y="'+(-y+56)+'" fill="white">'+n.replace(/[^a-z0-9]/gi,'')+'</text>');
+ }
+ for(const [k,[net,l,w,a,b]] of Object.entries(d.tracks)){
+   if(which!=='both'&&l!==layer)continue;
+   const selected=marked.includes(k),color=net%2?'#ffaf75':'#7cafff';
+   if(selected)box.push(a,b);
+   const pts=point(a)+' '+point(b);
+   nodes.push('<polyline points="'+pts+'" stroke="'+color+'" opacity="'+(s&&!selected ? .24 : .72)+'" stroke-width="'+w+'" stroke-linecap="round"/>');
+   if(tap.has(k))nodes.push('<polyline points="'+pts+'" stroke="white" stroke-dasharray="5 5" stroke-width="2"/>')
+ }
+ for(const [x,y,diam,hole] of d.vias) nodes.push('<circle fill="#081523" stroke="white" stroke-width="1.7" cx="'+x+'" cy="'+(-y)+'" r="'+diam/2+'"/>');
+ if(which==='both'){
+   for(const [x,y,label] of [[578,965,'U1'],[756,480,'R1'],[756,598,'R2'],[370,238,'J1 · USB-C'],[798,200,'U5']]){
+     nodes.push('<text text-anchor="middle" x="'+x+'" y="'+(-y)+'" fill="#ffebc4" stroke="#081523" stroke-width="6" paint-order="stroke" font-size="22">'+label+'</text>')
+   }
+ }
+ if(which!=='both'&&layer===2){
+   nodes.push('<circle fill="#132a24" stroke="#70e8cd" stroke-width="3" cx="'+site.xy_mil[0]+'" cy="'+(-site.xy_mil[1])+'" r="'+site.diameter_mil/2+'"/>');
+   nodes.push('<polyline points="'+polygon(site.path_mil)+'" stroke="#70e8cd" stroke-width="4" fill="none"/>');
+   for(const strip of d.strips)nodes.push('<polygon points="'+polygon(strip)+'" stroke="#ffdf53" stroke-width="1.5" fill="#f6d55455"/>')
+ }
+ let bounds=[290,-985,680,885];
+ if(gap){
+   nodes.push('<polyline points="'+polygon(gap.path)+'" stroke="#ff526a" stroke-width="4" stroke-dasharray="6 3" fill="none"/>');
+   bounds=crop(gap.path,58);
+   $('info').textContent=d.nets[idx]+' · L'+layer+'。红色虚线标出最长缺口 '+fmt(gap.length)+' mil。这里的 L'+(3-layer)+' 地铜无法覆盖中心线两侧各 3 mil。';
+ }else if(launch){
+   const anchor=data.flatMap(item=>[...item.pins.map(p=>[p[1],p[2]]),...(item.move?.added_vias_mil||[]),...(item.move?[item.move.to_mil]:[])]);
+   if(d.move){
+     const m=d.move,[x,y]=m.from_mil;
+     nodes.push('<circle cx="'+x+'" cy="'+(-y)+'" r="10" stroke="#fdcf62" fill="none" stroke-dasharray="3 2"/>');
+     nodes.push('<polyline points="'+polygon([m.from_mil,m.to_mil])+'" stroke="#fdcf62" stroke-width="1.6" stroke-dasharray="3 2"/>');
+     anchor.push(m.to_mil,...m.added_vias_mil);
+     for(const [x,y] of [m.to_mil,...m.added_vias_mil])nodes.push('<circle cx="'+x+'" cy="'+(-y)+'" r="10" stroke="#fdcf62" stroke-width="1.5" fill="none"/>');
+     if(m.ground_tie)nodes.push('<polygon points="'+polygon(m.ground_tie.polygon_mil)+'" fill="#6ef5d3"/>');
+     $('info').textContent='顶层引出。虚线圈标出原孔位，实线圈标出迁移后的孔和新增换层孔。'+m.net+' 迁移 '+fmt(m.distance_mil)+' mil。'+(m.ground_tie?'亮绿色铜带接回地焊盘。':'');
+   }else $('info').textContent='顶层引出。此方案保留原始信号孔位置。切换方案可对照连接器分叉处的绕行。';
+   bounds=crop(anchor,78);
+ }else if(s){
+   bounds=crop(box,42);
+   const z=d.corners.map(c=>fmt(c.values[idx])).join(' / ');
+   $('info').textContent='L'+layer+' · 线宽 '+s.width_mil+' / '+s.mate_width_mil+' mil，净距 '+fmt(s.gap_mil)+' mil。标称、峰值薄铜、加宽工况分别为 '+z+' Ω。横向足宽覆盖 '+fmt(s.supported_mil)+' / '+fmt(s.overlap_mil)+' mil。'
+ }else if(which==='bridge'){
+   bounds=crop([...site.path_mil,site.xy_mil],55);
+   $('info').textContent='L2 · 绿色短线标出 USB_DP 新增 '+fmt(site.length_mil)+' mil 足宽地铜。绿色圆环为穿过双面落点的地孔。'
+ }else $('info').textContent=which==='both'?'两层叠加显示信号路径，视图隐藏地铜。点击顶层或底层查看对应参考平面。':'当前查看 L'+layer+' 信号与 L'+(3-layer)+' 参考地。点击右侧或下方的截面按钮放大。';
+ $('board').setAttribute('viewBox',bounds.join(' '));$('board').innerHTML=g+nodes.join('');
+ [...$('list').querySelectorAll('tbody tr')].forEach((el,i)=>el.classList.toggle('on',!gap&&i===idx));
+ if(s){const item=$('list').querySelector('tbody tr.on');$('list').scrollTop+=item.getBoundingClientRect().top-$('list').getBoundingClientRect().top-125}
+ [...$('coverage').querySelectorAll('button')].forEach(el=>el.classList.toggle('on',!!gap&&Number(el.dataset.index)===idx));
+ [...$('views').children].forEach(el=>el.classList.toggle('on',el.dataset.mode===String(which)));
+}
+function select(n){
+ d=data[n];[...$('modes').children].forEach((el,i)=>el.classList.toggle('on',i===n));
+ const summary=d.corners.some(c=>c.failed.length)?'严格链路检查未通过':'严格链路检查通过';
+ $('headline').textContent='改铜 '+d.area.toFixed(3)+' / '+d.budget+' mm²　 ·　重铺铜与重开 DRC 均为 0　 ·　'+summary;
+ table('paths',['J1 引脚','长度差 · 原板 → 保存后','DM / DP 长度','信号孔','无平行估值长度'],d.trace.paths.map((p,i)=>[p.pins.join(' / '),fmt(d.original_paths[i].skew_mil)+' → '+p.skew_mil.toFixed(p.skew_mil<.01?6:2),p.planar_mil.map(fmt).join(' / '),p.via_counts.join(' / '),p.unpaired_mil.map(fmt).join(' / ')]));
+ const worse=d.trace.paths.filter((p,i)=>p.skew_mil>d.original_paths[i].skew_mil).map(p=>p.pins.join(' / '));
+ $('taps').textContent=(worse.length?worse.join('、')+' 的长度差比原板大，需复核时序。':'')+'平面长度单位为 mil。未计入器件内部、孔壁和独立支路。'+d.trace.branches.map(t=>t.pin+' 支路 '+fmt(t.length_mil)+' mil').join('，')+'。';
+ if(d.matching)$('taps').textContent+=' 两组主路径最长缺地 '+fmt(d.matching.max_reference_gap_mil)+' mil。达标共用截面的最长连续横向覆盖为 '+fmt(d.matching.supported_in_band_mil)+' mil。几何等长无法证明时延相等。';
+ table('coverage',['网络','覆盖率','最长连续 mil','最长缺口 mil'],d.nets.map((net,i)=>{
+   const c=d.corridors[i>>1],zoom=button(fmt(c.longest_gap_mil[net]),()=>{focusView('gap',i);$('views').scrollIntoView({block:'start'})});
+   zoom.dataset.index=i;zoom.disabled=!d.gaps[i];
+   return [net,fmt(c.supported_pct[net])+'%',fmt(c.longest_run_mil[net]),zoom]
+ }));
+ table('list',['定位','长度','横向覆盖','标称 Ω','薄铜 Ω','加宽 Ω'],d.sections.map((s,i)=>[button((s.stage==='upstream'?'前 ':'后 ')+(i+1),()=>focusView(s.layer,i)),fmt(s.overlap_mil),fmt(s.supported_mil),...d.corners.map(c=>fmt(c.values[i]))]));
+ $('hash').textContent='PCB SHA-256　'+d.sha;
+ focusView('both')
+}
+for(const [mode,label] of [['both','全链路'],['launch','连接器与迁孔'],[1,'顶层'],[2,'底层'],['bridge','双面地孔'],['section','主干截面']]){
+ const btn=button(label,()=>{if(mode!=='section')return focusView(mode);const i=d.sections.reduce((k,s,i)=>s.stage==='downstream'&&s.layer===2&&s.estimated_ohm!=null&&(k<0||s.estimated_ohm<d.sections[k].estimated_ohm)?i:k,-1);focusView(mode,i)});btn.dataset.mode=mode;$('views').append(btn)
+}
+data.forEach((v,i)=>$('modes').append(button((v.move?(v.matching.equal_via_count?'双向等长与等孔数':'双向平面等长'):i?'扩大调宽范围':'原改铜预算')+' · '+v.budget+' mm²',()=>{
+ const current=$('views').querySelector('button.on')?.dataset.mode;
+ select(i);
+ if(current==='launch')focusView(current)
+})));
+select(data.length-1)
+</script></html>

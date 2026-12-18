@@ -127,6 +127,9 @@ def evaluate_delivery(
         "pdn": pdn_ok,
     }
     design_limits = row.get("design_limits")
+    if any("pair_checks" in c for c in corners):
+        checks["pair_constraints"] = all(c.get("pair_checks") and all(
+            p.get("passed") is True for p in c["pair_checks"]) for c in corners)
     if design_limits is not None:
         checks["design_limits"] = design_limits.get("passed") is True
     return {
@@ -183,6 +186,7 @@ def first_failure_code(row: dict[str, Any]) -> str | None:
             return "pdn"
         if corner.get("return_path_violations", 0):
             return "return_path"
-        if corner.get("dfm") or corner.get("impedance"):
+        if (corner.get("dfm") or corner.get("impedance")
+                or any(not p.get("passed") for p in corner.get("pair_checks", ()))):
             return "rules"
     return None

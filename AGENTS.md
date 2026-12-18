@@ -39,7 +39,12 @@
 | **中断恢复** | `agent/search_checkpoint.py`、`agent/delivery_checkpoint.py`、`physics/incremental.py` | 重建搜索队列、预算与已记录的规划动作，核对冻结候选，按轮次共享已验证的标称直流结果。详见 `docs/SEARCH_RECOVERY.md` |
 | **多工况 DFM 联合修复** | `agent/dfm_repair.py`、`physics/dfm_geom.py`、`agent/exploration.py` | 按蚀刻工况确定最小线宽，检查冗余折返、丝印与间距，并在新沙盒内复现前轮策略。示例见 `docs/DFM_REPAIR.md` |
 | **共享回流缝合与阻抗** | `agent/return_stitch.py`、`agent/signal_repair.py` | 联合检查孔环与参考层接触、剩余过孔预算、工程间距及各工况阻抗。`decision.signal_review` 仅供诊断。示例见 `docs/SHARED_RETURN.md` |
-| **差分对协同重布线** | `agent/paired_route.py`、`agent/pair_review.py` | 对双层板的两条固定过孔链联合选路。查阅 `pair_review` 的平行区估算和主地铜投影覆盖率。交付签核不保证全程阻抗，见 `docs/PAIR_ROUTING.md` |
+| **差分对协同重布线** | `agent/paired_route.py`、`agent/pair_chain.py`、`agent/pair_fanout.py` | 双层板两次换层的无分支差分对可用 `pair_routing.full_chain` 联合搜索焊盘引出段与主干。核对 `pair_route.chain` 和 `rerouted_terminals` |
+| **参考地走廊与分段复核** | `agent/pair_ground.py`、`agent/pair_corridor.py`、`agent/pair_review.py`、`physics/pair_sections.py`、`physics/pair_field.py` | 生成接入主地的铜带，保存后查阅 `pair_review.corridor` 的足宽覆盖和缺口。分段交付条件由 `optimization.pair_constraints` 单独配置。全网签核不保证全程阻抗，见 `docs/PAIR_ROUTING.md` |
+| **地焊盘与跨层回流** | `physics/pair_return.py`、`agent/pair_transfer.py` | 在 `pair_routing.return_path` 指定可搭接的地焊盘及附加孔预算。查阅 `pair_review.return_path` 中的连通投影和足宽可达投影，两者只用于几何诊断。 |
+| **差分对、邻网与参考地联合重布线** | `agent/pair_joint.py`、`agent/pair_relief.py` | 通过 `pair_routing.joint` 限制局部绕行、移线及试算次数。只允许改动 `movable_nets` 中可编辑的低速邻网。核对交叉点足宽接地、同层等长移线和各工况截面估值，见 `docs/PAIR_JOINT.md`。 |
+| **跨串联器件的差分链路** | `physics/pair_link.py`、`agent/pair_link.py`、`agent/pair_bridge.py` | 用 `pair_routing.link` 按极性指定两端、串联引脚和支路，用 `corridor.bridge_via` 允许双面落地。核对 `pair_review.link.trace.paths`、各工况的 `pair_checks` 和横向覆盖。参见 `docs/PAIR_LINK.md`。 |
+| **双向等长与过孔迁移** | `agent/pair_match.py`、`physics/pair_link.py` | 在 `pair_routing.link.matching` 指定长度差、连接器过孔迁移范围、换层次数与参考地限制。按保存后 `pair_review.link.matching`、逐工况复算和改铜预算验收。几何等长无法证明电气等时。参见 `docs/PAIR_MATCH.md`。 |
 | **搜索复现评测** | `agent/ablation.py`、`agent/seed_checkpoint.py`、`tests/test_paired_seed_ablation.py` | `physpcb ablate --seeds` 按配对随机种子复跑规则、贝叶斯、NSGA-II、混合与自主精修；通过文件哈希回执恢复完整种子，汇总中位数、范围、通过率和配对差值 |
 | **最小扰动精修** | `agent/planner.py`、`agent/disturbance.py`、`agent/ablation.py` | `optimize --autonomous` 按反馈调整试修顺序，`ablate` 独立复核对照组。MCP 可传 `autonomous=true`、`expected_pcb_uuid`、`expected_sha256`、`handoff=true`。 |
 | **鲁棒性与签核** | `physics/corners.py`、`physics/uncertainty.py`、`agent/design_limits.py`、`agent/robustness.py`、`agent/saved_optimization.py` | 工况、公差抽样、可选物理裕量与改版预算、保存后复算、文件一致性和官方 DRC 检查 |

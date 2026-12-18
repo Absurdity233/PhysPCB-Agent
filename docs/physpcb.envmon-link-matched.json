@@ -1,0 +1,182 @@
+{
+  "pcb_uuid": "4c58b10297fd4f24",
+  "stackup_code": "JLC02161H-2L",
+  "power_spec": {
+    "net_name": "3V3",
+    "source_designator": "U4",
+    "source_pin": "5",
+    "source_return": {
+      "designator": "U4",
+      "pin": "2"
+    },
+    "loads": [
+      {
+        "designator": "U1",
+        "pin": "3",
+        "current_a": 0.25,
+        "return_pad": {
+          "designator": "U1",
+          "pin": "2"
+        }
+      },
+      {
+        "designator": "U2",
+        "pin": "3",
+        "current_a": 0.002,
+        "return_pad": {
+          "designator": "U2",
+          "pin": "4"
+        }
+      },
+      {
+        "designator": "U3",
+        "pin": "1",
+        "current_a": 0.02,
+        "return_pad": {
+          "designator": "U3",
+          "pin": "2"
+        }
+      },
+      {
+        "designator": "J2",
+        "pin": "2",
+        "current_a": 0.05,
+        "return_pad": {
+          "designator": "J2",
+          "pin": "1"
+        }
+      },
+      {
+        "designator": "J3",
+        "pin": "2",
+        "current_a": 0.05,
+        "return_pad": {
+          "designator": "J3",
+          "pin": "3"
+        }
+      }
+    ],
+    "nominal_voltage_v": 3.3,
+    "max_drop_mv": 50,
+    "max_temp_rise_c": 25,
+    "thermal_model": {
+      "ambient_c": 25
+    }
+  },
+  "lock": {
+    "locked_designators": [
+      "U1",
+      "U2",
+      "U3",
+      "U4",
+      "J1",
+      "J2",
+      "J3",
+      "J4"
+    ]
+  },
+  "optimization": {
+    "workers": 2,
+    "max_candidates": 3,
+    "max_rounds": 2,
+    "design_limits": {
+      "max_changed_copper_mm2": 68,
+      "max_via_changes": 16
+    },
+    "corners": [
+      {
+        "name": "peak_thin",
+        "current_scale": 1.1,
+        "copper_scale": 0.9,
+        "width_delta_mil": -0.5
+      },
+      {
+        "name": "wide",
+        "width_delta_mil": 0.5
+      }
+    ],
+    "exploration": {
+      "method": "hybrid",
+      "seed": 17
+    },
+    "pair_routing": {
+      "nets": [
+        "USB_DM",
+        "USB_DP"
+      ],
+      "max_via_shift_mil": 0,
+      "movable_nets": [
+        "GPIO1",
+        "I2C_SDA"
+      ],
+      "full_chain": true,
+      "corridor": {
+        "width_mil": 6,
+        "max_area_mm2": 3.25,
+        "stitch": false,
+        "bridge_via": true
+      },
+      "return_path": {
+        "pad_anchors": [
+          "U1.49"
+        ],
+        "max_detours": 2,
+        "max_transfer_vias": 2,
+        "max_bevel_trials": 4
+      },
+      "joint": {
+        "max_offset_mil": 40,
+        "max_added_length_mil": 34,
+        "max_plans": 4
+      },
+      "link": {
+        "nets": [
+          "USB_DM_C",
+          "USB_DP_C"
+        ],
+        "source": [
+          "U1.26",
+          "U1.27"
+        ],
+        "series_in": [
+          "R1.1",
+          "R2.1"
+        ],
+        "series_out": [
+          "R1.2",
+          "R2.2"
+        ],
+        "destinations": [
+          [
+            "J1.A7",
+            "J1.A6"
+          ],
+          [
+            "J1.B7",
+            "J1.B6"
+          ]
+        ],
+        "taps": [
+          [
+            "U5.1",
+            "U5.3"
+          ]
+        ],
+        "reference_net": "GND",
+        "max_width_step_mil": 16,
+        "max_pitch_increase_mil": 8,
+        "matching": {
+          "max_via_shift_mil": 40,
+          "max_skew_mil": 0.001,
+          "equal_via_count": true,
+          "min_supported_in_band_mil": 8,
+          "max_reference_gap_mil": 125,
+          "ground_tie": [
+            "J1.A12",
+            "J1.2"
+          ]
+        }
+      }
+    }
+  }
+}

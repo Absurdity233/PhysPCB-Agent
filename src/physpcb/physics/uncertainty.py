@@ -55,7 +55,8 @@ def statistics(settings, rows):
     items = rows[len(settings.corners):]
     valid = [c for c in items if c["verified"] and c.get("pdn_verified") is not False]
     passed = sum(c["within_limits"] and not c["element_violations"] and not c["dfm"]
-                 and not c["impedance"] and c.get("pdn_passed") is not False for c in valid)
+                 and not c["impedance"] and c.get("pdn_passed") is not False
+                 and all(p["passed"] for p in c.get("pair_checks", ())) for c in valid)
     n = settings.sampling["samples"]
     answer = dict(method=settings.sampling["method"], seed=settings.sampling.get("seed", 0),
                   requested=n, valid=len(valid), passed=passed, pass_fraction=passed/n,

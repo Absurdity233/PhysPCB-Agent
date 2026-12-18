@@ -18,12 +18,15 @@ from physpcb.agent.search_checkpoint import SearchJournal, SearchPool, stage
 from physpcb.agent.dfm_repair import COPPER_ISSUES, apply_dfm_repair
 from physpcb.agent.return_stitch import apply_shared_stitches, changed_vias, targets as stitch_targets
 from physpcb.agent.signal_repair import signal_review, tune_signals
-from physpcb.agent.paired_route import pair_plans, route_pair
-from physpcb.agent.pair_review import pair_review, verify_pair
+from physpcb.agent.paired_route import pair_plans, route_pair, tune_pair_sections
+from physpcb.agent.pair_review import pair_review, verify_detour, verify_pair
+from physpcb.agent.pair_transfer import apply_transfers
+from physpcb.agent.pair_link import complete_link
 from physpcb.agent.delivery_policy import evaluate_delivery, is_offline_compliant, required_return_findings
 from physpcb.agent.runtime import _dispatch_operator, _new_findings, _official_drc_passed, analyze_project
 from physpcb.copper import CopperModel
 from physpcb.physics.incremental import RailCache
+from physpcb.physics.pair_sections import check_pairs
 from physpcb.physics.uncertainty import draws
 from physpcb.agent.robustness import corner_pdn, design_config, verify_design
 from physpcb.agent.disturbance import Reference, compliant, rank_compliant, select
@@ -283,6 +286,9 @@ def _assess(project, config, cache, row, baseline=None, *, pending_repour_nets=f
                            if getattr(snap.loop_return, "emi_spectrum", None) is not None
                            else None
                        ))
+        if config.optimization.pair_constraints or config.optimization.pair_routing.get("link"):
+            metrics["pair_checks"] = check_pairs(board, copper, snap.impedance, config,
+                                                copper_scale=corner.copper_scale)
         if pour:
             metrics.update(pour_drop_mv=snap.pour_diagnostics.get("drop_mv"),
                            pour_temp_c=snap.pour_diagnostics.get("temperature_rise_c"),
@@ -409,7 +415,8 @@ def _geometry_key(project):
                    sorted(map(str, v.raw.get("unusedInnerLayers") or []))) for v in project.vias.values())
     devices = sorted((k, c.x, c.y, c.angle) for k, c in project.components.items())
     silk = sorted((k, s.x, s.y, s.angle) for k, s in project.silk_texts.items())
-    return hashlib.sha256(json.dumps([copper, vias, devices, silk]).encode()).hexdigest()
+    fills = sorted((f.net_name, f.layer_id, f.polygons) for f in project.fill_regions.values())
+    return hashlib.sha256(json.dumps([copper, vias, devices, silk, fills]).encode()).hexdigest()
 
 
 def _refinements(rows, spec):
@@ -726,6 +733,8 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         if original.project.pours and base.snapshots[0].impedance.findings:
             plans.insert(1, ("signal_repair", {"trim": True}))
     if search and not frozen and not any(op == "plane_repair" for op, _ in plans):
+        if any(not p["passed"] for c in origin["corners"] for p in c.get("pair_checks", ())):
+            plans.insert(0, ("signal_repair", {"sections": True}))
         plans[:0] = pair_plans(original.project, base.snapshots[0].impedance, config)
     origin["geometry_sha256"] = _geometry_key(original.project)
     planner = None
@@ -829,16 +838,41 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
                 row["dfm_repair"] = apply_dfm_repair(tx, config)
                 edits += row["dfm_repair"]["edits"]
             if op == "signal_repair":
-                row["signal_tuning"] = tune_signals(tx, config, trim=params["trim"])
+                row["signal_tuning"] = (tune_pair_sections(tx, config) if params.get("sections")
+                                        else tune_signals(tx, config, trim=params["trim"]))
                 edits += row["signal_tuning"].get("edits", 0)
             if op == "pair_route":
                 row["pair_route"] = route_pair(tx, config, **params)
                 edits += row["pair_route"]["edits"]
+                if opts.pair_routing.get("link", {}).get("matching"):
+                    # Settle signal transitions first. A stitch chosen for the
+                    # old via can occupy the only feasible new escape.
+                    from physpcb.agent.paired_route import _limits
+                    n = complete_link(tx, original.project, config, row["pair_route"],
+                                      _limits(tx, config)[1], signals_only=True)
+                    row["pair_route"]["edits"] += n
+                    edits += n
             if shared:
                 row["return_stitching"] = apply_shared_stitches(tx, config, original.project)
                 edits += len(row["return_stitching"]["placements"])
                 if not edits:
                     raise ValueError("No shared stitching site or signal edit within budget")
+            if op == "pair_route" and config.optimization.pair_routing.get("return_path"):
+                sites = apply_transfers(tx, original.project, config, row["pair_route"])
+                if sites:
+                    row["pair_route"]["return_transfers"] = sites
+                    row["pair_route"]["edits"] += len(sites)
+                    edits += len(sites)
+                if opts.pair_routing.get("link") or opts.pair_routing["corridor"].get("bridge_via"):
+                    from physpcb.agent.paired_route import _limits
+                    extra = complete_link(tx, original.project, config, row["pair_route"], _limits(tx, config)[1])
+                    row["pair_route"]["edits"] += extra
+                    edits += extra
+                    if extra and opts.pair_routing.get("link"):
+                        followup = apply_shared_stitches(tx, config, original.project)
+                        row["pair_route"]["link_stitching"] = followup
+                        edits += len(followup["placements"])
+                        row["pair_route"]["edits"] += len(followup["placements"])
             tx.refresh()
             _require_locks(tx, cp)
             row.update(sha256=sha256_file(tx.epcb2_path), edits=edits, lock_displacement_mm=0,
@@ -972,6 +1006,10 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
 
         def cand_replay(project):
             verify_design(project, cand)
+            if cand.get("signal_tuning", {}).get("ground_extensions"):
+                from physpcb.agent.pair_ground import verify_extensions
+                verify_extensions(project, cand["signal_tuning"]["ground_extensions"])
+                verify_detour(cand_best.project, project, cand["signal_tuning"].get("reference_detour"))
             if cand.get("pair_route"):
                 verify_pair(cand_best.project, project, cand["pair_route"])
             checked = _assess(project, cand_updated, None, dict(reasons=[], edits=cand["edits"]),
@@ -1050,7 +1088,10 @@ def optimize_project(src, out, config, *, verify_cli=True, bridge=None, experien
         planner.emit("selection", "failed" if decision["outcome"] == "REFUSED" else "passed",
                      decision["reason"], candidate=chosen["id"], sha256=chosen["sha256"])
     else:
-        front = pareto_front(rows)
+        pool = rows
+        if opts.pair_constraints:
+            pool = [r for r in rows if is_offline_compliant(r, require_file_verified=bool(opts.exploration))]
+        front = pareto_front(pool)
         chosen = min(front, key=lambda r: _rank(r, spec)) if front else origin
     primary_chosen = chosen
 

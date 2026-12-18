@@ -67,6 +67,8 @@ class SearchOptions:
     required_return_checks: tuple[str, ...] = CRITICAL_RETURN_CODES
     official_verify_budget: int = 2
     design_limits: dict = field(default_factory=dict)
+    pair_constraints: list = field(default_factory=list)
+    pair_routing: dict = field(default_factory=dict)
 
     def __post_init__(self):
         for name, limit in (("workers", 8), ("max_candidates", 32), ("max_rounds", 8)):
@@ -92,6 +94,12 @@ class SearchOptions:
         if self.design_limits or not isinstance(self.design_limits, dict):
             from physpcb.agent.design_limits import validate_design_limits
             validate_design_limits(self.design_limits)
+        if self.pair_constraints or not isinstance(self.pair_constraints, list):
+            from physpcb.physics.pair_sections import validate_pair_constraints
+            validate_pair_constraints(self.pair_constraints)
+        if self.pair_routing or not isinstance(self.pair_routing, dict):
+            from physpcb.physics.pair_sections import validate_pair_routing
+            validate_pair_routing(self.pair_routing)
         object.__setattr__(self, "required_return_checks", validate_return_checks(self.required_return_checks))
         if not 1 <= len(self.corners) <= 16 or self.corners[0] != Corner("nominal"):
             raise ValueError("Expected a nominal corner and at most 15 additional corners")

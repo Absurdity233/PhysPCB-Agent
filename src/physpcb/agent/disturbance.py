@@ -118,6 +118,8 @@ def select(rows, origin, spec):
             advice.append("先消除关键信号跨参考地分割或悬空地孤岛等必检回流违规，补打近端回流过孔后再复验。")
         if any(c["dfm"] or c["impedance"] for c in cs):
             advice.append("先处理原有间距、丝印和受控阻抗违规，再复算制造公差。")
+        if any(not p["passed"] for c in cs for p in c.get("pair_checks", ())):
+            advice.append("查看差分对各工况的参考地缺口、超限与无法估算的平行段，复核引出位置和叠层。")
         if any(c.get("pdn_passed") is False for c in cs) or (
                 origin.get("pdn_required") and not origin.get("pdn_verified")):
             advice.append("核对参考地和去耦焊位，按最差频段复核电容与回流路径。")

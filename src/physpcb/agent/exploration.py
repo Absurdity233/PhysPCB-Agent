@@ -111,8 +111,9 @@ def _constraint_residual(row, board, nominal, thin_delta):
     # impedance must not incur a penalty or affect least-change selection.
     error = max((abs(check["error_pct"]) for c in nominal["corners"] if c.get("impedance")
                  for check in c.get("impedance_checks", ())), default=0.)
+    violations = [p for c in nominal["corners"] for p in c.get("pair_checks", ()) if not p["passed"]]
     return dict(dfm=max(counts), impedance_severity=error/(100 + error),
-                impedance=max(c.get("impedance", 0) for c in nominal["corners"]),
+                impedance=max(c.get("impedance", 0) for c in nominal["corners"]) + len(violations),
                 return_path=max(c.get("return_path_violations", 0) for c in nominal["corners"]))
 
 

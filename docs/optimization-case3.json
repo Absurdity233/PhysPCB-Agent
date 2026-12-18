@@ -3,7 +3,7 @@
   "pcb_uuid": "31fcc6617aca97ff",
   "delivery_checkpoint": {
     "file": "delivery-checkpoint.json",
-    "sha256": "75bb82d8b4fa0a1cdbfb519354c187723099e7993a4de3cac0bc93dedadd3304",
+    "sha256": "2e0fd9c89c46611ee3af76f31570acd96c13fcf4d942e605a1bcdfba4bb731de",
     "resumed_from_sha256": null,
     "search_reused": false
   },
@@ -81,7 +81,9 @@
       "LAYER_TRANSITION_NO_RETURN_VIA"
     ],
     "official_verify_budget": 2,
-    "design_limits": {}
+    "design_limits": {},
+    "pair_constraints": [],
+    "pair_routing": {}
   },
   "selected": "c04",
   "candidates": [
@@ -449,7 +451,7 @@
       "uncertainty": {},
       "pdn_required": false,
       "pdn_verified": false,
-      "geometry_sha256": "4c37abc70bdc0e279357567c260af05ed6430d7fbbca397402773c40fc6372d4",
+      "geometry_sha256": "d8067a6796a82af1d797f9e5d84d85581512002c2ebd6cffd4475c50a6f882ce",
       "fidelity": "full"
     },
     {
@@ -468,7 +470,7 @@
       "sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
       "edits": 11,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
+      "geometry_sha256": "00df7151b22932d1f11a5c1ad3fe09c1aa61fd47f6a6081900dcbeb2c4c78bdb",
       "round": 1,
       "fidelity": "adaptive",
       "coarse": {
@@ -654,7 +656,7 @@
       "sha256": "8d863e96b582b9864caf519bcfbb402d23a408726d25ecdbd8c335dd7f4cc4b4",
       "edits": 19,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "8aad73f04e780bdd9cecfe5ad3d047c45ff5f271e6cecc7c4586d488a453ee09",
+      "geometry_sha256": "b6c525fefd9d4692901abafe2238b8eb9b1b2082e721421291622518289cc6d0",
       "round": 1,
       "fidelity": "coarse",
       "coarse": {
@@ -703,7 +705,7 @@
       "sha256": "747531fe0131e705b6f95f740edd3af298a3660bdc86b9398b02f13e73fef563",
       "edits": 44,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "5e4b0a34ce9c58b9c1497309bf8319c28274baec204171793a8d8f154a1ea179",
+      "geometry_sha256": "c33ead14da648977aa630194e554ccdf484ea4e444fd45f561581571c3b9304b",
       "round": 1,
       "fidelity": "coarse",
       "coarse": {
@@ -750,7 +752,7 @@
       "sha256": "ef39697d5426e84722b2145b9bda7c8c987c21c09edb4befed6260b60f0d5a7a",
       "edits": 44,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "7bdf894765aac45e263b4bfc05553450d677d5a434443f7d12e9871545e596f7",
+      "geometry_sha256": "d366f04339bfa0844c269ce34874864c2e69860794742971d15da0e81016cba7",
       "round": 1,
       "fidelity": "full",
       "coarse": {
@@ -1216,7 +1218,7 @@
       "sha256": "43ba55ba52242e7f973f799d4c305b0138a8f33be6d296e258215befb6508699",
       "edits": 25,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "f74b2c5beaecc7bfd42d9ef7e2a45acf1930f293f9c7d8a39dc7db286cb9db81",
+      "geometry_sha256": "9a8b11d869bc16b7580ad6978560f5f7dac85e58e830a61a11f2d31698e03300",
       "round": 1,
       "fidelity": "adaptive",
       "coarse": {
@@ -1389,7 +1391,7 @@
       "sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
       "edits": 11,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
+      "geometry_sha256": "00df7151b22932d1f11a5c1ad3fe09c1aa61fd47f6a6081900dcbeb2c4c78bdb",
       "round": 1,
       "fidelity": "edit",
       "duplicate_of": "c01"
@@ -1412,7 +1414,7 @@
       "sha256": "f44a5a19e9eccdc4423bf0d5b10eefbeb68ccde8f040b3eae5ce482abf80dacf",
       "edits": 25,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "8bf95062380d35eecfe0e5dc2bd500469f3cf060d0d226509b68a92b3f839694",
+      "geometry_sha256": "678d83d060d029f2de950291b1ae60cee2d3c7e9395bb0605b3ad9de4cf694a8",
       "round": 1,
       "fidelity": "adaptive",
       "coarse": {
@@ -1613,7 +1615,7 @@
       "sha256": "71d9aa27c3567ae728528a6ec55a215b869a0d3703dba66cd59e8666b829dd16",
       "edits": 11,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "13e2a72554c22e8ab89be5186128a3084c6530996a68aecf43e2ae97d335dde1",
+      "geometry_sha256": "00df7151b22932d1f11a5c1ad3fe09c1aa61fd47f6a6081900dcbeb2c4c78bdb",
       "round": 1,
       "fidelity": "edit",
       "duplicate_of": "c01"
@@ -1638,7 +1640,7 @@
       "sha256": "e4dd3f43fb9537e769d7b9edc9553f98fa8bd8fd69a0f24825fd42f3cee3675b",
       "edits": 34,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "e251441b70895375b6af9f3d4f62ac46c058eed46603a41d6844771f47e06be6",
+      "geometry_sha256": "7f9b099bb2374693a404cd840a7acdfdd0fc8484e9aadd96334bce4aa3cdbb81",
       "round": 1,
       "fidelity": "full",
       "coarse": {
@@ -2113,7 +2115,7 @@
       "sha256": "5262bf6e59b11e93d37b21957ff2b5851367a20d598b3d249339b21b30310558",
       "edits": 31,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "fb9dd49cdefe0f974586f7fab148494562ae8ddaa7e9412fe88107a936984cec",
+      "geometry_sha256": "67c566fe7e952ce8f6b9291e96c43513736b11b7b76f4f8aa456a94b15d22e1e",
       "round": 1,
       "fidelity": "full",
       "coarse": {
@@ -2630,7 +2632,7 @@
       "sha256": "23652b39eafbd4addc638502d907aa8a842f9656a776a205547c7a5590a78217",
       "edits": 13,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "99f3d891f447b2b22de98441a0805f56910145e9a4d8d6af61a36e3afc2393a5",
+      "geometry_sha256": "16e60921721427a9be7f077952012bf530ef7f07de06cfbebd02c56ec98d541c",
       "round": 2,
       "fidelity": "adaptive",
       "coarse": {
@@ -2806,7 +2808,7 @@
       "sha256": "6b2d98dcc55fa8e9f2ee23bd137a12ef82836dba733b16e63cc3a55bb71b13fc",
       "edits": 19,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "dcfd4ee7adefeaceb613c02c083b0bc2a4857861b172ad3cb4cc39fa474ceb98",
+      "geometry_sha256": "2a83a94d4ecad27b122f065927cf9302fa1acf2c14f3751fa6191890a19ac3e4",
       "round": 2,
       "fidelity": "adaptive",
       "coarse": {
@@ -2981,7 +2983,7 @@
       "sha256": "45ecce564ef3b1bac963d9fcd851ace39efbc02651fced0966b88e1c8f3dd574",
       "edits": 44,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "3d44d963ac54fe86a7fc900c808f201cfeef7b82bba52b359321d81d427d9b1e",
+      "geometry_sha256": "dca9d85a49a7a688d61deedb40ead6c74d2f1b7e7cb910795b4b9e7043571ee4",
       "round": 2,
       "fidelity": "full",
       "coarse": {
@@ -3462,7 +3464,7 @@
       "sha256": "88422bfdae45c0cba1af302bc9a8e8f1b915fcaddd031c2dbe0b865d2323b54d",
       "edits": 19,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "f5d2c066f47617f4b23cf2d5bef1f76c4c859ff74dab382a6184b6ba95686dc6",
+      "geometry_sha256": "756104169ce449b95886b15d5010e24ab0d1a1b58d1455bea23c66bba3c82898",
       "round": 2,
       "fidelity": "adaptive",
       "coarse": {
@@ -3638,7 +3640,7 @@
       "sha256": "fc635ff2fb9cac3b9c7ee01cbd4e10ccac5a514d351296817fd7d0d90ced5550",
       "edits": 19,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "e967bd81c36c26edc1b478ac0e8974e985efa8c36fda1cdfc47bc9467dad8484",
+      "geometry_sha256": "e686a3a4eacaea88d4de448d1e07392c9f577a04746b2c6dea28973e1a448add",
       "round": 2,
       "fidelity": "adaptive",
       "coarse": {
@@ -3814,7 +3816,7 @@
       "sha256": "5851a6f995c3f038731470aac4fcb0044239147b0cd482f45d541664100988f3",
       "edits": 19,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "524d1aa1cc48bddfb444798c2b7f1ff2d96839bfa761138411706968e23a6325",
+      "geometry_sha256": "5781da9c8210c77b681db3bbe001ab13a2390ba95b329486b5d893efe1004129",
       "round": 2,
       "fidelity": "adaptive",
       "coarse": {
@@ -3989,7 +3991,7 @@
       "sha256": "5fde84fc2525b43d20dbaabfb5b655afc000f7ca18423f2c9e9ffc3d70128949",
       "edits": 19,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "9c8e5512e47184079e13ce928e84b163bf2da19e9895efd8e5d18f0a12d713b8",
+      "geometry_sha256": "b71623eb7931921c258aa29415cfcbab3d90f0a22bf65d2aba1c46dbd3ff8d72",
       "round": 2,
       "fidelity": "coarse",
       "coarse": {
@@ -4039,7 +4041,7 @@
       "sha256": "16a5cce151a993260aaa3d1aabf8dacd2c7162ca53ec39d8e1f84c5dcb53bff2",
       "edits": 44,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "1441543287573d7e4ed9f89ccff86dcd217b50b0e0d6b0d487491e234d6c1eee",
+      "geometry_sha256": "1a72ff02f0048f1b99a96bb43bc3fee6ffa94fed137a80966fb5ca287d4f5057",
       "round": 2,
       "fidelity": "coarse",
       "coarse": {
@@ -4089,7 +4091,7 @@
       "sha256": "11c406f72608afcfa33dde2c5bece22ed2e56ae8f88cf7997d92ddf7955d859a",
       "edits": 34,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "79bcabca516347d6653d48f21a799de80a9c50e148a09c76c43b27a6d418513b",
+      "geometry_sha256": "d26d61c3179b617c28ebc723c945e2c0c721019984aff5cf191b224153638cca",
       "round": 2,
       "fidelity": "coarse",
       "coarse": {
@@ -4151,7 +4153,7 @@
       "sha256": "807a07cc0b16f0dac7c30da8f3795112857207bb2ad88e8f9aae216d9374dad1",
       "edits": 13,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "a977e11e155bd97a2777064a649df5214839e172fc6482d7547ea5bb7e35bb41",
+      "geometry_sha256": "d562328cf794866140ef01598211b7f9588e645e037f45d244b0b65c468b1905",
       "round": 3,
       "fidelity": "coarse",
       "coarse": {
@@ -4203,7 +4205,7 @@
       "sha256": "fccd2be5a24b416508d99024a9e10e90c601fa319b9371011eeb25d62da167f1",
       "edits": 24,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "6a61a4d77322bd0ce2dc8813be343e5b8b47552390b446eb0b2d285b614ff124",
+      "geometry_sha256": "84713f24e8f75911d6707c78c5fb121ee62a6bd4ef6bffe8da5fac82056472a2",
       "round": 3,
       "fidelity": "adaptive",
       "coarse": {
@@ -4380,7 +4382,7 @@
       "sha256": "aaba580d2fed815d7f7b8b273972d1d748e628c767174194f845ed76370a12e9",
       "edits": 19,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "928c87659a8ded8880cd0939fe3c5e21263a4706805cd53b06c684b7f88a4d33",
+      "geometry_sha256": "d14d427fb329fd965a6e8199faf99d77bbb270acb9a1be8211bbd5ef3e33474e",
       "round": 3,
       "fidelity": "adaptive",
       "coarse": {
@@ -4558,7 +4560,7 @@
       "sha256": "8d85fd18384ed0294a317122a844b4864cee04fb5cf3f6e723f58bc640cc0a95",
       "edits": 38,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "5fba875cdb124449b2761e3b742957204278e092aaede109bf6fbdc5c8fd25c8",
+      "geometry_sha256": "b0b5dc632ff8c1995651f7046cfaf7a060545ba9699414ecfceaa18f1e950adc",
       "round": 3,
       "fidelity": "coarse",
       "coarse": {
@@ -4609,7 +4611,7 @@
       "sha256": "4cf6ac820e1f240e07cd2d1052ec93737132c107804631353f77a70b6c937099",
       "edits": 24,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "debbe0013f078e9a822469c5ea568e01fa9a24fadf95f0f038333413ebc90b38",
+      "geometry_sha256": "8f3ea9798b0fa421d73dafef44a34d12abebb9c49de6862503bcad3fc79d5f96",
       "round": 3,
       "fidelity": "coarse",
       "coarse": {
@@ -4660,7 +4662,7 @@
       "sha256": "3143a5d5768b496b05f63418149a6142939c981e1bf34b515207517616498515",
       "edits": 34,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "b0277f7a7a0d52f818c26ee71d418b7211a3a03ae4efd3071bd6407e7d4f785a",
+      "geometry_sha256": "569a425517d06d741e8fab098c647ccdd7b262af4386722d839186c7fb2c695a",
       "round": 3,
       "fidelity": "adaptive",
       "coarse": {
@@ -4828,7 +4830,7 @@
       "sha256": "183d4ea75064e579cb557c7c58810d7f8e0b8f6d0e9f17e4e5b8852c7fadd1ad",
       "edits": 25,
       "lock_displacement_mm": 0,
-      "geometry_sha256": "1524089bbf7a5753fb92f63d8c82072f24bf0c49ad004feb1775d1599ffd6953",
+      "geometry_sha256": "d8f1e90f976a6040fe6952490bc3f0eecd7d01630d18bd4e6d0ab8aa3c3eae36",
       "round": 3,
       "fidelity": "adaptive",
       "coarse": {
@@ -5412,14 +5414,14 @@
       }
     },
     "timings_s": {
-      "baseline_s": 0.4327,
-      "search_s": 7.3356,
-      "trial_edit_s": 2.6049,
-      "coarse_s": 0.4741,
-      "adaptive_s": 2.061,
-      "full_s": 2.1888,
-      "final_verify_s": 0.6345,
-      "total_s": 8.4761
+      "baseline_s": 0.2434,
+      "search_s": 4.1151,
+      "trial_edit_s": 1.4188,
+      "coarse_s": 0.2303,
+      "adaptive_s": 1.2385,
+      "full_s": 1.2225,
+      "final_verify_s": 0.3632,
+      "total_s": 4.7695
     }
   },
   "exploration": {

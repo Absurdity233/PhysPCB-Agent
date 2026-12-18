@@ -65,6 +65,55 @@ def _strategy(item):
                       f'最宽工况线间距 {pair["wide_gap_mil"]:.3f} mil')
         output.append(f'标称差分阻抗估算 {pair["before_ohm"]} → {pair["after_ohm"]} Ω。'
                       '全网估算不能保证每个局部截面达标。')
+        if pair.get("fanout_trials"):
+            move = pair.get("via_move")
+            action = (f'{_text(move["net"])} 过孔移动 {move["distance_mil"]:.2f} mil'
+                      if move else "保留原信号孔位")
+            output.append(f'比较 {len(pair["fanout_trials"])} 种扇出方案，{action}。')
+        for net, chain in pair.get("chain", {}).items():
+            ends = [f'{_text(p["designator"])}.{_text(p["pin"])}' for p in chain["terminals"]]
+            spans = " + ".join(f'L{s["layer"]} {s["length_mil"]:.2f}' for s in chain["spans"])
+            output.append(f'{_text(net)} 从 {ends[0]} 到 {ends[1]}，各段长度为 {spans} mil。')
+        if pair.get("chain"):
+            output.append(f'重布 {len(pair["rerouted_terminals"])} 个焊盘引出段。')
+        if pair.get("joint_trials"):
+            output.append(f'选中引出方案比较了 {len(pair["joint_trials"])} 组交叉点绕行。')
+        if gains := pair.get("joint_gain_pct_points"):
+            gain = "、".join(f"{_text(n)} {v:+.2f}" for n, v in gains.items())
+            output.append(f'相对邻线绕行前，补地后足宽可达覆盖率变化为 {gain} 个百分点。')
+        for site in pair.get("return_transfers", []):
+            gain = "、".join(f"{_text(n)} {v:+.2f}" for n, v in site["gain_pct_points"].items())
+            output.append(f'第 {site["layer"]} 层在 {_text(site["xy_mil"])} mil 增设 {_text(site["ground"])} '
+                          f'过孔，重铺前足宽可达投影变化为 {gain} 个百分点。')
+        if bridge := pair.get("bridge"):
+            output.append(f'{_text(bridge["signal"])} 新增双面地孔和 {bridge["length_mil"]:.2f} mil 连续参考地。')
+        if shift := pair.get("link",{}).get("tuning",{}).get("spread"):
+            output.append(f'{_text(shift["net"])} 横移 {shift["offset_mil"]:.2f} mil，'
+                          f'调宽后平行区长 {shift["overlap_mil"]:.2f} mil。')
+        for change in pair.get("section_refinements", []):
+            output.append(f'线段 {_text(change["line"])} 调宽 {change["before_width_mil"]:g} → '
+                          f'{change["after_width_mil"]:g} mil，相关截面最坏工况绝对偏差 '
+                          f'{change["before_worst_error_ohm"]:.2f} → {change["after_worst_error_ohm"]:.2f} Ω。')
+    operation = item.get("pair_route") or item.get("signal_tuning") or {}
+    ribbons = [p for p in operation.get("ground_extensions", []) if "polygon_mil" in p]
+    if ribbons:
+        output.append(f'新增 {len(ribbons)} 条参考地铜带，新增接地孔 {sum("stitch" in p for p in ribbons)} 个，'
+                      f'重铺前估算补铜 {sum(p["added_mm2"] for p in ribbons):.3f} mm²。')
+        bridges = [p["pad_anchors"] for p in ribbons if p.get("pad_anchors")]
+        if bridges:
+            pins = "、".join(sorted({_text(label) for row in bridges for label in row.values()}))
+            output.append(f'其中 {len(bridges)} 条铜带搭接地焊盘 {pins}。')
+    for detour in [operation.get("reference_detour"), *operation.get("additional_detours", [])]:
+        if not detour:
+            continue
+        if detour.get("same_layer"):
+            output.append(f'同层 {_text(detour["net"])} 等长移线 {detour["offset_mil"]:.2f} mil，'
+                          f'{_text(detour["signal"])} 线宽 {detour["before_width_mil"]:.2f} → '
+                          f'{detour["after_width_mil"]:.2f} mil，局部最坏阻抗偏差 '
+                          f'{detour["before_worst_error_ohm"]:.2f} → {detour["after_worst_error_ohm"]:.2f} Ω。')
+            continue
+        output.append(f'参考层第 {detour["layer"]} 层的 {_text(detour["net"])} 绕行增加 '
+                      f'{detour["added_length_mil"]:.2f} mil，补地铜 {len(detour["patches"])} 处。')
     for result in item.get("signal_tuning", {}).get("results", []):
         output.append(f'{_text(result["net"])} 标称阻抗估算 {_number(result["before_ohm"])} → '
                       f'{_number(result["after_ohm"])} Ω，目标 {_number(result["target_ohm"])} Ω')
@@ -223,30 +272,114 @@ def _pdn_details(record):
             f'缺少完整偏压或温度曲线的去耦器件 {sum(bool(m["uncharacterized"]) for m in materials.values())} 个。</p>')
 
 
+def _path_section(path):
+    if not path:
+        return ""
+    if not path["verified"]:
+        return '<p class="warn">地铜几何不完整，无法核实回流通道。</p>'
+    reach = path["reachable"]
+    rows = [f'<tr><td>{_text(n)}</td><td>{path["connected"]["reference_pct"][n]:.2f}%</td>'
+            f'<td>{pct:.2f}%</td></tr>' for n, pct in reach["reference_pct"].items()]
+    lands = []
+    for p in path["pads"]:
+        hops = p["min_transfers"]
+        state = "未找到足宽通道" if hops is None else (f"换层 {hops} 次" if hops else "同层")
+        lands.append(f'<tr><td>{_text(p["net"])}</td><td>{_text(p["pin"])} · {_text(p["pad"])}</td>'
+                     f'<td>{p["projected_mil"]:.2f}</td><td>{state}</td></tr>')
+    vias = [f'<tr><td>{_text(t["net"])}</td><td>{_text(t["signal_mil"])}</td>'
+            f'<td>{_text(t["return_mil"])}</td><td>{_number(t["distance_mil"], ".2f")}</td></tr>'
+            for t in path["transitions"]]
+    return (f'<h3>地焊盘与跨层回流</h3><p>按 {path["width_mil"]:g} mil 走廊复查连通的地铜、焊盘、地线和孔环，'
+            f'扣除钻孔后，足宽可达区域的最长投影缺口为 {reach["max_reference_gap_mil"]:.2f} mil。'
+            '仅作标称几何诊断，孔距为中心直线距离。此项不替代参考面和分段阻抗检查。</p>'
+            + _table(["信号", "连通地铜投影", "足宽可达投影"], rows)
+            + _table(["信号", "缺口下的地焊盘", "相交 mil", "到主地"], lands)
+            + _table(["信号", "信号孔位置 mil", "最近可用地孔 mil", "孔距 mil"], vias))
+
+
+def _link_section(link):
+    if not link:
+        return ""
+    trace = link["trace"]
+    legs = "，".join(_text(" → ".join([p["source"],*p["series"],p["downstream_net"]])) for p in trace["legs"])
+    branches = "、".join(f'{_text(t["pin"])} {t["length_mil"]:.2f} mil' for t in trace["branches"])
+    rows = []
+    for p in trace["paths"]:
+        values = (" / ".join(p["pins"]), " / ".join(f"{v:.2f}" for v in p["planar_mil"]),
+                  f'{p["skew_mil"]:.6f}', " / ".join(map(str,p["via_counts"])),
+                  " / ".join(f"{v:.2f}" for v in p["unpaired_mil"]))
+        rows.append("<tr>"+"".join(f"<td>{_text(v)}</td>" for v in values)+"</tr>")
+    ends = _table(["终点","平面长度 mil","长度差 mil","过孔数","无可估平行投影 mil"], rows)
+    if match := link.get("matching"):
+        limits = match["limits"]
+        ends += (f'<p>两组主路径的长度差上限为 {limits["max_skew_mil"]:g} mil。'
+                 f'最长足宽参考地缺口 {match["max_reference_gap_mil"]:.2f} mil，'
+                 f'上限 {limits["max_reference_gap_mil"]:g} mil。'
+                 f'两组共用且估值达标的单段连续横向覆盖最长 {match["supported_in_band_mil"]:.2f} mil，'
+                 f'下限 {limits["min_supported_in_band_mil"]:g} mil。平面等长与孔数相同无法证明传播时延相同。</p>')
+    c = link["corridor"]
+    support = _table(["电阻后网络（含支路）","足宽覆盖率","最长连续覆盖 mil","最长缺口 mil"], [
+        f'<tr><td>{_text(n)}</td><td>{v:.2f}%</td><td>{c["longest_run_mil"][n]:.2f}</td>'
+        f'<td>{c["longest_gap_mil"][n]:.2f}</td></tr>' for n,v in c["supported_pct"].items()])
+    rows = []
+    for p in link["upstream_sections"]+link["sections"]:
+        label = "器件前" if p["stage"]=="upstream" else "器件后"
+        ok = p["within_target"] and p["supported_mil"] >= p["overlap_mil"]
+        rows.append(f'<tr class="{"good" if ok else "warn"}"><td>{label}</td><td>{p["layer"]}</td>'
+                    f'<td>{p["width_mil"]:g} / {p["mate_width_mil"]:g}</td><td>{p["gap_mil"]:.2f}</td>'
+                    f'<td>{p["overlap_mil"]:.2f}</td><td>{p["supported_mil"]:.2f}</td>'
+                    f'<td>{_number(p["estimated_ohm"])}</td></tr>')
+    fields = _table(["位置","层","线宽 mil","净距 mil","平行投影 mil","足宽横向覆盖 mil","标称估算 Ω"],rows)
+    return (f'<section><h2>跨串联器件的差分链路</h2><p>{legs}。长度不含器件内部与过孔孔壁。</p>'
+            + (f'<p>独立支路为 {branches}，未计入主路径。</p>' if branches else "")
+            + ends + support + f'<p class="warn">下表统一采用理想参考面的二维电容矩阵估算，'
+            f'地铜沿两侧各保留 {link["width_mil"]/2:g} mil 后检查横向覆盖。短投影、远距离投影和缺地段需复查。'
+            '未计算非平行段、器件和换层的三维阻抗，不能据此认定全程达标。</p>'+fields+'</section>')
+
+
 def _pair_section(data):
     review = data.get("pair_review")
     if not review:
         return ""
     sections = "".join(
-        f'<tr class="{"good" if s["within_target"] else "warn"}"><td>{s["layer"]}</td><td>{s["width_mil"]}</td><td>{s["gap_mil"]}</td>'
-        f'<td>{s["overlap_mil"]}</td><td>{s["estimated_ohm"]}</td></tr>'
+        f'<tr class="{"good" if s["within_target"] else "warn"}"><td>{s["layer"]}</td><td>{s["width_mil"]} / {s["mate_width_mil"]}</td><td>{s["gap_mil"]}</td>'
+        f'<td>{s["overlap_mil"]}</td><td>{s["supported_mil"]}</td><td>{s["estimated_ohm"]:.2f}</td>'
+        f'<td>{"二维场解" if s.get("method") == "matrix_fvm" else "等宽公式"}</td></tr>'
         for s in review["parallel_sections"])
+    ref = review["reference"]
+    required = ("逐工况执行差分对约束。" if review["constraints_required"] else
+                "逐工况检查链路等长、换层、参考地和共用截面，未要求全程阻抗达标。"
+                if review.get("link", {}).get("matching") else "分段结果仅供复查，未配置差分对约束。")
+    unknown = [f'<tr><td>{_text(" / ".join(s["lines"]))}</td><td>{s["layer"]}</td>'
+               f'<td>{s["width_mil"]} / {s["mate_width_mil"]}</td><td>{s["overlap_mil"]}</td></tr>'
+               for s in review["unmodelled_sections"]]
+    missing = ("<details><summary>无法估算的平行区</summary>" +
+               _table(["线段", "层", "两侧线宽 mil", "重叠长度 mil"], unknown) + "</details>") if unknown else ""
     segments = "".join(
         f'<tr><td>{_text(s["net"])}</td><td>{_text(s["line"])}</td><td>{s["layer"]}</td>'
         f'<td>{s["width_mil"]}</td><td>{s["length_mil"]}</td><td>{_text(s["reference_net"] or "—")}</td>'
         f'<td>{s["ground_overlap_pct"]:.1f}%</td></tr>' for s in review["segments"])
     coverage = "、".join(f'{v:g}%' for v in review["trunk_reference_pct"]) or "未知"
+    corridor = ""
+    if c := review.get("corridor"):
+        rows = [f'<tr><td>{_text(n)}</td><td>{pct:.2f}%</td><td>{c["longest_run_mil"][n]:.2f}</td>'
+                f'<td>{c["longest_gap_mil"][n]:.2f}</td></tr>' for n, pct in c["supported_pct"].items()]
+        corridor = (f'<p>按中心线两侧合计 {c["width_mil"]:g} mil 宽度复查对面主地铜，换层处分开计长。</p>'
+                    + _table(["网络", "足宽覆盖率", "最长连续覆盖 mil", "最长缺口 mil"], rows))
     return f"""<section><h2>差分对逐段复查 · {_text(review["pair"])}</h2>
-<p class="warn"><b>全程阻抗尚未验证。</b> {review["out_of_target_sections"]} 个平行区估算超限。
-主干线段在对面主地铜的投影覆盖率为 {coverage}。覆盖不完整时，下表的理想参考面假设不成立。</p>
-<p>最终文件走线长度差 {review["skew_mm"]:.6f} mm，标称最小线间距 {review["min_gap_mil"]} mil。
-交付判定使用全网阻抗估算。下表只估算等宽平行投影区，假设参考面完整。短段、变宽、过孔和弯角仍需场求解或测量。</p>
+<p class="warn"><b>全程阻抗尚未验证。</b> {review["out_of_target_sections"]} 个平行区估算超出 ±{review["section_tolerance_pct"]:g}%，
+另有 {len(unknown)} 个平行区无法估算。{required}</p>
+<p>参考地 {_text(ref["reference_net"])}，两线中较低的全长覆盖率为 {ref["min_reference_pct"]:.2f}%，
+最长连续缺口为 {ref["max_reference_gap_mil"]:.3f} mil。主干线段在对面主地铜的投影覆盖率为 {coverage}。覆盖不完整时，下表的理想参考面假设不成立。</p>
+{corridor}{_path_section(review.get("return_path"))}<p>最终文件走线长度差 {review["skew_mm"]:.6f} mm，标称最小线间距 {review["min_gap_mil"]} mil。
+下表采用理想微带截面，不等宽平行段以二维电容矩阵估算。连续覆盖长度按两条中心线之间整条横截面都有主地铜的区间累加。短段、变宽、过孔和弯角仍需三维求解或测量。</p>
 <div class="table"><table><thead><tr><th>层</th><th>宽度 mil</th><th>线间距 mil</th>
-<th>平行长度 mil</th><th>标称估算 Ω</th></tr></thead><tbody>{sections}</tbody></table></div>
+<th>平行长度 mil</th><th>完整覆盖长度 mil</th><th>标称估算 Ω</th><th>方法</th></tr></thead><tbody>{sections}</tbody></table></div>{missing}
 <details><summary>逐段查看对面主地铜在走线中心线下的覆盖率</summary>
 <p>按连通地铜与线段的投影交集计算。覆盖率仅反映几何重合，实际回流还受缝合孔和绕行路径影响。</p>
 <div class="table"><table><thead><tr><th>网络</th><th>线段</th><th>层</th><th>宽度 mil</th>
-<th>长度 mil</th><th>对面地网</th><th>覆盖率</th></tr></thead><tbody>{segments}</tbody></table></div></details></section>"""
+<th>长度 mil</th><th>对面地网</th><th>覆盖率</th></tr></thead><tbody>{segments}</tbody></table></div></details></section>
+{_link_section(review.get("link"))}"""
 
 
 def _delivery_section(data):
@@ -255,7 +388,7 @@ def _delivery_section(data):
         return ""
     labels = dict(analysis="求解", electrical="电热", elements="元件载流与温升",
                   dfm="DFM", impedance="受控阻抗", return_path="回流路径", topology="拓扑", pdn="PDN",
-                  design_limits="设计裕量与改版预算")
+                  pair_constraints="差分对参考地与分段阻抗", design_limits="设计裕量与改版预算")
     passed = delivery["offline_passed"]
     details = " · ".join(labels.get(key, _text(key)) + ("通过" if value else "未通过" if value is False else "未要求")
                          for key, value in delivery["checks"].items())
@@ -281,6 +414,7 @@ def _delivery_section(data):
            + _table(["工况", "元件", "铜层", "指标", "计算值", "上限"], rows) if rows else "")
         + ("<p>以下必检回流违规会同步拦截选优、拒修判定与最终放行。</p>"
            + _table(["工况", "违规类型", "网络", "目标", "说明"], ret_rows) if ret_rows else "")
+        + _pair_gates(data)
         + _design_limits(data)
     )
 
@@ -570,3 +704,30 @@ def render_optimization(data: dict) -> str:
 <h2>工程快照</h2><dl><dt>PCB UUID</dt><dd>{_text(data.get("pcb_uuid"))}</dd>
 <dt>原板 .epcb2 SHA-256</dt><dd>{_text(data.get("original_sha256"))}</dd>
 <dt>选中方案 .epcb2 SHA-256</dt><dd>{_text(data.get("best_sha256"))}</dd></dl></main></body></html>"""
+
+
+def _pair_gates(data):
+    labels = dict(missing_pair="缺少差分对", unsupported_stackup="不支持的叠层",
+                  invalid_link="链路未验证", unpaired_path="存在无可估平行投影的走线",
+                  unverified_reference="参考地未验证", min_reference_pct="覆盖率不足",
+                  max_reference_gap_mil="中心线缺口过长", strip_gap="线间地铜缺口过长",
+                  unmodelled_section="缺少可验证截面", max_section_error_pct="分段阻抗超限",
+                  max_skew_mil="长度差超限", equal_via_count="过孔数不等",
+                  min_supported_in_band_mil="共用达标截面的连续地铜不足")
+    rows = []
+    for corner in data.get("verified_corners", []):
+        for check in corner.get("pair_checks", []):
+            failures = "、".join(labels.get(k, k) for k in check["failed"]) or "通过"
+            if check.get("constraints_required") is False:
+                failures = "连通已验证，截面仅诊断"
+            worst = max((s["error_pct"] for s in check.get("sections", [])+check.get("upstream_sections", [])
+                         if s["error_pct"] is not None),
+                        default=None)
+            rows.append(f'<tr><td>{_text(corner["name"])}</td><td>{_text(check["pair"])}</td>'
+                        f'<td>{_text(check["reference_net"])}</td><td>{_number(check.get("min_reference_pct"))}</td>'
+                        f'<td>{_number(check.get("max_reference_gap_mil"))}</td><td>{_number(worst)}</td>'
+                        f'<td>{_text(failures)}</td></tr>')
+    if not rows:
+        return ""
+    return "<h3>差分对逐工况交付检查</h3>" + _table(
+        ["工况", "差分对", "参考地", "最低覆盖率 %", "最长中心线缺口 mil", "最大可估偏差 %", "判定"], rows)

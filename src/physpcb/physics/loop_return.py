@@ -854,7 +854,8 @@ def analyze_loop_and_return(
 
 
 def _ground_planes(
-    copper: CopperModel, *, min_island_area_mm2: float = 15.0,
+    copper: CopperModel, *, min_island_area_mm2: float = 15.0, require_pad: bool = False,
+    main_roots: dict | None = None,
 ) -> Tuple[
     Dict[int, Dict[str, BaseGeometry]],
     Dict[Tuple[int, str], List[Tuple[float, float]]],
@@ -890,8 +891,11 @@ def _ground_planes(
                 by_layer[item.layer_id].append(item.shape)
             regions[root] = {lid: unary_union(polys) for lid, polys in by_layer.items()}
         main = max(components, key=lambda root: (len(pads[root]), sum(g.area for g in regions[root].values())))
-        for lid, geom in regions[main].items():
-            refs[lid][net] = geom
+        if not require_pad or pads[main]:
+            if main_roots is not None:
+                main_roots[net] = main
+            for lid, geom in regions[main].items():
+                refs[lid][net] = geom
         for root in sorted(components):
             if root == main:
                 for i in components[root]:

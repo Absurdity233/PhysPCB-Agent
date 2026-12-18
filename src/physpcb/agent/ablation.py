@@ -47,6 +47,13 @@ def register(sub):
 
 
 def _digest(obj):
+    # Preserve the frozen benchmark fingerprints of projects that predate
+    # pair screening. Every active rule remains part of the configuration.
+    if isinstance(obj, dict) and {"power_spec", "pcb_uuid", "optimization"} <= obj.keys():
+        opts = obj["optimization"]
+        if isinstance(opts, dict):
+            empty = {"pair_constraints": [], "pair_routing": {}}
+            obj = dict(obj, optimization={k: v for k, v in opts.items() if k not in empty or v != empty[k]})
     return sha256(json.dumps(obj, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
