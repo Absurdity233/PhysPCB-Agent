@@ -9,6 +9,7 @@ from shapely.geometry import Point
 
 from physpcb.copper import pad_shape
 from physpcb.physics.loop_return import _is_gnd_net
+from physpcb.physics.pair_delay import link_delay, validate_delay
 from physpcb.physics.pair_field import solve_pair_field
 from physpcb.physics.pair_sections import (
     axis,
@@ -86,12 +87,14 @@ def validate_link(policy):
         if (
             len(ends) != 2
             or not isinstance(opts, dict)
-            or set(opts) - {"ground_tie", "spread_only"} != {*bounds, "equal_via_count"}
+            or set(opts) - {"ground_tie", "spread_only", "delay"} != {*bounds, "equal_via_count"}
             or type(opts.get("spread_only", False)) is not bool
-            or (opts.get("spread_only") and (not pitch or opts["equal_via_count"]))
+            or (opts.get("spread_only") and (not pitch or (opts["equal_via_count"] and "delay" not in opts)))
             or type(opts["equal_via_count"]) is not bool
         ):
             raise ValueError("Invalid two-orientation link matching policy")
+        if "delay" in opts:
+            validate_delay(opts["delay"])
         for k, limit in bounds.items():
             if type(opts[k]) not in (int, float) or not 0 <= opts[k] <= limit:
                 raise ValueError(f"Invalid link matching {k}")
@@ -375,6 +378,9 @@ def link_check(board, policy, planes, stack, target, tolerance, rule=None):
             "max_reference_gap_mil": worst <= opts["max_reference_gap_mil"],
             "min_supported_in_band_mil": supported >= opts["min_supported_in_band_mil"],
         }
+        if "delay" in opts:
+            extra["delay"] = link_delay(board, trace, stack, target, opts["delay"])
+            checks["max_skew_ps"] = extra["delay"]["passed"]
         failed.extend(k for k, ok in checks.items() if not ok)
         extra["matching"] = {
             "limits": opts,

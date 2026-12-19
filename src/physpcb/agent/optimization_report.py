@@ -317,6 +317,19 @@ def _link_section(link):
                  f'上限 {limits["max_reference_gap_mil"]:g} mil。'
                  f'两组共用且估值达标的单段连续横向覆盖最长 {match["supported_in_band_mil"]:.2f} mil，'
                  f'下限 {limits["min_supported_in_band_mil"]:g} mil。平面等长与孔数相同无法证明传播时延相同。</p>')
+    if delay := link.get("delay"):
+        values = []
+        for p in delay["paths"]:
+            cells = [" / ".join(p["pins"])]
+            cells += [" / ".join(f"{x:.3f}" for x in p[k]) for k in ("planar_ps", "via_ps", "total_ps")]
+            cells.append(f'{p["signed_skew_ps"]:+.4f}')
+            values.append("<tr>"+"".join(f"<td>{_text(v)}</td>" for v in cells)+"</tr>")
+        ends += (f'<h3>标称传播时延估算</h3><p>两种方向最大时差 {delay["max_skew_ps"]:.4f} ps，'
+                 f'限值 {delay["limit_ps"]:g} ps。单孔穿板 {delay["barrel_ps"]:.3f} ps，'
+                 f'附加寄生时延 {delay["via_excess_ps"]:.3f} ps。</p>'
+                 + _table(["终点", "平面 ps", "过孔 ps", "合计 ps", "前者减后者 ps"], values)
+                 + '<p class="warn">按理想参考面上的独立微带线估算。缺地、耦合、器件和支路反射未建模，'
+                   '需通过三维场解或实测确认电气时序。</p>')
     c = link["corridor"]
     support = _table(["电阻后网络（含支路）","足宽覆盖率","最长连续覆盖 mil","最长缺口 mil"], [
         f'<tr><td>{_text(n)}</td><td>{v:.2f}%</td><td>{c["longest_run_mil"][n]:.2f}</td>'
@@ -348,7 +361,7 @@ def _pair_section(data):
         for s in review["parallel_sections"])
     ref = review["reference"]
     required = ("逐工况执行差分对约束。" if review["constraints_required"] else
-                "逐工况检查链路等长、换层、参考地和共用截面，未要求全程阻抗达标。"
+                "逐工况检查链路长度差、换层、参考地和共用截面，未要求全程阻抗达标。"
                 if review.get("link", {}).get("matching") else "分段结果仅供复查，未配置差分对约束。")
     unknown = [f'<tr><td>{_text(" / ".join(s["lines"]))}</td><td>{s["layer"]}</td>'
                f'<td>{s["width_mil"]} / {s["mate_width_mil"]}</td><td>{s["overlap_mil"]}</td></tr>'
@@ -712,7 +725,7 @@ def _pair_gates(data):
                   unverified_reference="参考地未验证", min_reference_pct="覆盖率不足",
                   max_reference_gap_mil="中心线缺口过长", strip_gap="线间地铜缺口过长",
                   unmodelled_section="缺少可验证截面", max_section_error_pct="分段阻抗超限",
-                  max_skew_mil="长度差超限", equal_via_count="过孔数不等",
+                  max_skew_mil="长度差超限", max_skew_ps="传播时延估算差超限", equal_via_count="过孔数不等",
                   min_supported_in_band_mil="共用达标截面的连续地铜不足")
     rows = []
     for corner in data.get("verified_corners", []):
@@ -726,8 +739,9 @@ def _pair_gates(data):
             rows.append(f'<tr><td>{_text(corner["name"])}</td><td>{_text(check["pair"])}</td>'
                         f'<td>{_text(check["reference_net"])}</td><td>{_number(check.get("min_reference_pct"))}</td>'
                         f'<td>{_number(check.get("max_reference_gap_mil"))}</td><td>{_number(worst)}</td>'
+                        f'<td>{_number(check.get("delay", {}).get("max_skew_ps"), ".4f")}</td>'
                         f'<td>{_text(failures)}</td></tr>')
     if not rows:
         return ""
     return "<h3>差分对逐工况交付检查</h3>" + _table(
-        ["工况", "差分对", "参考地", "最低覆盖率 %", "最长中心线缺口 mil", "最大可估偏差 %", "判定"], rows)
+        ["工况", "差分对", "参考地", "最低覆盖率 %", "最长中心线缺口 mil", "最大可估偏差 %", "最大估算时差 ps", "判定"], rows)

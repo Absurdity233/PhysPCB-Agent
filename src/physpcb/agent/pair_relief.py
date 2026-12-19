@@ -1,26 +1,31 @@
 """Make room for a high-impedance section by sliding an adjacent 45-degree bend."""
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import replace
-import math
+from itertools import pairwise
 
 from shapely.geometry import LineString, Point, Polygon
 
-from physpcb.agent.dfm_repair import _editable
+from physpcb.agent.dfm_repair import _editable, width_extremes
+from physpcb.agent.pair_corridor import _continuous, _free_space
 from physpcb.agent.pair_fanout import clear_path, line_record
-from physpcb.agent.plane_repair import _trim_pours
+from physpcb.agent.pair_ground import verify_extensions
+from physpcb.agent.plane_repair import _fill, _trim_pours
 from physpcb.agent.runtime import _new_findings
 from physpcb.agent.signal_repair import _widths
 from physpcb.copper import CopperModel, track_shape
+from physpcb.models import MIL_TO_MM
 from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_controlled_impedance
 from physpcb.physics.loop_return import analyze_loop_and_return, classify_signal_net
 from physpcb.physics.pair_return import path_metrics, return_geometry
-from physpcb.physics.pair_sections import axis, parallel_section
+from physpcb.physics.pair_sections import axis, parallel_section, reference_metrics
 from physpcb.topology import compare_topology
+from physpcb.tx_engine import new_element_id
 
 
-def _stairs(board, config, used):
+def _stairs(board, config, used, count=4):
     """Find untapped chains with alternating diagonal and axial legs ending at a via."""
     policy = config.optimization.pair_routing
     graph = defaultdict(list)
@@ -36,7 +41,7 @@ def _stairs(board, config, used):
         if (net, end) not in vias:
             continue
         parts, points = [], [end]
-        for _ in range(4):
+        for _ in range(count):
             choices = [t for t in graph[net, lid, points[-1]] if t not in parts]
             if len(choices) != 1:
                 break
@@ -49,8 +54,190 @@ def _stairs(board, config, used):
                 break
             points.append(b if a == points[-1] else a)
             parts.append(t)
-        if len(parts) == 4:
+        if len(parts) == count:
             yield parts[::-1], points[::-1]
+
+
+def _split_bend(points, distance, limit, narrow):
+    """Move part of a terminal diagonal earlier, preserving both old endpoints."""
+    a, b, c = points
+    if a[0] != b[0] and a[1] != b[1]:
+        return
+    dx, dy = [round(y - x, 5) for x, y in zip(b, c)]
+    if (
+        not dx
+        or abs(dx) != abs(dy)
+        or math.dist(a, b) <= distance + narrow
+        or (b[0] - a[0]) * dx + (b[1] - a[1]) * dy <= 0
+    ):
+        return
+    delta = min(0.45 * narrow, abs(dx) / 2, limit)
+    if delta < 1 or distance < delta * 2:
+        return
+    step = [math.copysign(delta, d) for d in (dx, dy)]
+    start = tuple(round(v, 4) for v in LineString([a, b]).interpolate(-distance).coords[0])
+    mid = [tuple(round(x + d, 4) for x, d in zip(pt, step)) for pt in (start, b)]
+    path = LineString([a, start, *mid, c])
+    original = LineString(points)
+    if (
+        path.is_simple
+        and abs(path.length - original.length) <= 1e-6
+        and path.hausdorff_distance(original) <= limit
+        and path.distance(Point(b)) < narrow / 2
+    ):
+        return path
+
+
+def _parallel_plans(board, copper, config, tracks, gap, high, used, border):
+    policy = config.optimization.pair_routing
+    limit = policy["joint"]["max_offset_mil"]
+    width = policy["corridor"]["width_mil"]
+    low = width_extremes(config)[0]
+    for parts, points in _stairs(board, config, used, 2):
+        t = parts[0]
+        lid = t.layer_id
+        if t.net_name in used or any(x.raw.get("locked") or x.raw.get("partitionId") for x in parts):
+            continue
+        # The only permitted contacts outside the replaced chain are the
+        # existing end pad and via. Never shift a tap hidden inside a line.
+        ignore = {("TRACK", x.line_id) for x in parts}
+        radius = (t.width + high) / 2
+        old = LineString(points)
+        for idx in copper.query(lid, old.buffer(radius)):
+            obj = copper.items[idx]
+            if obj.net_name != t.net_name or (obj.kind, obj.element_id) in ignore:
+                continue
+            if obj.kind not in ("PAD", "VIA") or not any(
+                obj.shape.convex_hull.covers(Point(pt)) for pt in (points[0], points[-1])
+            ):
+                break
+            ignore.add((obj.kind, obj.element_id))
+        else:
+            for signal in tracks:
+                line = axis(signal)
+                if (
+                    signal.layer_id == lid
+                    or line.length < width
+                    or abs(
+                        (signal.end_x - signal.start_x) * (t.end_y - t.start_y)
+                        - (signal.end_y - signal.start_y) * (t.end_x - t.start_x)
+                    )
+                    > 1e-6
+                    or line.distance(axis(t)) > gap + radius + width
+                ):
+                    continue
+                for distance in (limit, 0.75 * limit, 0.5 * limit):
+                    path = _split_bend(points, distance, limit, t.width + low)
+                    if path is None or not clear_path(
+                        copper, border, path, lid, radius, t.net_name, gap + 0.1, high, ignore
+                    ):
+                        continue
+                    rows = [
+                        replace(
+                            t,
+                            line_id=parts[i].line_id if i < 2 else new_element_id(),
+                            start_x=a[0],
+                            start_y=a[1],
+                            end_x=b[0],
+                            end_y=b[1],
+                        )
+                        for i, (a, b) in enumerate(pairwise(path.coords))
+                    ]
+                    yield rows, path, old.hausdorff_distance(path), signal
+
+
+def relieve_parallel(tx, config, route, ground, gap, high, budget):
+    """Keep a neighbour slide only with a real reduction of the worst plane gap."""
+    policy = config.optimization.pair_routing
+    if (
+        not policy.get("joint", {}).get("parallel_relief")
+        or budget <= 0
+        or config.lock.forbid_layer_change
+        or ground.upper() in {n.strip().upper() for n in config.lock.locked_nets}
+    ):
+        return None
+    board = tx.project
+    tracks = [t for t in board.tracks.values() if t.net_name in policy["nets"]]
+    used = {m["net"] for m in [route.get("reference_detour"), *route.get("additional_detours", [])] if m}
+    width = policy["corridor"]["width_mil"]
+    border = Polygon(board.board_outline).buffer(-config.runtime_options.get("min_edge_clearance_mil", 12.0))
+    copper = CopperModel(board)
+    prior = return_geometry(board, copper, ground, width)
+    if prior is None or not all(_editable(t, config.lock) for t in tracks):
+        return None
+
+    def coverage(geom):
+        planes = {lid: {ground: poly.buffer(-width / 2)} for lid, poly in geom.planes.items()}
+        return reference_metrics(tracks, planes, ground)
+
+    old = coverage(prior)
+    findings = analyze_loop_and_return(board, copper=copper).findings
+    cp = tx.begin("parallel neighbour and ground ribbon")
+    plans = _parallel_plans(board, copper, config, tracks, gap, high, used, border)
+    for idx, (rows, path, offset, signal) in enumerate(plans):
+        if idx >= policy["joint"]["max_plans"]:
+            break
+        keep = False
+        try:
+            net, lid = rows[0].net_name, rows[0].layer_id
+            cuts = [(net, lid, track_shape(replace(t, width=t.width + high))) for t in rows]
+            records = [line_record(t) for t in rows] + _trim_pours(board, cuts, gap + 0.25, copper)
+            tx.append_records(records)
+            moved = copper.updated(tx.project)
+            line = axis(signal)
+            free = _free_space(moved, lid, ground, line.buffer(120).intersection(border), gap, high)
+            plane = prior.planes[lid]
+            shapes = _continuous([line], plane, free, width / 2)
+            shape = max(shapes, key=lambda s: s.intersection(line).length, default=None)
+            if shape is None:
+                continue
+            area = shape.difference(plane).area * MIL_TO_MM**2
+            if not 0 < area <= budget:
+                continue
+            patch = dict(
+                layer=lid,
+                ground=ground,
+                width_mil=width,
+                added_mm2=area,
+                polygon_mil=[list(pt) for pt in shape.exterior.coords],
+            )
+            tx.append_records([_fill(lid, ground, shape)])
+            updated = copper.updated(tx.project)
+            geom = return_geometry(tx.project, updated, ground, width)
+            if (
+                geom is None
+                or not compare_topology(copper, updated).preserved
+                or tx.verify_lock_integrity(cp)[:2] != (True, 0.0)
+            ):
+                continue
+            new = coverage(geom)
+            if (
+                new["max_reference_gap_mil"] >= old["max_reference_gap_mil"] - 1e-6
+                or any(new["reference_pct"][k] + 1e-6 < v for k, v in old["reference_pct"].items())
+                or line.intersection(geom.cores[lid].difference(prior.cores[lid])).length < width
+                or _new_findings(findings, analyze_loop_and_return(tx.project, copper=updated).findings)
+            ):
+                continue
+            verify_extensions(tx.project, [*route["ground_extensions"], patch])
+            keep = True
+            return dict(
+                net=net,
+                layer=lid,
+                path_mil=list(path.coords),
+                offset_mil=offset,
+                signal=signal.net_name,
+                added_length_mil=0.0,
+                patches=[patch],
+                edits=len(records) + 1,
+                before_gap_mil=old["max_reference_gap_mil"],
+                after_gap_mil=new["max_reference_gap_mil"],
+            )
+        except ValueError:
+            continue
+        finally:
+            if not keep:
+                tx.rollback(cp)
+    return None
 
 
 def _slide(parts, points, limit):

@@ -45,6 +45,7 @@
 | **差分对、邻网与参考地联合重布线** | `agent/pair_joint.py`、`agent/pair_relief.py` | 通过 `pair_routing.joint` 限制局部绕行、移线及试算次数。只允许改动 `movable_nets` 中可编辑的低速邻网。核对交叉点足宽接地、同层等长移线和各工况截面估值，见 `docs/PAIR_JOINT.md`。 |
 | **跨串联器件的差分链路** | `physics/pair_link.py`、`agent/pair_link.py`、`agent/pair_bridge.py` | 用 `pair_routing.link` 按极性指定两端、串联引脚和支路，用 `corridor.bridge_via` 允许双面落地。核对 `pair_review.link.trace.paths`、各工况的 `pair_checks` 和横向覆盖。参见 `docs/PAIR_LINK.md`。 |
 | **双向等长与过孔迁移** | `agent/pair_match.py`、`physics/pair_link.py` | 在 `pair_routing.link.matching` 指定长度差、连接器过孔迁移范围、换层次数与参考地限制。按保存后 `pair_review.link.matching`、逐工况复算和改铜预算验收。几何等长无法证明电气等时。参见 `docs/PAIR_MATCH.md`。 |
+| **时延与连续地铜** | `physics/pair_delay.py`、`agent/pair_match.py`、`agent/pair_relief.py` | 用 `matching.delay` 约束两组主路径的估算时差。启用 `joint.parallel_relief` 后只允许在列出的低速邻网上等长调整转角。核对 `pair_review.link.delay` 与 `official.verified_corners[].pair_checks`，理想参考面模型不能证明实板时序。参见 `docs/PAIR_DELAY.md`。 |
 | **搜索复现评测** | `agent/ablation.py`、`agent/seed_checkpoint.py`、`tests/test_paired_seed_ablation.py` | `physpcb ablate --seeds` 按配对随机种子复跑规则、贝叶斯、NSGA-II、混合与自主精修；通过文件哈希回执恢复完整种子，汇总中位数、范围、通过率和配对差值 |
 | **最小扰动精修** | `agent/planner.py`、`agent/disturbance.py`、`agent/ablation.py` | `optimize --autonomous` 按反馈调整试修顺序，`ablate` 独立复核对照组。MCP 可传 `autonomous=true`、`expected_pcb_uuid`、`expected_sha256`、`handoff=true`。 |
 | **鲁棒性与签核** | `physics/corners.py`、`physics/uncertainty.py`、`agent/design_limits.py`、`agent/robustness.py`、`agent/saved_optimization.py` | 工况、公差抽样、可选物理裕量与改版预算、保存后复算、文件一致性和官方 DRC 检查 |

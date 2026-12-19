@@ -90,8 +90,8 @@ class ImpedanceReport:
     findings: List[PhysicsFinding] = field(default_factory=list)
 
 
-def microstrip_z0_ohm(w_mil: float, h_mil: float, er: float, t_mil: float = 1.378) -> float:
-    """Hammerstad-Jensen microstrip characteristic impedance Z0 [Ohm] with finite copper thickness."""
+def microstrip_parameters(w_mil: float, h_mil: float, er: float, t_mil: float) -> tuple[float, float]:
+    """Effective width/height ratio and permittivity for the microstrip model."""
     w = max(w_mil, 1.0)
     h = max(h_mil, 1.0)
     t = max(t_mil, 0.1)
@@ -103,6 +103,12 @@ def microstrip_z0_ohm(w_mil: float, h_mil: float, er: float, t_mil: float = 1.37
     a = 1.0 + (1.0 / 49.0) * math.log((u**4 + (u / 52.0) ** 2) / (u**4 + 0.432)) + (1.0 / 18.7) * math.log(1.0 + (u / 18.1) ** 3)
     b = 0.564 * ((er - 0.9) / (er + 3.0)) ** 0.053
     er_eff = (er + 1.0) / 2.0 + ((er - 1.0) / 2.0) * (1.0 + 10.0 / u) ** (-a * b)
+    return u, er_eff
+
+
+def microstrip_z0_ohm(w_mil: float, h_mil: float, er: float, t_mil: float = 1.378) -> float:
+    """Hammerstad-Jensen microstrip characteristic impedance Z0 [Ohm] with finite copper thickness."""
+    u, er_eff = microstrip_parameters(w_mil, h_mil, er, t_mil)
     f_u = 6.0 + (2.0 * math.pi - 6.0) * math.exp(-((30.666 / u) ** 0.7528))
     z0_air = (60.0 / math.sqrt(er_eff)) * math.log(f_u / u + math.sqrt(1.0 + (2.0 / u) ** 2))
     return round(z0_air, 2)

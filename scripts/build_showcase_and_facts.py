@@ -886,7 +886,7 @@ def write_showcase_index_html(
 <div class="wrap">
   <div class="hero">
     <h1>PhysPCB-Agent（铜场智修）</h1>
-    <p>为嘉立创 EDA 专业版工程定位供电、发热与回流瓶颈，比较改版方案，并复验官方重铺铜和保存后的 PCB。查看<a href="#paired-seeds">配对种子评测</a>、<a href="#v16-evidence">已归档签核与陌生板实测</a>或<a href="#verify">在本机启动三维工作台</a>。</p>
+    <p>为嘉立创 EDA 专业版工程定位供电、发热与回流瓶颈，比较改版方案，并复验官方重铺铜和保存后的 PCB。查看<a href="envmon-link-review.html">USB-C 时延估算与参考地复查</a>、<a href="#paired-seeds">配对种子评测</a>、<a href="#v16-evidence">已归档签核与陌生板实测</a>或<a href="#verify">在本机启动三维工作台</a>。</p>
     <div class="pills">
       <span class="pill">#嘉立创EDA AI生态热身赛</span>
       <span class="pill green">v1.6.0 签核归档 signed_off={str(robot_signed).lower()}</span>

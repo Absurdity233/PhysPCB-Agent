@@ -31,7 +31,10 @@ th{color:#a6c7dc;font-weight:500}th,td{padding:6px 8px;border-bottom:1px solid #
 </article></div>
 <div class="split"><section><h2>两种插接方向</h2><div class="scroll" id="paths"></div><p id="taps"></p></section>
 <section><h2>6 mil 足宽参考平面</h2><div class="scroll" id="coverage"></div><small>点击缺口长度可定位最长缺口。按网络汇总，连接器侧包含 U5 支路。连续长度在换层处重新计量。</small></section></div>
-<p id="hash"></p></main>
+<section><h2>传播时延估算 · ps</h2>
+<p id="timing-summary"></p><div id="times" class="scroll"></div>
+<small>主模型按线宽与铜厚估算独立微带线传播时间，另计通孔穿板时间。二维场对照仅替换有效介电常数，供敏感性复查。两者都假设理想参考面，排除 U5 支路和器件内部。缺地、耦合、反射和实际过孔寄生仍需场解或测量。小数位仅用于对照计算。</small>
+</section><p id="hash"></p></main>
 <script type="application/json" id="data">__LINK_DATA__</script>
 <script>
 const $=id=>document.getElementById(id),data=JSON.parse($('data').textContent),fmt=x=>x==null?'—':x.toFixed(2);
@@ -96,6 +99,12 @@ function focusView(which,idx=-1){
    bounds=crop(box,42);
    const z=d.corners.map(c=>fmt(c.values[idx])).join(' / ');
    $('info').textContent='L'+layer+' · 线宽 '+s.width_mil+' / '+s.mate_width_mil+' mil，净距 '+fmt(s.gap_mil)+' mil。标称、峰值薄铜、加宽工况分别为 '+z+' Ω。横向足宽覆盖 '+fmt(s.supported_mil)+' / '+fmt(s.overlap_mil)+' mil。'
+ }else if(which==='shift'&&d.parallel_move){
+   const m=d.parallel_move;
+   nodes.push('<polyline points="'+polygon(m.path_mil)+'" stroke="#e69bff" stroke-width="3" fill="none"/>');
+   for(const p of m.patches)nodes.push('<polygon points="'+polygon(p.polygon_mil)+'" stroke="#80f5c6" stroke-width=".8" fill="#80f5c666"/>');
+   bounds=crop(m.path_mil,38);
+   $('info').textContent='紫线为 '+m.net+'。在顶层将部分斜段前移，横向位移 '+m.offset_mil.toFixed(3)+' mil，原长保持不变。浅绿为接入主地的铜带。';
  }else if(which==='bridge'){
    bounds=crop([...site.path_mil,site.xy_mil],55);
    $('info').textContent='L2 · 绿色短线标出 USB_DP 新增 '+fmt(site.length_mil)+' mil 足宽地铜。绿色圆环为穿过双面落点的地孔。'
@@ -110,6 +119,18 @@ function select(n){
  d=data[n];[...$('modes').children].forEach((el,i)=>el.classList.toggle('on',i===n));
  const summary=d.corners.some(c=>c.failed.length)?'严格链路检查未通过':'严格链路检查通过';
  $('headline').textContent='改铜 '+d.area.toFixed(3)+' / '+d.budget+' mm²　 ·　重铺铜与重开 DRC 均为 0　 ·　'+summary;
+ $('views').querySelector('[data-mode="shift"]').hidden=!d.parallel_move;
+ const times=d.corners.flatMap((c,i)=>c.timing.map((t,j)=>[[ '标称','峰值薄铜','加宽'][i]||c.name,t.pins.join(' / '),
+   ...['planar_ps','via_ps','total_ps'].map(k=>t[k].map(v=>v.toFixed(3)).join(' / ')),t.signed_skew_ps.toFixed(4),c.field_skew_ps?.[j].toFixed(4)??'—']));
+ const skew=Math.max(...d.corners.flatMap(c=>c.timing.map(t=>t.skew_ps)));
+ $('timing-summary').textContent='三工况最大绝对时差 '+skew.toFixed(4)+' ps。'+(d.delay?
+   '本方案限值 '+d.delay.limit_ps+' ps。单孔额外寄生时延输入为 '+d.delay.via_excess_ps.toFixed(3)+' ps。':
+   '此方案签核时未设时差门槛。表中按同一模型补算，单孔额外寄生时延取零。');
+ if(d.corners.every(c=>c.field_skew_ps)){
+   const worst=Math.max(...d.corners.flatMap(c=>c.field_skew_ps.map(Math.abs)));
+   $('timing-summary').textContent+=' 二维场对照最大绝对时差 '+worst.toFixed(4)+' ps。'+(d.delay&&worst>d.delay.limit_ps?'对照值超出主模型限值，需进一步验证。':'');
+ }
+ table('times',['工况','终点','平面 DM / DP','过孔 DM / DP','合计 DM / DP','DM − DP','二维场对照 DM − DP'],times);
  table('paths',['J1 引脚','长度差 · 原板 → 保存后','DM / DP 长度','信号孔','无平行估值长度'],d.trace.paths.map((p,i)=>[p.pins.join(' / '),fmt(d.original_paths[i].skew_mil)+' → '+p.skew_mil.toFixed(p.skew_mil<.01?6:2),p.planar_mil.map(fmt).join(' / '),p.via_counts.join(' / '),p.unpaired_mil.map(fmt).join(' / ')]));
  const worse=d.trace.paths.filter((p,i)=>p.skew_mil>d.original_paths[i].skew_mil).map(p=>p.pins.join(' / '));
  $('taps').textContent=(worse.length?worse.join('、')+' 的长度差比原板大，需复核时序。':'')+'平面长度单位为 mil。未计入器件内部、孔壁和独立支路。'+d.trace.branches.map(t=>t.pin+' 支路 '+fmt(t.length_mil)+' mil').join('，')+'。';
@@ -123,10 +144,10 @@ function select(n){
  $('hash').textContent='PCB SHA-256　'+d.sha;
  focusView('both')
 }
-for(const [mode,label] of [['both','全链路'],['launch','连接器与迁孔'],[1,'顶层'],[2,'底层'],['bridge','双面地孔'],['section','主干截面']]){
+for(const [mode,label] of [['both','全链路'],['launch','连接器与迁孔'],[1,'顶层'],[2,'底层'],['bridge','双面地孔'],['section','主干截面'],['shift','邻线与补地']]){
  const btn=button(label,()=>{if(mode!=='section')return focusView(mode);const i=d.sections.reduce((k,s,i)=>s.stage==='downstream'&&s.layer===2&&s.estimated_ohm!=null&&(k<0||s.estimated_ohm<d.sections[k].estimated_ohm)?i:k,-1);focusView(mode,i)});btn.dataset.mode=mode;$('views').append(btn)
 }
-data.forEach((v,i)=>$('modes').append(button((v.move?(v.matching.equal_via_count?'双向等长与等孔数':'双向平面等长'):i?'扩大调宽范围':'原改铜预算')+' · '+v.budget+' mm²',()=>{
+data.forEach((v,i)=>$('modes').append(button((v.delay?'时延与连续地铜':v.move?(v.matching.equal_via_count?'双向等长与等孔数':'双向平面等长'):i?'扩大调宽范围':'原改铜预算')+' · '+v.budget+' mm²',()=>{
  const current=$('views').querySelector('button.on')?.dataset.mode;
  select(i);
  if(current==='launch')focusView(current)

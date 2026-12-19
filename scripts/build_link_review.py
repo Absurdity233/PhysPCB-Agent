@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import math
+from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 
 from shapely.geometry import MultiLineString, box
@@ -11,8 +14,10 @@ from physpcb.agent.optimizer import _hashes
 from physpcb.agent.pair_review import pair_review, verify_pair
 from physpcb.copper import CopperModel, pad_shape, solid_components
 from physpcb.parser import parse_epcb2
-from physpcb.physics.impedance import analyze_controlled_impedance
+from physpcb.physics.field_2d_em import C0_M_S, solve_2d_cross_section_impedance
+from physpcb.physics.impedance import JLCPCB_STACKUPS, analyze_controlled_impedance
 from physpcb.physics.loop_return import _ground_planes
+from physpcb.physics.pair_delay import link_delay
 from physpcb.physics.pair_link import trace_link
 from physpcb.physics.pair_sections import _runs, axis, check_pairs
 from physpcb.project_config import load_project_config
@@ -36,7 +41,31 @@ def drawing(shape):
     )
 
 
-def evidence(folder, profile):
+@lru_cache(maxsize=512)
+def field_ps_per_mil(width, h, er, t):
+    section = solve_2d_cross_section_impedance(
+        structure="MICROSTRIP", w_mil=width, h_mil=h, er=er, t_mil=t, render_svg=False
+    )
+    require(1 <= section.er_eff <= er, "Invalid effective permittivity")
+    return 25.4e6 * math.sqrt(section.er_eff) / C0_M_S
+
+
+def field_skews(board, trace, stack, delay):
+    """Change only the effective dielectric model. Keep the same via assumptions."""
+    result = []
+    for path in delay["paths"]:
+        totals = []
+        for leg, pin, via in zip(trace["legs"], path["pins"], path["via_ps"], strict=True):
+            parts = leg["upstream"]["lines"] + leg["destinations"][pin]["lines"]
+            tracks = [board.tracks[k] for k in parts]
+            totals.append(via + math.fsum(
+                t.length_mil * field_ps_per_mil(t.width, stack.h_mil, stack.er, stack.t_mil) for t in tracks
+            ))
+        result.append(totals[0] - totals[1])
+    return result
+
+
+def evidence(folder, profile, *, field_delay=False):
     folder = folder.resolve()
     result = json.loads((folder / "optimization.json").read_text("utf-8"))
     root = folder / "original"
@@ -82,6 +111,8 @@ def evidence(folder, profile):
             "Saved project exceeds configured budget",
         )
     corners = []
+    timing = policy["link"].get("matching", {}).get("delay")
+    stack = JLCPCB_STACKUPS[cfg.stackup_code]
     strict = load_project_config(root, DOCS / "physpcb.envmon-link-strict.json")
     for corner, record in zip(cfg.optimization.corners, result["official"]["verified_corners"], strict=True):
         view, _, _ = corner.apply(board, cfg.power_spec, cfg.runtime_options)
@@ -96,12 +127,20 @@ def evidence(folder, profile):
             "Mismatch in saved corner",
         )
         gates = check_pairs(view, model, imp, strict, copper_scale=corner.copper_scale)
+        # Recompute the legacy runs too. They had no delay acceptance limit.
+        layer = replace(stack, outer_copper_oz=stack.outer_copper_oz * corner.copper_scale)
+        trace = trace_link(view, policy)
+        delay = link_delay(view, trace, layer, route["target_ohm"], timing or {"max_skew_ps": 0})
+        if timing:
+            require(delay == actual[-1]["delay"] and delay["passed"], "Saved timing discrepancy")
         sections = actual[-1]["upstream_sections"] + actual[-1]["sections"]
         corners.append(
             {
                 "name": corner.name,
                 "failed": sorted({code for g in gates for code in g["failed"]}),
                 "values": [s["estimated_ohm"] for s in sections],
+                "timing": delay["paths"],
+                "field_skew_ps": field_skews(view, trace, layer, delay) if field_delay else None,
             }
         )
     planes = _ground_planes(copper, require_pad=True)[0]
@@ -136,6 +175,8 @@ def evidence(folder, profile):
         "sha": proof["best_sha256"],
         "move": move,
         "matching": links.get("matching"),
+        "delay": links.get("delay"),
+        "parallel_move": next((m for m in route.get("additional_detours", []) if "after_gap_mil" in m), None),
         "gaps": gaps,
         "ground_pins": [
             drawing(o.shape)
@@ -175,15 +216,15 @@ def main():
     parser.add_argument("wide", type=Path)
     parser.add_argument("--planar", type=Path)
     parser.add_argument("--balanced", type=Path)
+    parser.add_argument("--delay", type=Path)
+    parser.add_argument("--field-delay", action="store_true", help="Compare delay with single-line 2D FVM")
     args = parser.parse_args()
-    records = [
-        evidence(args.main, "physpcb.envmon-link.json"),
-        evidence(args.wide, "physpcb.envmon-link-wide.json"),
-    ]
-    if args.planar:
-        records.append(evidence(args.planar, "physpcb.envmon-link-planar.json"))
-    if args.balanced:
-        records.append(evidence(args.balanced, "physpcb.envmon-link-balanced.json"))
+    records = []
+    for key in ("main", "wide", "planar", "balanced", "delay"):
+        folder = getattr(args, key)
+        if folder:
+            suffix = "" if key == "main" else "-" + key
+            records.append(evidence(folder, f"physpcb.envmon-link{suffix}.json", field_delay=args.field_delay))
     require(len({r["source"] for r in records}) == 1, "Different input boards")
     data = json.dumps(records, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace(
         "<", "\\u003c"

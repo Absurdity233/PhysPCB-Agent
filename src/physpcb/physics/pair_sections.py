@@ -39,7 +39,10 @@ def validate_pair_routing(options):
             raise ValueError("Invalid pair_routing.return_path anchors, chain or search budget")
     if "joint" in options:
         limits = options["joint"]
-        if (not isinstance(limits, dict) or set(limits) != {"max_offset_mil", "max_added_length_mil", "max_plans"}
+        if (not isinstance(limits, dict)
+                or set(limits) - {"parallel_relief"} != {"max_offset_mil", "max_added_length_mil", "max_plans"}
+                or type(limits.get("parallel_relief", False)) is not bool
+                or (limits.get("parallel_relief") and not options.get("link"))
                 or not options.get("return_path", {}).get("max_detours") or not options["movable_nets"]
                 or type(limits["max_plans"]) is not int or not 1 <= limits["max_plans"] <= 8
                 or any(type(limits[k]) not in (int, float) or not 0 < limits[k] <= 100

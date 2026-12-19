@@ -3,7 +3,7 @@
   "pcb_uuid": "31fcc6617aca97ff",
   "delivery_checkpoint": {
     "file": "delivery-checkpoint.json",
-    "sha256": "2e0fd9c89c46611ee3af76f31570acd96c13fcf4d942e605a1bcdfba4bb731de",
+    "sha256": "6ddafea40ba4aa921733c1d408f1c9d17c5a19428290b3e557bad2db56ed97fe",
     "resumed_from_sha256": null,
     "search_reused": false
   },
@@ -5414,14 +5414,14 @@
       }
     },
     "timings_s": {
-      "baseline_s": 0.2434,
-      "search_s": 4.1151,
-      "trial_edit_s": 1.4188,
-      "coarse_s": 0.2303,
-      "adaptive_s": 1.2385,
-      "full_s": 1.2225,
-      "final_verify_s": 0.3632,
-      "total_s": 4.7695
+      "baseline_s": 0.4559,
+      "search_s": 7.8369,
+      "trial_edit_s": 2.6081,
+      "coarse_s": 0.4804,
+      "adaptive_s": 2.5214,
+      "full_s": 2.2201,
+      "final_verify_s": 0.6047,
+      "total_s": 9.0763
     }
   },
   "exploration": {

@@ -217,7 +217,7 @@ def _continuous(lines, plane, free, radius, *, reach=0.):
                     yield from _ribbon(joined, plane, free, radius)
 
 
-def cross_bridges(board, tracks, ground, spread, width, gap, high, budget):
+def cross_bridges(board, tracks, ground, spread, width, gap, high, budget, *, pad_anchors=()):
     """Span between the axes wherever an entire transverse section is clear."""
     if not spread or budget <= 0:
         return [], []
@@ -235,7 +235,17 @@ def cross_bridges(board, tracks, ground, spread, width, gap, high, budget):
             plane = planes.get(ref, {}).get(ground)
             if plane is None or abs(hi-lo-spread["overlap_mil"]) > 1e-4:
                 continue
-            free = _free_space(copper,ref,ground,strip.buffer(width+1),gap,high)
+            # Only explicitly named ground lands may accept a ribbon.
+            # Leave the interior free and check the landing again after save.
+            pads = {p.pad_id: f"{p.designator}.{p.num}" for p in board.all_pads()
+                    if p.net_name == ground and p.layer_id == ref and not p.hole_diameter
+                    and f"{p.designator}.{p.num}" in pad_anchors}
+            lands = {o.element_id: o.shape for o in copper.items
+                     if o.kind == "PAD" and o.layer_id == ref and o.element_id in pads
+                     and not o.shape.buffer(-width-.5).is_empty}
+            free = _free_space(copper,ref,ground,strip.buffer(width+1),gap,high,anchors=lands)
+            for shape in lands.values():
+                free = free.difference(shape.buffer(-width))
             safe = free.buffer(-radius-.25)
             # Subtract the projections of *all* keepouts, including internal
             # holes, from the available axial interval.
@@ -253,6 +263,9 @@ def cross_bridges(board, tracks, ground, spread, width, gap, high, budget):
                 if plane.buffer(-radius).covers(bridge):
                     continue
                 for poly in _ribbon(bridge,plane,free,radius):
+                    touched = {k: shape for k, shape in lands.items() if poly.intersects(shape)}
+                    if any(poly.intersection(shape).buffer(-width*.35).is_empty for shape in touched.values()):
+                        continue
                     added = poly.difference(plane).area * MIL_TO_MM**2
                     if not 1e-8 < added <= budget:
                         continue
@@ -262,6 +275,8 @@ def cross_bridges(board, tracks, ground, spread, width, gap, high, budget):
                                         polygon_mil=[list(p) for p in poly.exterior.coords],
                                         cross_strip_mil=[list(p) for p in bridge.exterior.coords],
                                         length_mil=v-u))
+                    if touched:
+                        patches[-1]["pad_anchors"] = {k: pads[k] for k in touched}
                     plane = plane.union(poly)
             return records,patches
     return [], []

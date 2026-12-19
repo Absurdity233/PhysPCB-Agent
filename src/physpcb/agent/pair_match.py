@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from itertools import pairwise, product
+from itertools import islice, pairwise, product
 
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
@@ -16,8 +16,9 @@ from physpcb.agent.return_stitch import changed_vias
 from physpcb.copper import CopperModel, pad_shape, track_shape
 from physpcb.physics.dfm_geom import ipc2221_min_clearance_mil
 from physpcb.physics.loop_return import _ground_planes
+from physpcb.physics.pair_delay import link_delay, ps_per_mil
 from physpcb.physics.pair_link import shared_lines, trace_link
-from physpcb.physics.pair_sections import axis, parallel_geometry
+from physpcb.physics.pair_sections import axis, parallel_geometry, reference_metrics
 from physpcb.tx_engine import make_via_payload, new_element_id
 
 
@@ -103,7 +104,7 @@ def _tail(board, leg, pin, pads):
     raise ValueError("Unsupported connector escape")
 
 
-def _launch(board, copper, config, trace, gap, high, border, target, cap):
+def _launch(board, copper, config, trace, gap, high, border, target, cap, *, offsets=None):
     from physpcb.agent.pair_link import _errors, _limit
 
     link = config.optimization.pair_routing["link"]
@@ -153,8 +154,11 @@ def _launch(board, copper, config, trace, gap, high, border, target, cap):
         raise ValueError("Incompatible terminal leads")
     ignore = {("TRACK", k) for k in old} | {("VIA", via.via_id)}
     radius = via.via_diameter / 2
-    goals = [math.fsum(t.length_mil for t in arm) + p["skew_mil"] for arm, p in zip((left, right), paths)]
-    plane = _ground_planes(copper, require_pad=True)[0].get(3 - layer, {}).get(link["reference_net"], Polygon())
+    additions = [p["skew_mil"] + (offsets or {}).get(tuple(p["pins"]), 0.0) for p in paths]
+    goals = [math.fsum(t.length_mil for t in arm) + delta for arm, delta in zip((left, right), additions)]
+    plane = (
+        _ground_planes(copper, require_pad=True)[0].get(3 - layer, {}).get(link["reference_net"], Polygon())
+    )
     plane = plane.buffer(-config.optimization.pair_routing["corridor"]["width_mil"] / 2)
     options = []
     for raw in _folds(span, depth, lead, goals[1], goals[0], width, radius):
@@ -163,21 +167,23 @@ def _launch(board, copper, config, trace, gap, high, border, target, cap):
         if math.dist(pos, xy) > opts["max_via_shift_mil"]:
             continue
         lines = list(map(LineString, arms))
-        if (
-            not all(line.is_simple for line in lines)
-            or max(abs(lines[k].length + lines[2].length - goals[k]) for k in (0, 1)) > opts["max_skew_mil"]
-        ):
+        if not all(line.is_simple for line in lines) or max(
+            abs(lines[k].length + lines[2].length - goals[k]) for k in (0, 1)
+        ) > min(opts["max_skew_mil"], 0.001 if offsets else math.inf):
             continue
         # Do not let the return fold contact the other arm or the annular
         # ring away from the intended junction, including at maximum etch.
         if (
             LineString(arms[0][:-1]).distance(lines[1]) < width + high
             or LineString(arms[1][:-1]).distance(lines[0]) < width + high
-            or any(LineString(pts[:-1]).distance(Point(pos)) < radius + (width + high) / 2 for pts in arms[:2])
+            or any(
+                LineString(pts[:-1]).distance(Point(pos)) < radius + (width + high) / 2 for pts in arms[:2]
+            )
         ):
             continue
         if not all(
-            clear_path(copper, border, Point(pos), lid, radius, net, gap + 0.1, high, ignore) for lid in (1, 2)
+            clear_path(copper, border, Point(pos), lid, radius, net, gap + 0.1, high, ignore)
+            for lid in (1, 2)
         ):
             continue
         if not all(
@@ -208,7 +214,9 @@ def _launch(board, copper, config, trace, gap, high, border, target, cap):
         ):
             continue
         missing = lines[0].difference(plane)
-        options.append(((missing.length, -lines[0].distance(lines[1].interpolate(0.5, normalized=True))), arms))
+        options.append(
+            ((missing.length, -lines[0].distance(lines[1].interpolate(0.5, normalized=True))), arms)
+        )
     if not options:
         raise ValueError("No legal matched launch within via shift and skew bounds")
     arms = min(options, key=lambda item: item[0])[1]
@@ -225,12 +233,14 @@ def _launch(board, copper, config, trace, gap, high, border, target, cap):
         "distance_mil": math.dist(xy, pos),
         "alternatives": len(options),
         "pins": pins,
-        "added_mil": [p["skew_mil"] for p in paths],
+        "added_mil": additions,
     }
     # Check the long launch against every projected mate, not just the
     # nearest. Widen only on a strict improvement in every process corner.
     t = rows[2]
-    mates = [u for u in board.tracks.values() if u.net_name == link["nets"][1 - i] and parallel_geometry(t, u)]
+    mates = [
+        u for u in board.tracks.values() if u.net_name == link["nets"][1 - i] and parallel_geometry(t, u)
+    ]
     maximum = min(
         cap - high, width + link["max_width_step_mil"], 2 * (axis(t).distance(Point(pos)) - radius) - high
     )
@@ -239,7 +249,8 @@ def _launch(board, copper, config, trace, gap, high, border, target, cap):
         trial = replace(t, width=w)
         pairs = [(_errors(t, u, config, target), _errors(trial, u, config, target)) for u in mates]
         if all(
-            before and after and all(abs(x) < abs(y) for x, y in zip(after, before)) for before, after in pairs
+            before and after and all(abs(x) < abs(y) for x, y in zip(after, before))
+            for before, after in pairs
         ):
             rows[2] = trial
             report["launch_width_mil"] = w
@@ -342,7 +353,7 @@ def _shoulders(a, b, u, v, point, pitch, y, hi, d, r, border, copper, config, ga
     return first + second, changes
 
 
-def _transitions(board, copper, config, trace, via, gap, high, border, target, cap):
+def _transition_options(board, copper, config, trace, via, gap, high, border, target, cap):
     """A short layer excursion adds two plated transitions. Give the other
     conductor the same two ramps and keep its launch away from both annuli."""
     tracks = [board.tracks[k] for k in sorted(shared_lines(trace))]
@@ -416,12 +427,118 @@ def _transitions(board, copper, config, trace, via, gap, high, border, target, c
                     a, b, u, v, point, pitch, y, hi, d, r, border, copper, config, gap, high, target, cap
                 )
                 if tuned:
-                    return tuned[0], holes, tuned[1]
+                    yield tuned[0], holes, tuned[1]
+                    continue
                 rows = list(_pieces(a, u, iter([a.line_id]), bridge=True)) + list(
                     _pieces(b, v, iter([b.line_id]))
                 )
-                return rows, holes, []
-    raise ValueError("No legal two-layer excursion for equal transition counts")
+                yield rows, holes, []
+
+
+def _transitions(*args):
+    result = next(_transition_options(*args), None)
+    if result is None:
+        raise ValueError("No legal two-layer excursion for equal transition counts")
+    return result
+
+
+def _timed_launch(args, launch, transitions):
+    """Fit each orientation, then compare the new transitions on eroded copper."""
+    from physpcb.agent.pair_link import _corners
+
+    board, copper, config, _, gap, high, _, target, _ = args
+    policy = config.optimization.pair_routing
+    opts = policy["link"]["matching"]
+    timing = opts["delay"]
+    ground = policy["link"]["reference_net"]
+    radius = policy["corridor"]["width_mil"] / 2
+    planes = _ground_planes(copper, require_pad=True)[0]
+    corners = list(_corners(config))
+    i = launch[-1]
+    width = launch[0][0].width
+    trials = []
+    best = None
+
+    for extra, holes, sections in islice(transitions, timing["max_trials"]):
+        # Equal ramps add the same geometric length, but shoulders of
+        # different widths can change the electrical compensation required.
+        offsets = {}
+        current = launch
+        for iteration in range(4):
+            rows, unused, via, _report, _ = current
+            tracks = {k: t for k, t in board.tracks.items() if k not in unused}
+            tracks.update({t.line_id: t for t in rows + extra})
+            vias = {**board.vias, via.via_id: via}
+            for x, y in holes:
+                key = new_element_id()
+                vias[key] = replace(via, via_id=key, x=x, y=y)
+            view = replace(board, tracks=tracks, vias=vias)
+            trace = trace_link(view, policy)
+            if max(path["skew_mil"] for path in trace["paths"]) > opts["max_skew_mil"]:
+                break
+            estimates = [
+                link_delay(view, trace, stack, target, timing, width_delta=corner.width_delta_mil)
+                for corner, stack in corners
+            ]
+            worst = max(e["max_skew_ps"] for e in estimates)
+            if not iteration:
+                baseline = worst
+            # Project the via keepouts and the two-layer crossing before
+            # ranking. Never count the signal copper itself as a reference.
+            cuts = [Point(pt).buffer(via.via_diameter / 2) for pt in [(via.x, via.y), *holes]]
+            cores = {}
+            for lid in (1, 2):
+                shapes = [
+                    track_shape(replace(t, width=t.width + high)) for t in rows + extra if t.layer_id == lid
+                ]
+                removed = unary_union(cuts + shapes).buffer(gap + 0.25)
+                plane = planes.get(lid, {}).get(ground, Polygon())
+                cores[lid] = {ground: plane.difference(removed).buffer(-radius)}
+            shared = shared_lines(trace)
+            ref = reference_metrics([tracks[k] for k in sorted(shared)], cores, ground)
+            info = {
+                "vias_mil": [list(pt) for pt in holes],
+                "max_skew_ps": worst,
+                "geometric_match_ps": baseline,
+                "shared_gap_mil": ref["max_reference_gap_mil"],
+                "min_reference_pct": ref["min_reference_pct"],
+                "correction": iteration,
+            }
+            trials.append(info)
+            score = (
+                max(0.0, worst - timing["max_skew_ps"]),
+                not sections and bool(holes),
+                round(info["shared_gap_mil"], 4),
+                -round(info["min_reference_pct"], 4),
+                worst,
+            )
+            if best is None or score < best[0]:
+                best = score, current, (extra, holes, sections), info
+            # Midpoint of the extrema minimizes the worst residual for a
+            # common slope. Re-tracing accounts for the actual rounded bends.
+            changes = {}
+            for idx, path in enumerate(trace["paths"]):
+                pins = tuple(path["pins"])
+                deltas = [
+                    (e["paths"][idx]["total_ps"][1 - i] - e["paths"][idx]["total_ps"][i])
+                    / ps_per_mil(width + corner.width_delta_mil, stack)
+                    for e, (corner, stack) in zip(estimates, corners)
+                ]
+                limit = max(0.0, opts["max_skew_mil"] - 0.001)
+                new = offsets.get(pins, 0.0) + (min(deltas) + max(deltas)) / 2
+                changes[pins] = max(-limit, min(limit, new))
+            if all(abs(v - offsets.get(k, 0.0)) < 0.001 for k, v in changes.items()):
+                break
+            try:
+                current = _launch(*args, offsets=changes)
+            except ValueError:
+                break
+            offsets = changes
+    if best is None:
+        raise ValueError("No legal transition and delay plan")
+    _, solution, transition, chosen = best
+    solution[3]["delay_search"] = {"trials": trials, "selected": chosen}
+    return solution, transition
 
 
 def _ground_tie(board, copper, pins, ground, width, gap, high, border):
@@ -485,18 +602,30 @@ def match_launch(tx, original, config, trace, gap, target, cap):
     if config.lock.forbid_layer_change or copper.unverified or changed_vias(original, board) + 2 > limit:
         raise ValueError("Link via migration blocked by locks, geometry or drill budget")
     border = Polygon(board.board_outline).buffer(-config.runtime_options.get("min_edge_clearance_mil", 12))
-    rows, unused, via, report, i = _launch(board, copper, config, trace, gap, high, border, target, cap)
-    records = [("VIA", via.via_id, dict(via.raw, centerX=via.x, centerY=via.y))]
-    records.extend(("LINE", k, None) for k in unused)
-    holes = []
+    args = board, copper, config, trace, gap, high, border, target, cap
+    launch = _launch(*args)
+    via, i = launch[2], launch[-1]
+    selected = ([], [], [])
+    timing = opts.get("delay")
+    transitions = [selected]
     if opts["equal_via_count"] and not all(a == b for a, b in (p["via_counts"] for p in trace["paths"])):
         if changed_vias(original, board) + 4 > limit or any(
             p["via_counts"][1 - i] - p["via_counts"][i] != 2 for p in trace["paths"]
         ):
             raise ValueError("Cannot equalize link transitions within drill budget")
-        extra, holes, report["transition_sections"] = _transitions(
-            board, copper, config, trace, via, gap, high, border, target, cap
-        )
+        transition_args = board, copper, config, trace, via, gap, high, border, target, cap
+        if timing:
+            transitions = _transition_options(*transition_args)
+        else:
+            selected = _transitions(*transition_args)
+    if timing:
+        launch, selected = _timed_launch(args, launch, transitions)
+    rows, unused, via, report, _ = launch
+    records = [("VIA", via.via_id, dict(via.raw, centerX=via.x, centerY=via.y))]
+    records.extend(("LINE", k, None) for k in unused)
+    extra, holes, sections = selected
+    if holes:
+        report["transition_sections"] = sections
         rows.extend(extra)
         for x, y in holes:
             records.append(
@@ -528,7 +657,9 @@ def match_launch(tx, original, config, trace, gap, target, cap):
             report["ground_tie"] = patch
     report["added_vias_mil"] = [list(pt) for pt in holes]
     cuts = [(t.net_name, t.layer_id, track_shape(replace(t, width=t.width + high))) for t in rows]
-    cuts.extend((via.net_name, None, Point(pt).buffer(via.via_diameter / 2)) for pt in [(via.x, via.y), *holes])
+    cuts.extend(
+        (via.net_name, None, Point(pt).buffer(via.via_diameter / 2)) for pt in [(via.x, via.y), *holes]
+    )
     pours = _trim_pours(board, cuts, gap + 0.25, copper)
     tx.append_records(records + [line_record(t) for t in rows] + pours)
     after = trace_link(tx.project, policy)

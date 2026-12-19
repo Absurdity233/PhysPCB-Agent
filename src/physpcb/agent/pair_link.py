@@ -15,6 +15,7 @@ from physpcb.agent.pair_corridor import build_corridors, cross_bridges
 from physpcb.agent.pair_fanout import line_record
 from physpcb.agent.pair_ground import verify_extensions
 from physpcb.agent.pair_match import match_launch
+from physpcb.agent.pair_relief import relieve_parallel
 from physpcb.agent.paired_route import _min_gap
 from physpcb.agent.plane_repair import _trim_pours
 from physpcb.agent.signal_repair import _widths
@@ -429,6 +430,9 @@ def _connector(board, copper, config, trace, gap, cap, target):
                         for i, (x, y, w) in enumerate(zip(pts, pts[1:], widths))
                     )
                 rows = compact
+                # These width trials were discarded. The transition solver
+                # independently records any local shoulder widening.
+                changes = []
             return rows, {
                 "original_lines": [ka, kb],
                 "corners": [c.name for c in config.optimization.corners],
@@ -533,6 +537,11 @@ def complete_link(tx, original, config, route, cap, *, signals_only=False):
             remaining = limits["max_area_mm2"] - math.fsum(
                 p.get("added_mm2", 0) for p in route["ground_extensions"]
             )
+            if shift := relieve_parallel(tx, config, route, ground, gap, high, remaining):
+                route.setdefault("additional_detours", []).append(shift)
+                route["ground_extensions"].extend(shift["patches"])
+                remaining -= math.fsum(p["added_mm2"] for p in shift["patches"])
+                edits += shift["edits"]
             if remaining > 0 and not config.lock.forbid_layer_change:
                 options = {
                     "nets": link["nets"],
@@ -559,7 +568,8 @@ def complete_link(tx, original, config, route, cap, *, signals_only=False):
                 remaining -= math.fsum(p["added_mm2"] for p in patches)
                 if spread and all(_editable(t, config.lock) for t in tracks):
                     records, patches = cross_bridges(
-                        tx.project, tracks, ground, spread, limits["width_mil"], gap, high, remaining
+                        tx.project, tracks, ground, spread, limits["width_mil"], gap, high, remaining,
+                        pad_anchors=policy["return_path"]["pad_anchors"],
                     )
                     if records:
                         tx.append_records(records)
